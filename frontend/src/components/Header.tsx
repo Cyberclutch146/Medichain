@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 
 interface HeaderProps {
@@ -13,20 +14,21 @@ export function Header({ currentTab, onSelectTab, reportCount }: HeaderProps) {
   return (
     <header className="border-b border-rule bg-surface/90 backdrop-blur-sm sticky top-0 z-30">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-verdigris flex items-center justify-center text-surface font-semibold text-sm">
+        <Link href="/" className="flex items-center gap-3 group focus-visible:outline-2 focus-visible:outline-verdigris rounded-lg p-1 -m-1">
+          <div className="w-8 h-8 rounded-lg bg-verdigris group-hover:bg-verdigris-hover flex items-center justify-center text-surface font-semibold text-sm transition-colors">
             M
           </div>
           <div>
-            <span className="font-semibold text-ink tracking-tight text-base">MediChain</span>
+            <span className="font-semibold text-ink tracking-tight text-base group-hover:text-verdigris transition-colors">MediChain</span>
             <span className="text-muted text-xs ml-2 hidden sm:inline">Asha Sharma</span>
           </div>
-        </div>
+        </Link>
 
         <nav className="flex items-center gap-1 sm:gap-2">
           <button
+            type="button"
             onClick={() => onSelectTab('overview')}
-            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-verdigris ${
               currentTab === 'overview'
                 ? 'bg-paper text-ink font-semibold'
                 : 'text-muted hover:text-ink'
@@ -35,8 +37,9 @@ export function Header({ currentTab, onSelectTab, reportCount }: HeaderProps) {
             Overview
           </button>
           <button
+            type="button"
             onClick={() => onSelectTab('reports')}
-            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-verdigris ${
               currentTab === 'reports'
                 ? 'bg-paper text-ink font-semibold'
                 : 'text-muted hover:text-ink'
@@ -48,8 +51,9 @@ export function Header({ currentTab, onSelectTab, reportCount }: HeaderProps) {
             </span>
           </button>
           <button
+            type="button"
             onClick={() => onSelectTab('doctor')}
-            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-verdigris ${
               currentTab === 'doctor'
                 ? 'bg-paper text-ink font-semibold'
                 : 'text-muted hover:text-ink'

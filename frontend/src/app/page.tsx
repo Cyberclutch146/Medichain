@@ -1,223 +1,105 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Header } from '../components/Header';
-import { HeroTrajectory } from '../components/HeroTrajectory';
-import { ReportDropzone } from '../components/ReportDropzone';
-import { ReportList } from '../components/ReportList';
-import { ReportDetailModal } from '../components/ReportDetailModal';
-import { ReceiptDrawer } from '../components/ReceiptDrawer';
-import { DoctorAccessCard } from '../components/DoctorAccessCard';
-import { MOCK_REPORTS, HBA1C_TRAJECTORY, INITIAL_DOCTOR_ACCESS } from '../data/mockData';
-import { LabReport, CryptographicReceipt, DoctorAccess } from '../types';
-import { ShieldCheck, UserCheck, ArrowRight, Search, X } from 'lucide-react';
+import React from 'react';
+import Link from 'next/link';
+import { LandingHeader } from '../components/landing/LandingHeader';
+import { LiveVerifierDemo } from '../components/landing/LiveVerifierDemo';
+import { ProblemSolutionSection } from '../components/landing/ProblemSolutionSection';
+import { BiomarkerTrajectoryShowcase } from '../components/landing/BiomarkerTrajectoryShowcase';
+import { ArchitectureSection } from '../components/landing/ArchitectureSection';
+import { ClinicianSection } from '../components/landing/ClinicianSection';
+import { LandingFooter } from '../components/landing/LandingFooter';
+import { ArrowRight, ShieldCheck, Lock, Activity, Check } from 'lucide-react';
 
-export default function DashboardPage() {
-  const [currentTab, setCurrentTab] = useState<'overview' | 'reports' | 'doctor'>('overview');
-  const [reports, setReports] = useState<LabReport[]>(MOCK_REPORTS);
-  const [doctorAccess, setDoctorAccess] = useState<DoctorAccess>(INITIAL_DOCTOR_ACCESS);
-  const [selectedReportDetail, setSelectedReportDetail] = useState<LabReport | null>(null);
-  const [selectedReceipt, setSelectedReceipt] = useState<CryptographicReceipt | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  const showToast = (msg: string) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToastMessage(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToastMessage(null);
-    }, 4000);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
-
-  const handleReportAdded = (newReport: LabReport) => {
-    setReports((prev) => [newReport, ...prev]);
-    showToast(`Added and verified: ${newReport.title}`);
-  };
-
-  const handleRevokeDoctorAccess = () => {
-    setDoctorAccess((prev) => ({
-      ...prev,
-      active: false,
-      auditLog: [
-        {
-          timestamp: 'Just now',
-          action: 'Revoked Dr. Arvind Rao access',
-          actor: 'Patient (Asha Sharma)',
-        },
-        ...prev.auditLog,
-      ],
-    }));
-    showToast('Doctor access revoked. Decryption keys are now locked.');
-  };
-
-  const handleGrantDoctorAccess = () => {
-    setDoctorAccess((prev) => ({
-      ...prev,
-      active: true,
-      daysRemaining: 7,
-      expiresAt: '21 Sep 2026, 11:59 PM',
-      auditLog: [
-        {
-          timestamp: 'Just now',
-          action: 'Granted 7-day consultation access',
-          actor: 'Patient (Asha Sharma)',
-        },
-        ...prev.auditLog,
-      ],
-    }));
-    showToast('Granted 7-day consultation access to Dr. Arvind Rao.');
-  };
-
-  const handleShareWithDoctor = (report: LabReport) => {
-    showToast(`Shared "${report.title}" with Dr. Arvind Rao.`);
-    setSelectedReportDetail(null);
-  };
-
-  const filteredReports = useMemo(() => {
-    if (!searchQuery.trim()) return reports;
-    const q = searchQuery.toLowerCase();
-    return reports.filter(
-      (r) =>
-        r.title.toLowerCase().includes(q) ||
-        r.labName.toLowerCase().includes(q) ||
-        r.keyBiomarkers.some((b) => b.name.toLowerCase().includes(q))
-    );
-  }, [reports, searchQuery]);
-
+export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-paper flex flex-col">
-      <Header
-        currentTab={currentTab}
-        onSelectTab={setCurrentTab}
-        reportCount={reports.length}
-      />
+    <div className="min-h-screen bg-paper flex flex-col text-ink selection:bg-verdigris/20">
+      <LandingHeader />
 
-      {/* Floating notification toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-ink text-surface px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 border border-rule/20 animate-fade-in">
-          <ShieldCheck className="w-4 h-4 text-verdigris flex-shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
-        {currentTab === 'overview' && (
-          <>
-            {/* Screen 1 Hero: Trajectory */}
-            <HeroTrajectory points={HBA1C_TRAJECTORY} />
-
-            {/* Screen 1 Primary Action: Dropzone */}
-            <ReportDropzone onReportAdded={handleReportAdded} />
-
-            {/* Screen 1 Past Reports: Quiet verified list */}
-            <ReportList
-              reports={reports}
-              onSelectReport={(rep) => setSelectedReportDetail(rep)}
-            />
-
-            {/* Screen 1 Peace of Mind Anchor: Doctor Access Banner */}
-            <div className="bg-surface rounded-2xl border border-rule p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-paper border border-rule flex items-center justify-center text-verdigris flex-shrink-0">
-                  <UserCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-ink">
-                    {doctorAccess.active ? (
-                      <span>Active sharing with {doctorAccess.doctorName}</span>
-                    ) : (
-                      <span className="text-muted">Doctor sharing is currently paused</span>
-                    )}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {doctorAccess.active
-                      ? `Access expires in ${doctorAccess.daysRemaining} days. You can revoke it anytime in one tap.`
-                      : 'Dr. Rao cannot view your records until you re-grant consent.'}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setCurrentTab('doctor')}
-                className="min-h-[44px] px-3 text-xs font-medium text-verdigris hover:text-verdigris-hover flex items-center gap-1 self-end sm:self-center focus-visible:outline-2 focus-visible:outline-verdigris"
-              >
-                <span>Manage consent</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </>
-        )}
-
-        {currentTab === 'reports' && (
-          <div className="space-y-6">
-            <ReportDropzone onReportAdded={handleReportAdded} />
-
-            {/* Search and filter bar */}
-            <div className="relative">
-              <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search reports by provider, test name, or biomarker..."
-                className="w-full pl-10 pr-10 py-3 rounded-xl border border-rule bg-surface text-ink text-sm placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris transition-colors"
-                aria-label="Search diagnostic records"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="w-8 h-8 rounded-md text-muted hover:text-ink absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center"
-                  aria-label="Clear search"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            <ReportList
-              reports={filteredReports}
-              onSelectReport={(rep) => setSelectedReportDetail(rep)}
-            />
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-12 sm:space-y-16">
+        {/* Hero Section: The Thesis and Offer */}
+        <section className="text-center max-w-3xl mx-auto space-y-6 pt-4 sm:pt-8">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-sage/60 text-verdigris border border-verdigris/20">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Provably Unaltered Diagnostic Records</span>
           </div>
-        )}
 
-        {currentTab === 'doctor' && (
-          <DoctorAccessCard
-            access={doctorAccess}
-            onRevokeAccess={handleRevokeDoctorAccess}
-            onGrantAccess={handleGrantDoctorAccess}
-          />
-        )}
+          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-ink leading-[1.15]">
+            Health records you can provably trust.
+          </h1>
+
+          <p className="text-base sm:text-lg text-muted leading-relaxed max-w-2xl mx-auto">
+            Paper reports get lost. PDF attachments can be altered. MediChain anchors diagnostic truth to public blockchain commitments—while keeping your health data completely encrypted on your device.
+          </p>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <Link
+              href="/dashboard"
+              className="w-full sm:w-auto min-h-[44px] px-6 py-3 rounded-xl bg-verdigris text-surface text-sm font-semibold hover:bg-verdigris-hover transition-colors flex items-center justify-center gap-2 shadow-xs focus-visible:outline-2 focus-visible:outline-verdigris"
+            >
+              <span>Open Patient Vault</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <a
+              href="#proof"
+              className="w-full sm:w-auto min-h-[44px] px-5 py-3 rounded-xl border border-rule text-sm font-medium text-ink hover:bg-surface transition-colors flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-verdigris"
+            >
+              <span>Test Live Verification</span>
+            </a>
+          </div>
+
+          <div className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted">
+            <span className="flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 text-verdigris" /> Client-Side AES-256-GCM
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 text-verdigris" /> Zero PHI on Public Ledgers
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 text-verdigris" /> India DPDP Act 2025/2026 Ready
+            </span>
+          </div>
+        </section>
+
+        {/* Hero Mechanism: Interactive In-Browser Verifier */}
+        <LiveVerifierDemo />
+
+        {/* Section 2: Clinical Problem & Solution Pillars */}
+        <ProblemSolutionSection />
+
+        {/* Section 3: Longitudinal Biomarker Showcase */}
+        <BiomarkerTrajectoryShowcase />
+
+        {/* Section 4: Security Architecture & DPDP */}
+        <ArchitectureSection />
+
+        {/* Section 5: Clinician Perspective */}
+        <ClinicianSection />
+
+        {/* Section 6: Final Call to Action */}
+        <section className="bg-surface rounded-2xl border border-rule p-8 sm:p-12 text-center space-y-6">
+          <div className="max-w-xl mx-auto space-y-3">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+              Your health records belong to you.
+            </h2>
+            <p className="text-sm text-muted leading-relaxed">
+              Experience the patient vault with Asha Sharma’s longitudinal diabetes panels, instant cryptographic receipts, and 1-tap clinician revocation.
+            </p>
+          </div>
+
+          <div className="pt-2 flex justify-center">
+            <Link
+              href="/dashboard"
+              className="min-h-[44px] px-6 py-3 rounded-xl bg-verdigris text-surface text-sm font-semibold hover:bg-verdigris-hover transition-colors inline-flex items-center gap-2 shadow-xs focus-visible:outline-2 focus-visible:outline-verdigris"
+            >
+              <span>Launch Live Patient Vault</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </section>
       </main>
 
-      {/* Screen 2: Report Detail Modal */}
-      <ReportDetailModal
-        report={selectedReportDetail}
-        isOpen={!!selectedReportDetail}
-        onClose={() => setSelectedReportDetail(null)}
-        onOpenReceipt={(rep) => {
-          setSelectedReceipt(rep.receipt);
-        }}
-        onShareWithDoctor={handleShareWithDoctor}
-      />
-
-      {/* Under-the-hood Cryptographic Receipt Drawer */}
-      <ReceiptDrawer
-        receipt={selectedReceipt}
-        isOpen={!!selectedReceipt}
-        onClose={() => setSelectedReceipt(null)}
-      />
-
-      <footer className="border-t border-rule py-6 text-center text-xs text-muted">
-        <p>MediChain AI • India DPDP 2025/2026 Ready • Client-Side Encrypted (AES-256-GCM)</p>
-      </footer>
+      <LandingFooter />
     </div>
   );
 }
