@@ -135,8 +135,8 @@ export function ReportDetailModal({
                             biomarker.status === 'Normal'
                               ? 'bg-sage/40 text-verdigris border border-verdigris/20'
                               : biomarker.status === 'Doctor Review'
-                              ? 'bg-amber/10 text-amber border border-amber/30'
-                              : 'bg-vermilion/10 text-vermilion border border-vermilion/20'
+                              ? 'bg-amber/10 text-amber-deep border border-amber/30'
+                              : 'bg-vermilion/10 text-vermilion-deep border border-vermilion/20'
                           }`}
                         >
                           {biomarker.status}

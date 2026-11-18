@@ -1,7 +1,9 @@
 # MediChain AI — Technical Specification Sheet
 
-> **Version:** 1.0 · **Date:** 8 November 2026
-> **Source:** [MediChain_AI_Blueprint.pdf](file:///D:/Medichain/MediChain_AI_Blueprint.pdf)
+> **Version:** 1.1 · **Date:** 18 November 2026 (v1.0: 8 November 2026)
+> **Source:** [MediChain_AI_Blueprint.pdf](./MediChain_AI_Blueprint.pdf)
+>
+> **v1.1 changes:** model strategy updated to Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3; RAG uses typed tools (no LLM SQL); AI module, model gateway and new tables; schema fixes (`observed_at`, `observation_revisions`, `method`, `model_run_id`); salt moved from header to JSON body; visual tokens aligned with DESIGN.md (contrast-corrected); AI evaluation and design quality gates added. Detailed designs live in [docs/ai-ml/](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) and [docs/design/](./docs/design/01-UI-Design-Systems-Research.md).
 
 ---
 
@@ -55,11 +57,11 @@ graph TD
 
 | Layer | Technology | Version/Notes |
 |-------|-----------|---------------|
-| **Web App** | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Recharts, TanStack Query | Types generated from OpenAPI |
+| **Web App** | Next.js (App Router), TypeScript, Tailwind CSS (v3.4 today → v4), shadcn/ui on Base UI, custom SVG charts (d3-scale), Motion (LazyMotion), NumberFlow, Sonner, TanStack Query | Types generated from OpenAPI; tokens from DTCG JSON ([Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md)) |
 | **API** | FastAPI, Pydantic v2, SQLAlchemy 2 (async) + Alembic, httpx, cryptography, web3.py | Single authorization layer |
-| **Worker** | FastAPI BackgroundTasks (MVP) → Arq/RQ + Redis | OCR and AI jobs |
-| **Database** | Supabase Postgres + pgvector, Supabase Storage (encrypted blobs) | RLS on, service role only in API |
-| **AI** | pdfplumber/pypdfium2, PaddleOCR, Gemini Flash (demo) / Gemma 4 (real), Medical Data Toolkit | Schema-constrained JSON output |
+| **Worker** | FastAPI BackgroundTasks (hackathon only) → Arq + Redis with idempotency and stale-job reconciler | OCR and AI jobs; sandboxed parser worker |
+| **Database** | Supabase Postgres + pgvector ≥ 0.8 (`halfvec`), Supabase Storage (encrypted blobs) | RLS on; see pros-and-cons #1 on service-role bypass |
+| **AI** | pdfplumber/pypdfium2 → PaddleOCR-VL; Gemini Flash (synthetic demo only) → self-hosted Gemma 4 26B/31B and MedGemma 1.5 via vLLM; BGE-M3 embeddings; model gateway with `data_class` PHI routing | Schema-constrained JSON; pointer-based extraction ([AI Plan 01](./docs/ai-ml/01-Document-Intelligence-v2.md)) |
 | **Blockchain** | Solidity ^0.8.x, Hardhat 3, OpenZeppelin, viem | Contract ~40 lines |
 | **Chain** | Polygon Amoy (chain 80002) OR Base Sepolia | Pick ONE |
 | **Ops** | GitHub Actions, Sentry free, UptimeRobot | Keepalive cron for Supabase |
@@ -98,19 +100,23 @@ styles/
 
 ### 3.3 Visual Identity Tokens
 
-| Token | HEX | Use |
-|-------|-----|-----|
-| Ink | `#10222E` | Primary text, navigation |
-| Paper | `#F6F4EE` | App background |
-| Surface | `#FFFFFF` | Cards, tables |
-| Verdigris | `#1F7A6D` | Primary actions, healthy/in-range, verified |
-| Verdigris Deep | `#14584F` | Headings, pressed states |
-| Sage | `#DDE8E2` | Verified surface, in-range bands |
-| Seal Blue | `#2B5FA8` | AI-generated content |
-| Amber | `#B7791F` | Caution, not-yet-registered, low confidence |
-| Vermilion | `#B4421C` | Out-of-range, mismatch, destructive |
+> **[DESIGN.md](./DESIGN.md) is the source of truth.** This table mirrors DESIGN.md v1.1; the blueprint's v1.0 palette (ink `#10222E`, IBM Plex, Source Serif) was superseded by the implemented system. Contrast ratios are from the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens).
 
-**Typography:** Headings — Source Serif 4 / Fraunces; Body — IBM Plex Sans; Numbers/hashes — IBM Plex Mono (tabular figures)
+| Token | HEX | Use | Contrast on paper |
+|-------|-----|-----|:---:|
+| Ink | `#111827` | Primary text, navigation | 16.13 |
+| Muted | `#5F6673` *(v1.1; was `#6B7280`)* | Metadata, secondary text | 5.25 |
+| Paper | `#F6F4EE` | App background | — |
+| Surface | `#FFFFFF` | Sheets, tables | — |
+| Rule / Rule-strong | `#E5E7EB` / `#878E9B` *(v1.1)* | Decorative hairlines / form-control borders | — / 3.00 |
+| Verdigris | `#1F7A6D` | Primary actions, verified, in-range | 4.70 |
+| Verdigris hover | `#186358` | Hover, text on sage | 6.44 |
+| Sage | `#DDE8E2` | Verified tint, in-range bands | — |
+| Amber | `#B45309` | Caution, needs review | 4.57 |
+| Vermilion | `#B91C1C` *(v1.1; was `#DC2626`)* | Out-of-range, mismatch, destructive | 5.88 |
+| AI provenance *(proposed)* | `#2B5FA8` | Provenance glyph only (counts toward accent budget) | 5.78 |
+
+**Typography:** Inter (loaded via `next/font`) for UI and headings; Noto Sans Devanagari for Hindi; tabular numerals for all clinical numbers and dates; monospace only for hashes and code.
 
 ---
 
@@ -143,6 +149,14 @@ backend/
       assistant/
       prescriptions/       # Phase 2
       admin/
+    ai/                    # v1.1 — see docs/ai-ml/00 §6.1
+      gateway/             # router, data_class policy, providers, model_runs registry
+      pipelines/           # document_intel, longitudinal, briefing, assistant, forensics, issuer_qa
+      tools/               # typed, policy-checked retrieval functions (no free-form SQL)
+      calc/                # deterministic clinical maths (RCV, eGFR, units) — 100% tested
+      guards/              # citation/numeric verifier, refusal & red-flag escalation
+      prompts/             # versioned templates (hash recorded per run)
+      eval/                # gold-set harness, CI entry points
     workers/
       extract.py           # OCR + LLM extraction
       summarise.py         # AI summary generation
@@ -200,6 +214,7 @@ erDiagram
     documents ||--o{ observations : contains
     documents ||--o| summaries : has
     documents ||--o{ chunks : embedded
+    observations ||--o{ observation_revisions : "revised by"
 
     consents ||--o{ consent_documents : covers
     consent_documents }o--|| documents : references
@@ -242,10 +257,22 @@ erDiagram
         float ref_low
         float ref_high
         text flag
+        timestamptz observed_at
+        text method
         float confidence
         int source_page
         jsonb bbox
         bool user_corrected
+        uuid model_run_id FK
+    }
+
+    observation_revisions {
+        bigserial id PK
+        uuid observation_id FK
+        int revision
+        float value_num
+        text unit
+        text reason
     }
 
     consents {
@@ -287,6 +314,9 @@ erDiagram
 - **RLS** on every patient-scoped table as defense in depth
 - **Migrations** via Alembic only; schema defined once in SQLAlchemy models
 - **FHIR** `jsonb` column on observations/documents for ABDM exports (Phase 2)
+- **v1.1:** `observed_at` (from collection/report date) and `method` are now explicit columns; original vs corrected values live in `observation_revisions` (closes pros-and-cons #2, #3); every observation records the `model_run_id` that produced it
+- **Audit-chain concurrency:** appends are serialised per patient (advisory lock or `SELECT … FOR UPDATE` on the chain head) with canonical JSON serialisation (sorted keys, UTC ISO-8601, no floats) so two simultaneous events cannot fork the chain (pros-and-cons #7)
+- **AI tables** (`analyte_catalog`, `lab_reference_ranges`, `extraction_candidates`, `document_signals`, `access_anomalies`, `briefs`, `care_plans`, `model_runs`) are specified in the [AI/ML plans](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#62-new--changed-data-entities-summary--full-ddl-in-each-plan)
 
 ---
 
@@ -299,7 +329,7 @@ erDiagram
 | `POST` | `/documents` | patient, lab | Create document + upload (multipart); returns `id, status=processing` |
 | `GET` | `/documents` | patient | List with filters (category, date, verified) |
 | `GET` | `/documents/{id}` | patient, consented doctor | Metadata; writes audit event |
-| `GET` | `/documents/{id}/file` | patient, consented doctor | Decrypted stream; policy + audit; returns salt in `X-Doc-Salt` header |
+| `GET` | `/documents/{id}/file` | patient, consented doctor | Exact original decrypted bytes (no content-encoding/transforms); policy + audit. **v1.1:** salt is returned in the JSON body of `/verification`, not a loggable header |
 | `GET` | `/documents/{id}/extraction` | patient, consented doctor | Observations, confidence, summary |
 | `PATCH` | `/observations/{id}` | patient | Correct a value; stores original |
 | `POST` | `/documents/{id}/confirm` | patient | Confirm extraction; triggers chain registration |
@@ -318,6 +348,8 @@ erDiagram
 | `GET` | `/prescriptions/{id}/verify` | public + token | QR verification (Phase 2) |
 | `POST` | `/emergency/requests` | verified clinician | Break-glass (Phase 3) |
 | `GET` | `/admin/events` | admin | Anomalies, institution approval |
+
+> **v1.1 AI/ML endpoints** (pipeline events, candidate resolution, forensic signals, significance, briefs, assistant v2, translation, consent drafts, access alerts, lab QA) are listed in [README §9](./README.md#planned-aiml-endpoints-v11) and specified in each AI plan.
 
 ### Role-Based Access
 
@@ -384,8 +416,9 @@ flowchart LR
 | Engine | Accuracy | Use Case |
 |--------|----------|----------|
 | **PDF text layer** (pdfplumber) | Exact | Try first; most lab PDFs are digital |
-| **PaddleOCR** (PP-OCRv5/v6) | CER 0.111 on Indian reports | Self-hosted pipeline default |
-| **Compact VLM** (Gemini Flash) | Best on noisy reports | Demo + phone photos |
+| **PaddleOCR-VL** (0.9B VLM) | ≈ 80 on olmOCR-Bench (paper/aggregators) `[VERIFY on our gold set]` | Self-hosted default for scans and photos (layout + tables + bboxes) |
+| **PP-OCRv5 recogniser** | CER 0.111 on Indian reports (blueprint figure) | Second engine for crop re-read verification |
+| **Compact VLM** (Gemini Flash) | Best on noisy reports | Hackathon demo on synthetic photos only |
 | **Tesseract 5** | CER 0.189 | Fallback for clean scans only |
 
 ### 8.4 RAG Architecture
@@ -394,21 +427,32 @@ flowchart LR
 flowchart LR
     Q["Question + Actor"] --> P["Policy: Resolve\nAuthorized Doc Set"]
     P --> PL["Planner LLM:\nChoose Tools\n(no data access)"]
-    PL --> SQL["SQL Tool:\nObservations, Deltas\n(patient_id + consent filter)"]
+    PL --> SQL["Typed Tools:\nget_series · compare_reports · get_significance\n(scope handle; no LLM-written SQL)"]
     PL --> VEC["Vector Tool:\nReport Text Chunks\n(patient_id filter)"]
     SQL --> ANS["Answer LLM:\nOnly Retrieved Context\nMust Cite IDs"]
     VEC --> ANS
     ANS --> G["Output Guard:\nRefuse Diagnosis,\nDosing, Other Patients"]
+    G --> VER["Verifier:\nnumbers & dates ⊂ cited sources\n→ release sentence"]
 ```
+
+> v1.1: the "SQL tool" is a catalogue of typed, parameterised, policy-checked functions; the model never writes SQL. Answers stream sentence-by-sentence only after verification. Full design: [AI Plan 04](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md).
 
 ### 8.5 Model Strategy
 
 | Stage | Hackathon (Synthetic Only) | Real Data |
 |-------|--------------------------|-----------|
-| Extraction | Gemini Flash-class (free tier) | Gemma 4 (self-hosted) or paid zero-retention API |
-| Summaries/Chat | Gemini Flash-class | Same family, privately hosted |
-| Embeddings | Free-tier embedding model | Local sentence-transformers |
-| Evaluation | 10 synthetic reports | 50-report gold set with field-level labels |
+| Layout/OCR | pdfplumber → free-tier VLM | pdfplumber → PaddleOCR-VL (self-hosted) |
+| Extraction | Gemini Flash-class (free tier) | Gemma 4 26B MoE (Apache 2.0, released Apr 2026) via vLLM with JSON-schema decoding, or paid zero-retention API |
+| Summaries/Chat/Brief phrasing | Gemini Flash-class | MedGemma 1.5 or Gemma 4 31B, privately hosted — choose by gold-set benchmark |
+| Embeddings | Free-tier embedding model | BGE-M3 (1024-d, multilingual) self-hosted → `halfvec(1024)` |
+| Translation / speech | Hosted API on synthetic text | Self-hosted IndicTrans-family / Sarvam / IndicASR `[VERIFY licences]` |
+| Evaluation | 10 synthetic reports | **≥ 200-report** stratified gold set with double annotation (replaces the 50-report set — pros-and-cons #13) |
+
+All calls go through a **model gateway** that enforces `data_class` routing (PHI never to free tiers) and records a `model_runs` row ([AI Plan 06](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md)).
+
+### 8.6 AI/ML Expansion
+
+The pipeline above is extended by seven implementation plans covering 34 capabilities — pointer-based extraction with conformal confidence, Reference Change Value analytics, a verified clinician brief, multilingual/voice assistant, forensic trust signals, audit anomaly detection, and lab pre-issuance QA. Start at the [AI/ML Strategy & Roadmap](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md).
 
 ---
 
@@ -466,7 +510,7 @@ contract DocumentRegistry is Ownable {
 ```
 
 > [!WARNING]
-> This is a design sketch, not audited code. Add: pause switch, tests for duplicate/zero commitments, and `registerSigned(commitment, issuedAt, signature)` EIP-712 variant for lab/doctor signing.
+> This is a design sketch, not audited code. Add: pause switch, tests for duplicate/zero commitments, and `registerSigned(commitment, issuedAt, signature)` EIP-712 variant for lab/doctor signing. Also: `register()` does not enforce `issuers[msg.sender]`, and `anchorRoot()` should store roots, not only emit events (pros-and-cons #4–6). Until signed issuance exists, the UI uses the [trust ladder](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui) and never claims origin for unsigned uploads.
 
 ### 9.3 Registration & Verification Flow
 
@@ -479,7 +523,7 @@ sequenceDiagram
 
     Note over U,C: Registration Flow
     U->>API: Upload file + sha256 (client-computed)
-    API->>API: Recompute sha256; salt = random 32 bytes
+    API->>API: Recompute sha256, generate random 32-byte salt
     API->>S: AES-GCM encrypt, store blob
     API->>C: register(commitment) via relayer
     C->>API: tx hash, block time (event)
@@ -523,7 +567,7 @@ sequenceDiagram
 | Object storage + CDN | 1-5 TB encrypted | 5,000 - 15,000 |
 | KMS, secrets, WAF, DDoS | Per-patient KEKs, rotation | 15,000 - 30,000 |
 | Logging + monitoring | 1-year retention (DPDP) | 20,000 - 40,000 |
-| AI inference | Self-hosted GPU or private API | 30,000 - 1,00,000 |
+| AI inference | Self-hosted GPU or private API — see bottom-up model in [AI Plan 06 §8](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model) | 30,000 - 1,00,000 *(top-down; to be replaced by benchmark)* |
 | Blockchain | Batched mainnet L2 + RPC plan | 5,000 - 20,000 |
 
 ---
@@ -535,7 +579,12 @@ sequenceDiagram
 | **Unit** | Policy, crypto, normalisation | pytest |
 | **API** | Consent matrix: every role × every endpoint | pytest + httpx |
 | **Contract** | Hardhat tests (register, verify, duplicate, zero commitment) | Hardhat 3 |
-| **Extraction Regression** | 50-report gold set, field-level accuracy | Custom eval harness |
+| **Extraction Regression** | ≥ 200-report stratified gold set; per-analyte accuracy; conformal auto-accept bound ≤ 1% | Custom eval harness (CI-gated) |
+| **Calculators** | RCV, eGFR, eAG, unit conversions vs published examples | pytest + property-based tests |
+| **Verifier** | 500 seeded wrong-number/direction/advice narratives → 100% rejected | pytest |
+| **LLM regression** | Assistant/brief/translation gold sets | DeepEval or Promptfoo |
 | **E2E** | Demo path end-to-end | Playwright |
-| **Adversarial** | 30 prompt-injection attempts | Manual + automated |
+| **Adversarial** | ≥ 30 prompt-injection payloads (en/hi/Hinglish, hidden text, metadata) + ≥ 50 advice-seeking prompts | Inspect AI / Promptfoo red-team |
+| **Forensics** | Clean vs edited PDF corpus (5 generators × 10 edit methods) | Custom harness |
+| **UI quality** | Token contrast gate, axe-core, visual regression, reduced-motion snapshots | Playwright + axe + contrast script |
 

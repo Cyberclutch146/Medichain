@@ -1,0 +1,86 @@
+# MediChain AI — Documentation Map
+
+> **Last updated:** 18 November 2026
+> Start with the [project README](../README.md) for the overview. This page tells you which document answers which question, and in what order to read them.
+
+---
+
+## 1. Reading Order
+
+| If you are… | Read in this order |
+|:---|:---|
+| **New to the project** | [README](../README.md) → [Deep Analysis](../01-Deep-Analysis.md) → [Pros & Cons](../pros-and-cons.md) → [PRD](../02-PRD.md) |
+| **Building the backend / AI** | [Tech Spec](../03-Tech-Spec.md) → [Implementation Plans](../04-Implementation-Plans.md) → [AI/ML Strategy](./ai-ml/00-AI-ML-Strategy-and-Roadmap.md) → the relevant AI plan |
+| **Building the frontend** | [PRODUCT.md](../PRODUCT.md) → [DESIGN.md](../DESIGN.md) → [Design-context.md](../Design-context.md) → [Design Research](./design/01-UI-Design-Systems-Research.md) → Design Plans 02–04 |
+| **An AI coding agent** | [AGENTS.md](../AGENTS.md) first, always |
+| **Reviewing compliance / safety** | [Tech Spec §5](../03-Tech-Spec.md#5-encryption--file-storage) → [Implementation Plans §9](../04-Implementation-Plans.md#9-subsystem-plan-5-security--compliance) → [AI Plan 06 §10](./ai-ml/06-MLOps-Evaluation-and-Governance.md#10-governance) |
+
+---
+
+## 2. Document Catalogue
+
+### 2.1 Foundation (repository root)
+
+| Document | Answers | Status |
+|:---|:---|:---|
+| [README.md](../README.md) | What is MediChain, how is it built, how do I run it? | Living |
+| [01-Deep-Analysis.md](../01-Deep-Analysis.md) | What did the 44-page blueprint conclude? | Reference (v1.0) |
+| [02-PRD.md](../02-PRD.md) | What are we building, for whom, and how do we measure it? | v1.1 |
+| [03-Tech-Spec.md](../03-Tech-Spec.md) | How does the system work technically? | v1.1 |
+| [04-Implementation-Plans.md](../04-Implementation-Plans.md) | In what order do we build it? | v1.1 |
+| [pros-and-cons.md](../pros-and-cons.md) | What is weak or missing in the plan? | Living critique |
+| [PRODUCT.md](../PRODUCT.md) | Product brief for design tooling (Impeccable schema) | Living |
+| [DESIGN.md](../DESIGN.md) | **Source of truth** for tokens, typography, gates | v1.1 |
+| [Design-context.md](../Design-context.md) | Why the UI is quiet and user-first | Reference |
+| [AGENTS.md](../AGENTS.md) | Rules for AI coding agents working in this repo | Living |
+| [MediChain_AI_Blueprint.pdf](../MediChain_AI_Blueprint.pdf) | Original 44-page research blueprint | Archived source |
+
+### 2.2 AI/ML expansion (`docs/ai-ml/`)
+
+| # | Plan | Capabilities | Phase |
+|:---:|:---|:---|:---|
+| 00 | [AI/ML Strategy & Roadmap](./ai-ml/00-AI-ML-Strategy-and-Roadmap.md) | Rules R1–R10, risk tiers, 34-capability catalogue, prioritisation, architecture, model strategy | — |
+| 01 | [Document Intelligence v2](./ai-ml/01-Document-Intelligence-v2.md) | Capture gate, classifier, layout IR, pointer-based extraction, crop re-read, conformal confidence, LOINC/UCUM, Rx parsing | Beta |
+| 02 | [Longitudinal Biomarker Intelligence](./ai-ml/02-Longitudinal-Biomarker-Intelligence.md) | Reference Change Value, personal baselines, trends, derived metrics, reminders | Hackathon+ → Beta |
+| 03 | [Clinician Copilot & Pre-Consult Brief](./ai-ml/03-Clinician-Copilot-and-Pre-Consult-Brief.md) | Verified cited brief, since-last-visit, medication timeline, IPS export | Hackathon+ → Vision |
+| 04 | [Patient Assistant, Multilingual & Voice](./ai-ml/04-Patient-Assistant-Multilingual-Voice.md) | Typed-tool RAG, glossary, Hindi translation, voice, red flags, NL consent drafting | Hackathon+ → Vision |
+| 05 | [Trust, Safety & Security ML](./ai-ml/05-Trust-Safety-and-Security-ML.md) | Trust ladder, PDF forensics, template fingerprinting, audit anomalies, injection defence, de-identification | Hackathon+ → Vision |
+| 06 | [MLOps, Evaluation & Governance](./ai-ml/06-MLOps-Evaluation-and-Governance.md) | Model gateway, PHI routing, registry, gold sets, CI gates, cost model, CDSCO/SAHI/BODH alignment | Continuous |
+| 07 | [Issuer & Lab Intelligence](./ai-ml/07-Issuer-and-Lab-Intelligence.md) | Pre-issuance QA, delta checks, LIS mapping, FHIR bundles | Beta → Vision |
+
+### 2.3 Design (`docs/design/`)
+
+| # | Document | Contents |
+|:---:|:---|:---|
+| 01 | [UI Design Systems Research](./design/01-UI-Design-Systems-Research.md) | Survey of NHS, GOV.UK, UX4G, Carbon, Primer, Material 3 Expressive, Liquid Glass, shadcn/Base UI; DTCG tokens; motion libraries; animated collections audit; **contrast audit of current tokens** |
+| 02 | [Design System v2 Implementation Plan](./design/02-Design-System-v2-Implementation-Plan.md) | Current-state audit (11 findings), token architecture, Tailwind v4 migration, fonts, component inventory, SealBadge v2, i18n, quality gates |
+| 03 | [Motion & Animated Components Plan](./design/03-Motion-and-Animated-Components-Plan.md) | Motion thesis, tokens, "The Seal" focal storyboard, per-component specs, library choices, performance & reduced-motion testing |
+| 04 | [AI Interaction Patterns](./design/04-AI-Interaction-Patterns.md) | Provenance, citations, verbal confidence, significance line, streaming, refusals, urgency cards, trust ladder, anomaly alerts, consent drafting |
+
+### 2.4 Design tooling (`.impeccable/`, `.agents/`)
+
+| Path | Purpose |
+|:---|:---|
+| `.impeccable/surfaces/` | Surface briefs (direction contracts) for landing and dashboard |
+| `.impeccable/critique/` | Dated critique snapshots |
+| `.agents/skills/impeccable/` | Impeccable design skill (references, scripts) used by the PostToolUse hook in `.codex/hooks.json` |
+
+---
+
+## 3. Conventions
+
+- **Tags:** `[FACT]` (verified, source listed), `[ASSUMPTION]` (planning assumption), `[VERIFY]` (re-check against a primary source before relying on it).
+- **IDs:** Functional requirements `FR-xx` (PRD); AI capabilities `DI-/LB-/CC-/PA-/TS-/IL-` (AI Strategy §4); design decisions `D1–D10` (Design Research §9); AI rules `R1–R10`.
+- **Links:** relative Markdown links only (they render on GitHub and in editors).
+- **Dates:** "18 Nov 2026" style; versions bump on substantive change with a changelog entry below.
+
+---
+
+## 4. Documentation Changelog
+
+| Date | Change |
+|:---|:---|
+| 18 Nov 2026 | Landing page rebuilt (`frontend/src/app/(marketing)`, `frontend/src/components/marketing`); DESIGN.md → v1.2 (Marketing Surface); Design Plan 03 §6 updated to the as-built landing motion |
+| 18 Nov 2026 | Added `docs/ai-ml/` (8 documents) and `docs/design/` (4 documents); added `AGENTS.md`; PRD, Tech Spec and Implementation Plans → v1.1 with AI/ML expansion, schema fixes (`observed_at`, `observation_revisions`), new endpoints and design-system track; README updated with current-state vs planned structure, docs map, AI/ML and design sections; DESIGN.md → v1.1 with contrast-corrected tokens, motion tokens and AI content rules; fixed broken `file:///D:/…` blueprint links; fixed three pre-existing Mermaid syntax errors that broke the README architecture diagram and the Tech Spec registration sequence on GitHub; all 31 diagrams and every relative link/anchor validated |
+| 14 Nov 2026 | Impeccable critique snapshot for the patient dashboard |
+| 8 Nov 2026 | Deep Analysis, PRD, Tech Spec, Implementation Plans, Design-context v1.0 |

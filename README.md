@@ -3,10 +3,29 @@
 > **A Decentralised, AI-Powered Healthcare Records and Intelligence Ecosystem**  
 > *Provably unaltered medical records, transparent patient-controlled consent, and clinician-ready longitudinal intelligence.*
 
-[![Status](https://img.shields.io/badge/Status-Pre--Development%20Blueprint-blue?style=flat-square)](#)
-[![DPDP Ready](https://img.shields.io/badge/DPDP%20India-2025%2F2026%20Compliant-emerald?style=flat-square)](#)
-[![ABDM Target](https://img.shields.io/badge/ABDM-M1%20%26%20M3%20Aligned-orange?style=flat-square)](#)
-[![Stack](https://img.shields.io/badge/Stack-Next.js%20%7C%20FastAPI%20%7C%20Supabase%20%7C%20Polygon-purple?style=flat-square)](#)
+[![Status](https://img.shields.io/badge/Status-Frontend%20Prototype%20%2B%20Blueprint-blue?style=flat-square)](#project-status)
+[![DPDP](https://img.shields.io/badge/DPDP%20India-Designed%20For%20Readiness-emerald?style=flat-square)](#10-security-privacy--regulatory-compliance-dpdp--abdm)
+[![ABDM Target](https://img.shields.io/badge/ABDM-M1%20%26%20M3%20Target-orange?style=flat-square)](#22-why-medichain-ai-does-not-compete-with-abdm)
+[![Stack](https://img.shields.io/badge/Stack-Next.js%20%7C%20FastAPI%20%7C%20Supabase%20%7C%20Polygon-purple?style=flat-square)](#41-technology-stack-at-a-glance)
+
+---
+
+## Project Status
+
+> **18 November 2026.** The **frontend prototype** (Next.js landing page + patient dashboard on synthetic mock data) is in [`frontend/`](./frontend). The backend, smart contract and AI pipeline are **designed but not yet built**. Everything below marked *planned* describes the target system.
+
+| Area | State | Where |
+|:---|:---|:---|
+| Public landing page | ✅ Rebuilt: editorial art direction, Motion, real in-browser SHA-256 tamper test | [`frontend/src/components/marketing`](./frontend/src/components/marketing) (route group `src/app/(marketing)`) |
+| Patient dashboard | ✅ Prototype (mock data, simulated verification) | [`frontend/src/app/dashboard`](./frontend/src/app/dashboard) |
+| Product, technical & implementation docs | ✅ v1.1 | Root `0x-*.md`, [docs map](./docs/README.md) |
+| AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
+| Design system v2, motion & AI UX plans (4 docs) | ✅ Proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
+| FastAPI backend, Postgres schema, workers | ⏳ Planned | [§12](#12-repository--project-directory-structure) |
+| `DocumentRegistry.sol` + relayer | ⏳ Planned | [§5.3](#53-web3-cryptographic-trust--verification) |
+| AI coding agent rules | ✅ | [`AGENTS.md`](./AGENTS.md) |
+
+**New here?** Read the [documentation map](./docs/README.md) for the recommended reading order.
 
 ---
 
@@ -20,8 +39,10 @@
    - [5.1 Web2 Application & Backend](#51-web2-application--backend)
    - [5.2 AI/ML Document Intelligence & RAG](#52-aiml-document-intelligence--rag)
    - [5.3 Web3 Cryptographic Trust & Verification](#53-web3-cryptographic-trust--verification)
+   - [5.4 AI/ML Expansion Roadmap (34 capabilities)](#54-aiml-expansion-roadmap-34-capabilities)
 6. [Personas & End-to-End User Journeys](#6-personas--end-to-end-user-journeys)
 7. [UI/UX Design Specification & Visual Identity](#7-uiux-design-specification--visual-identity)
+   - [7.4 Design System v2, Motion & AI Interaction Patterns](#74-design-system-v2-motion--ai-interaction-patterns)
 8. [Database Schema & Data Models](#8-database-schema--data-models)
 9. [REST API Specification](#9-rest-api-specification)
 10. [Security, Privacy & Regulatory Compliance (DPDP & ABDM)](#10-security-privacy--regulatory-compliance-dpdp--abdm)
@@ -32,9 +53,11 @@
 15. [Implementation Roadmaps](#15-implementation-roadmaps)
     - [Roadmap A: 36-Hour Hackathon MVP](#roadmap-a-36-hour-hackathon-mvp)
     - [Roadmap B: 9–15 Month Production Roadmap](#roadmap-b-915-month-production-roadmap)
+    - [Roadmap C: AI/ML & Design System Tracks](#roadmap-c-aiml--design-system-tracks)
 16. [Cost Analysis & Infrastructure Economics](#16-cost-analysis--infrastructure-economics)
 17. [Guidelines for AI Coding Agents (AGENTS.md)](#17-guidelines-for-ai-coding-agents-agentsmd)
 18. [Disclaimers & Source Notes](#18-disclaimers--source-notes)
+19. [Documentation Map](#19-documentation-map)
 
 ---
 
@@ -152,11 +175,21 @@ graph TB
     API --> SUPA_AUTH
     API --> WORKERS
     API --> REL
-    REL -->|register(commitment)| CHAIN
-    VO -->|Direct RPC Read (No API Trust)| CHAIN
+    REL -->|"register(commitment)"| CHAIN
+    VO -->|"Direct RPC Read (No API Trust)"| CHAIN
 ```
 
-### Architectural Tenets
+### 4.1 Technology Stack at a Glance
+
+| Layer | Current (prototype) | Target |
+|:---|:---|:---|
+| Frontend | Next.js 15.1 (App Router), React 19, Tailwind CSS 3.4, lucide-react | + Tailwind v4, shadcn/ui on Base UI, Motion (LazyMotion), NumberFlow, Sonner, `next/font` — [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md) |
+| Backend | — | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, Arq/Redis jobs |
+| Data | Mock data in `frontend/src/data` | Supabase Postgres 16 + pgvector (`halfvec`), private encrypted storage |
+| AI/ML | Simulated in UI | Model gateway with PHI routing; self-hosted Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3 (India region) — [AI Strategy §7](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#7-model-strategy-november-2026) |
+| Web3 | Simulated in UI | Solidity `DocumentRegistry` on Polygon Amoy, viem browser verifier |
+
+### 4.2 Architectural Tenets
 1. **Single Policy Enforcement Point:** Every file read, observation query, or extraction result must evaluate `policy.py:can_read(actor, document)` before data access is granted.
 2. **Envelope Encryption by Default:** Storage leaks cannot reveal health records. Files are encrypted with random per-document keys (DEK) wrapped under patient-level key encryption keys (KEK).
 3. **Decoupled Verification Path:** The verifier in the browser reads the EVM blockchain contract directly over public RPCs; it never trusts the MediChain backend to validate document integrity.
@@ -206,7 +239,7 @@ The extraction engine operates on a fail-safe 10-stage processing pipeline:
 flowchart LR
     S1["1. File Ingestion\n& AES-256 Encrypt"] --> S2{"2. Digital PDF\nText Layer?"}
     S2 -- Yes --> S4["4. Structured Schema\nPrompting (LLM)"]
-    S2 -- No --> S3["3. PaddleOCR v6 /\nVision Model (VLM)"]
+    S2 -- No --> S3["3. PaddleOCR-VL /\nVision Model (VLM)"]
     S3 --> S4
     S4 --> S5["5. Plausibility Bounds\n& LOINC Mapping"]
     S5 --> S6{"6. Flagged Values or\nConfidence < 0.85?"}
@@ -218,9 +251,9 @@ flowchart LR
 ```
 
 #### Dual-Engine Grounded RAG Assistant
-1. **Deterministic Structured Engine (SQL):** Quantitative questions (e.g., *"How has my HbA1c shifted over the last 9 months?"*) execute deterministic SQL queries over verified records in the `observations` table.
-2. **Semantic Text Engine (pgvector):** Unstructured clinical notes, sonography impressions, and discharge summaries are embedded into 384-dimensional or 768-dimensional vectors scoped strictly by `patient_id` and active `consent_id`.
-3. **Guardrails & Safety Defenses:** LLM system prompts strictly enforce refusal of medical advice, dosing modifications, or cross-patient inference. Untrusted document strings are isolated using strict delimiter fencing.
+1. **Deterministic Structured Engine (typed tools):** Quantitative questions (e.g., *"How has my HbA1c shifted over the last 9 months?"*) call typed, parameterised, policy-checked functions (`get_series`, `compare_reports`, `get_significance`) over verified `observations`. The LLM **never writes SQL** ([AI Plan 04 §2.2](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md#22-typed-tool-catalogue-rule-r6--no-free-form-sql)).
+2. **Semantic Text Engine (pgvector):** Unstructured clinical notes, sonography impressions, and discharge summaries are chunked from the layout IR and embedded (BGE-M3, `halfvec(1024)`), scoped strictly by `patient_id` and active `consent_id`. Because per-patient corpora are small, retrieval uses exact hybrid search over the patient's own rows rather than a global ANN index.
+3. **Guardrails & Safety Defenses:** Answers are sentence-buffered and released only after a verifier confirms every number and date appears in the cited sources; refusal templates cover medical advice, dosing, and cross-patient requests; untrusted document strings are fenced and screened for prompt injection ([AI Plan 05 TS-4](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#6-ts-4--prompt-injection-defence-t0)).
 
 ### 5.3 Web3 Cryptographic Trust & Verification
 #### The On-Chain / Off-Chain Data Boundary
@@ -286,6 +319,25 @@ contract DocumentRegistry is Ownable {
     }
 }
 ```
+
+> [!WARNING]
+> **Known gaps in this reference contract** (see [pros-and-cons §3.5](./pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1) #4–6): `register()` does not check `issuers[msg.sender]`, so the issuer registry is not enforced; `anchorRoot()` only emits an event (roots are not stored); and registration is permissionless. Contract v2 adds `registerSigned(commitment, issuedAt, signature)` with EIP-712 issuer verification and stores audit roots. Until then the UI must not claim *origin* for unsigned documents — see the [trust ladder](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui).
+
+### 5.4 AI/ML Expansion Roadmap (34 capabilities)
+
+Storage, extraction and summaries are commoditised (Aarogya Setu 2.0 ships Gemma 4–powered lab digitisation). The AI expansion therefore targets the three defensible promises — **authenticity, access transparency, clinician synthesis** — under ten binding rules (numbers from code, verified citations, PHI routing in code, signals not verdicts, eval before ship…).
+
+| Area | Highlights | Plan |
+|:---|:---|:---|
+| **Document Intelligence v2** | On-device capture gate · pointer-based extraction (LLM cites table cells, never invents values) · crop re-read · calibrated confidence with a conformal ≤ 1% auto-accept error bound · LOINC mapping with an Indian lab-name lexicon · UCUM units · Rx parsing incl. `1-0-1` notation | [01](./docs/ai-ml/01-Document-Intelligence-v2.md) |
+| **Longitudinal Intelligence** | **Reference Change Value** ("is this change real or noise?") · personal baselines · trend/change-point description · eGFR (CKD-EPI 2021), eAG · doctor-set test reminders | [02](./docs/ai-ml/02-Longitudinal-Biomarker-Intelligence.md) |
+| **Clinician Copilot** | Pre-consult brief where every sentence is cited and numerically verified · since-last-visit diff · medication timeline · FHIR IPS export | [03](./docs/ai-ml/03-Clinician-Copilot-and-Pre-Consult-Brief.md) |
+| **Patient Assistant** | Typed-tool RAG · reading-level glossary · terminology-locked Hindi translation · voice in/out · red-flag escalation · natural-language consent drafting | [04](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md) |
+| **Trust & Safety ML** | Trust ladder · PDF/image forensics for unsigned uploads · issuer template fingerprints · audit-log anomaly detection · prompt-injection defence · Indian PHI de-identification | [05](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md) |
+| **Issuer & Lab Intelligence** | Pre-issuance QA · ML delta checks · assisted LIS→LOINC mapping · ABDM FHIR bundles | [07](./docs/ai-ml/07-Issuer-and-Lab-Intelligence.md) |
+| **Platform** | Model gateway · `model_runs` provenance · 200+ report gold set · CI eval gates · bottom-up cost model · CDSCO MDSW / SAHI / BODH alignment | [06](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md) |
+
+Every capability carries a **regulatory risk tier** (T0 operational → T3 predictive, out of scope). Start with the [AI/ML Strategy & Roadmap](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md).
 
 ---
 
@@ -356,39 +408,51 @@ classDiagram
 ## 7. UI/UX Design Specification & Visual Identity
 
 ### 7.1 Clinical Design Philosophy
-MediChain AI is styled as a **serious, trustworthy clinical instrument**, deliberately avoiding playful consumer-SaaS aesthetics. It uses a high-legibility layout, muted paper-like tones, subtle bordered structures, and restrained status accents.
+MediChain AI is styled as a **serious, trustworthy clinical instrument**, deliberately avoiding playful consumer-SaaS aesthetics. It uses a high-legibility layout, warm paper tones, single-layer hairline structures, one verdigris trust accent under 5% of the viewport, and plain human language. The full rationale (Hallmark anti-slop gates, the *Dose* and *Coral* materials) is in [Design-context.md](./Design-context.md).
 
 ### 7.2 Design Tokens
 
+> [!NOTE]
+> **[DESIGN.md](./DESIGN.md) is the source of truth.** The blueprint's original palette (IBM Plex / Source Serif, ink `#10222E`, vermilion `#B4421C`, seal blue `#2B5FA8`) was superseded by the implemented system below. Values marked *v1.1* fix WCAG AA failures found in the [contrast audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens); they are scheduled to land in code with [Design System v2](./docs/design/02-Design-System-v2-Implementation-Plan.md).
+
 ```css
 :root {
-  /* Surface & Base Tokens */
-  --color-ink: #10222E;              /* Primary typography & dark chrome */
-  --color-paper: #F6F4EE;            /* Warm non-glare application canvas */
-  --color-surface: #FFFFFF;          /* Pure white card and table containers */
-  --color-rule: #D5D9D6;             /* Structural border lines and dividers */
-  --color-slate: #5B6B76;            /* Secondary muted typography */
+  /* Surfaces */
+  --color-paper: #F6F4EE;            /* Warm morning-paper canvas */
+  --color-surface: #FFFFFF;          /* Single-layer white sheets */
+  --color-rule: #E5E7EB;             /* Decorative hairline dividers only */
+  --color-rule-strong: #878E9B;      /* v1.1 — form-control borders (≥ 3:1) */
 
-  /* Semantic Clinical Accents */
-  --color-verdigris: #1F7A6D;        /* Primary action, in-range, verified badge */
-  --color-verdigris-deep: #14584F;   /* Headings, active states */
-  --color-sage: #DDE8E2;             /* Verified badge fill, normal range band */
-  --color-seal-blue: #2B5FA8;        /* Informational AI chips & grounded citations */
-  --color-seal-blue-tint: #E3ECF8;   /* AI insight background panels */
-  --color-amber: #B7791F;            /* Caution, unverified state, review required */
-  --color-vermilion: #B4421C;        /* Critical out-of-range flag, hash mismatch */
+  /* Text */
+  --color-ink: #111827;              /* Primary text (16.1:1 on paper) */
+  --color-muted: #5F6673;            /* v1.1 — was #6B7280 (4.40:1 on paper, failed AA) */
 
-  /* Typography Stacks */
-  --font-serif: "Source Serif 4", "Fraunces", Georgia, serif;
-  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "IBM Plex Mono", Menlo, Consolas, monospace;
+  /* Trust & status accents (icon + text, never colour alone) */
+  --color-verdigris: #1F7A6D;        /* Primary action, verified, in-range */
+  --color-verdigris-hover: #186358;  /* Hover / text on sage tint */
+  --color-sage: #DDE8E2;             /* Verified tint, normal-range band */
+  --color-amber: #B45309;            /* Caution, needs review */
+  --color-vermilion: #B91C1C;        /* v1.1 — was #DC2626 (4.39:1 on paper, failed AA) */
+
+  /* Typography (Inter via next/font; Noto Sans Devanagari for Hindi) */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 ```
 
 ### 7.3 Signature UI Components
-1. `<SealBadge status="verified|unregistered|mismatch|signed" />`: A clean circular stamp indicating cryptographic standing across list, detail, and doctor views.
-2. `<RangeBar value={val} min={low} max={high} unit={unit} />`: A horizontal bounded spectrum placing patient readings inside or outside reference bands with clear numeric labels.
-3. `<SourceCropViewer fileUrl={url} bbox={[x0,y0,x1,y1]} />`: Interactive canvas highlighting the exact source text crop from the raw PDF corresponding to an extracted biomarker.
+1. `<SealBadge level={0..4} issuer? />`: Trust-ladder status — *Verified from issuer* / *Unchanged since you added it* / *Edited before upload?* / *Being sealed* / *Doesn't match the sealed copy*. Replaces the single "Verified Authentic" badge, which over-claims origin for unsigned uploads.
+2. `<RangeBar value={val} min={low} max={high} unit={unit} />`: A horizontal bounded spectrum placing patient readings inside or outside reference bands with clear numeric and text labels.
+3. `<SourceCropViewer fileUrl={url} bbox={[x0,y0,x1,y1]} />`: Highlights the exact source region of the original PDF for an extracted biomarker or a cited sentence.
+4. `<VerificationSequence />` — "The Seal": the single authored motion moment, driven by real hashing and chain-read events.
+
+### 7.4 Design System v2, Motion & AI Interaction Patterns
+
+| Document | What it decides |
+|:---|:---|
+| [UI Design Systems Research](./docs/design/01-UI-Design-Systems-Research.md) | What we borrow from NHS, GOV.UK, UX4G (India), Carbon, Primer, Material 3 Expressive; what we reject (glass, spectacle components); DTCG 2025.10 tokens; motion library survey; contrast audit |
+| [Design System v2 Plan](./docs/design/02-Design-System-v2-Implementation-Plan.md) | 11 audit findings (e.g. Inter never loaded, `shadow-xs` no-op in Tailwind 3.4); DTCG → Style Dictionary v5 → Tailwind v4 pipeline; shadcn/ui on Base UI; component inventory; i18n; CI quality gates |
+| [Motion & Animated Components Plan](./docs/design/03-Motion-and-Animated-Components-Plan.md) | Motion tokens; "The Seal" storyboard; per-component motion specs; Motion (LazyMotion) + NumberFlow + Sonner; no fake progress timers; reduced-motion testing |
+| [AI Interaction Patterns](./docs/design/04-AI-Interaction-Patterns.md) | Provenance lines, citation chips, verbal confidence, significance line, sentence-verified streaming, refusals, NHS-style urgency cards, anomaly alerts, consent drafting |
 
 ---
 
@@ -409,6 +473,10 @@ erDiagram
     documents ||--o| summaries : "has"
     documents ||--o{ chain_registrations : "anchored via"
     documents ||--o{ chunks : "tokenized into"
+    documents ||--o{ document_signals : "forensic signals"
+    observations ||--o{ observation_revisions : "revised by"
+    model_runs ||--o{ observations : "produced"
+    users ||--o{ briefs : "doctor reviews"
 
     consents ||--o{ consent_documents : "scopes"
     documents ||--o{ consent_documents : "governed by"
@@ -450,11 +518,34 @@ erDiagram
         float ref_low
         float ref_high
         string flag "H | L | Normal"
-        float confidence
+        timestamptz observed_at "collection/report date"
+        string method "HPLC | enzymatic | ..."
+        float confidence "calibrated p_correct"
         int source_page
         jsonb bbox
         bool user_corrected
-        float original_value
+        uuid model_run_id FK
+    }
+
+    observation_revisions {
+        bigserial id PK
+        uuid observation_id FK
+        int revision
+        float value_num
+        string unit
+        string reason "extracted | user_corrected | superseded"
+        uuid actor_id
+    }
+
+    model_runs {
+        uuid id PK
+        string task
+        string model
+        string model_version
+        string prompt_hash
+        string data_class "synthetic | deidentified | phi"
+        int latency_ms
+        numeric cost_inr
     }
 
     consents {
@@ -490,6 +581,8 @@ erDiagram
     }
 ```
 
+> **v1.1 schema notes:** `observed_at` and `observation_revisions` close the gaps flagged in [pros-and-cons §3.5](./pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1) (#2, #3); the observation index is `(patient_id, analyte_code, observed_at)`. Full DDL for AI-related tables (`analyte_catalog`, `lab_reference_ranges`, `extraction_candidates`, `document_signals`, `access_anomalies`, `briefs`, `care_plans`, `model_runs`) lives in the [AI/ML plans](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#62-new--changed-data-entities-summary--full-ddl-in-each-plan).
+
 ---
 
 ## 9. REST API Specification
@@ -504,11 +597,11 @@ Authentication: `Authorization: Bearer <Supabase_JWT>`
 | `POST` | `/documents` | Patient, Lab | Multipart file upload (max 15MB). Encrypts file, creates processing record |
 | `GET` | `/documents` | Patient | Lists patient documents with filters (`category`, `date`, `status`) |
 | `GET` | `/documents/{id}` | Patient, Consented Doctor | Retrieves document metadata; writes to `access_events` |
-| `GET` | `/documents/{id}/file` | Patient, Consented Doctor | Streams decrypted file bytes; sets `X-Doc-Salt` header for verification |
+| `GET` | `/documents/{id}/file` | Patient, Consented Doctor | Streams the exact original decrypted bytes (no content-encoding) for browser hashing |
 | `GET` | `/documents/{id}/extraction`| Patient, Consented Doctor | Retrieves structured extracted parameters and AI summary |
 | `PATCH`| `/observations/{id}` | Patient | Overrides/corrects extracted parameter; tracks original value in history |
 | `POST` | `/documents/{id}/confirm` | Patient | Confirms extraction; triggers blockchain relayer registration |
-| `GET` | `/documents/{id}/verification`| Patient, Consented Doctor | Retrieves on-chain registration state, tx hash, and block timestamp |
+| `GET` | `/documents/{id}/verification`| Patient, Consented Doctor | On-chain registration state, tx hash, block timestamp, and the salt in the JSON body (v1.1: moved out of the loggable `X-Doc-Salt` header) |
 | `GET` | `/analytics/series` | Patient, Consented Doctor | Query param: `?analyte=LOINC&from=date&to=date` → longitudinal time-series |
 | `GET` | `/analytics/compare` | Patient, Consented Doctor | Query param: `?doc_a=id&doc_b=id` → side-by-side delta table |
 | `POST` | `/assistant/query` | Patient, Consented Doctor | RAG assistant endpoint; answers questions citing verified records |
@@ -518,6 +611,22 @@ Authentication: `Authorization: Bearer <Supabase_JWT>`
 | `GET` | `/access-log` | Patient | Returns patient's chronological, plain-language audit timeline |
 | `GET` | `/doctor/patients` | Doctor | Lists all patients with active, unexpired consents |
 | `GET` | `/doctor/patients/{id}/summary`| Doctor | Generates 1-page clinician longitudinal trend summary (JSON / PDF) |
+
+#### Planned AI/ML endpoints (v1.1)
+
+| Method | Endpoint | Roles | Description | Plan |
+|:---|:---|:---:|:---|:---:|
+| `GET` | `/documents/{id}/events` | Patient, Lab | Server-Sent Events of real pipeline stages (replaces simulated progress) | [01](./docs/ai-ml/01-Document-Intelligence-v2.md#5-api-changes) |
+| `POST` | `/documents/{id}/candidates/{cid}/resolve` | Patient | Accept / correct / reject an extracted value | [01](./docs/ai-ml/01-Document-Intelligence-v2.md#5-api-changes) |
+| `GET` | `/documents/{id}/signals` | Patient, Consented Doctor | Forensic signals and trust-ladder level | [05](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#9-api) |
+| `GET` | `/analytics/significance` | Patient, Consented Doctor | Reference Change Value verdict between two results | [02](./docs/ai-ml/02-Longitudinal-Biomarker-Intelligence.md#3-api-changes) |
+| `GET` | `/analytics/trend` · `/analytics/derived` | Patient / Doctor | Descriptive trend; derived metrics (clinician-only) | [02](./docs/ai-ml/02-Longitudinal-Biomarker-Intelligence.md#3-api-changes) |
+| `GET` | `/doctor/patients/{id}/brief` | Doctor | Verified, cited pre-consult brief (+ `.pdf`) | [03](./docs/ai-ml/03-Clinician-Copilot-and-Pre-Consult-Brief.md#7-api--data) |
+| `POST` | `/assistant/query` (v2, SSE) | Patient, Consented Doctor | Typed-tool assistant with sentence-level verification | [04](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md#9-api) |
+| `GET` | `/documents/{id}/summary?lang=hi` | Patient | Translated, reading-level-adapted summary | [04](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md#9-api) |
+| `POST` | `/consents/draft` | Patient | Natural-language consent draft (never auto-grants) | [04](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md#9-api) |
+| `GET` | `/access-log/alerts` | Patient | Access anomaly alerts | [05](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#9-api) |
+| `POST` | `/lab/drafts/{id}/issue` | Lab | Pre-issuance QA, sign and register | [07](./docs/ai-ml/07-Issuer-and-Lab-Intelligence.md#5-api) |
 
 ---
 
@@ -560,13 +669,69 @@ Generate random 256-bit DEK
 - **Context:** Free-tier LLM endpoints reserve rights to utilize prompt payloads for model training.
 - **Decision:** Restrict free hosted LLM APIs exclusively to synthetic test data during hackathon phases.
 - **Rationale:** Transmitting real patient records to public free APIs violates basic medical confidentiality and Indian DPDP mandates.
+- **Enforcement (v1.1):** a model gateway tags every call with a `data_class` and refuses `phi` to non-approved providers; production refuses to boot with a free-tier provider configured ([AI Plan 06 §2](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#2-model-gateway)).
+
+### ADR-04: Numbers From Code, Words From Models
+- **Context:** Summaries, briefs and assistant answers contain values, deltas and derived metrics.
+- **Decision:** All numbers are computed by deterministic, unit-tested functions; LLMs only phrase supplied facts, and a verifier rejects any sentence whose numbers or dates are not contained in its cited sources.
+- **Rationale:** LLM arithmetic and unit handling are unreliable; a wrong number in health content is a safety incident.
+
+### ADR-05: Typed Tools Instead of LLM-Generated SQL
+- **Context:** The original RAG design described an "SQL engine" without specifying who writes the SQL.
+- **Decision:** Assistants call a fixed catalogue of typed, parameterised, policy-checked functions; scope is resolved server-side before the model runs.
+- **Rationale:** Free-form SQL from a model is an injection and authorisation risk ([pros-and-cons #14](./pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1)).
+
+### ADR-06: Trust Ladder Instead of a Single "Verified" Badge
+- **Context:** A hash anchor proves integrity since registration, not origin.
+- **Decision:** Five-level SealBadge (issuer-signed → unchanged since added → edited-before-upload signals → pending → mismatch).
+- **Rationale:** Prevents over-claiming authenticity for unsigned uploads (PRD risk "users accept hash-only as authenticity").
+
+### ADR-07: DTCG Tokens + Tailwind v4 as the Single Design Source
+- **Context:** Token values had drifted between README, Tech Spec, DESIGN.md and CSS.
+- **Decision:** Author tokens in W3C DTCG 2025.10 JSON, generate CSS/Tailwind/TS/DESIGN.md tables with Style Dictionary v5.
+- **Rationale:** One source, CI-checked contrast, no drift ([Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md)).
+
+### ADR-08: CSS-First Motion With Motion (LazyMotion) for Presence; No Spectacle Libraries
+- **Context:** Animated component collections are popular but mostly decorative.
+- **Decision:** CSS transitions by default; Motion for React (LazyMotion) for presence/layout/springs; NumberFlow for values; one authored focal moment ("The Seal"); no GSAP/Lottie in the app.
+- **Rationale:** Calm clinical tone, ≤ 15 KB motion budget, honest event-driven feedback ([Design Plan 03](./docs/design/03-Motion-and-Animated-Components-Plan.md)).
 
 ---
 
 ## 12. Repository & Project Directory Structure
 
+### 12.1 What exists today
+
 ```
-d:/Medichain/
+medichain/
+├── AGENTS.md                         # Rules for AI coding agents
+├── README.md                         # This file
+├── 01-Deep-Analysis.md               # Blueprint analysis
+├── 02-PRD.md                         # Product requirements (v1.1)
+├── 03-Tech-Spec.md                   # Technical specification (v1.1)
+├── 04-Implementation-Plans.md        # Build plans (v1.1)
+├── pros-and-cons.md                  # Critique & gap list
+├── PRODUCT.md · DESIGN.md · Design-context.md   # Product brief, design source of truth, UI philosophy
+├── MediChain_AI_Blueprint.pdf        # Original 44-page blueprint
+├── docs/
+│   ├── README.md                     # Documentation map & changelog
+│   ├── ai-ml/                        # AI/ML strategy + 7 implementation plans
+│   └── design/                       # Design research + design system, motion, AI UX plans
+├── frontend/                         # Next.js 15.1 prototype (mock data)
+│   ├── src/app/                      # / (landing), /dashboard (patient vault)
+│   ├── src/components/               # Dashboard + landing components
+│   ├── src/data/mockData.ts          # Synthetic patient (Asha Sharma) data
+│   ├── src/types/index.ts
+│   ├── tailwind.config.ts · package.json · pnpm-lock.yaml
+├── .impeccable/                      # Design surface briefs & critiques
+├── .agents/skills/impeccable/        # Design skill used by the edit hook
+└── .codex/hooks.json                 # Impeccable PostToolUse / Stop hooks
+```
+
+### 12.2 Target structure (planned)
+
+```
+medichain/
 ├── .github/
 │   └── workflows/
 │       ├── backend-ci.yml           # Python lint, typecheck, pytest
@@ -593,6 +758,7 @@ d:/Medichain/
 │   │   │   ├── consent/             # Grant, revoke, and audit router
 │   │   │   ├── chain/               # Relayer service & contract client
 │   │   │   └── assistant/           # Grounded RAG query router
+│   │   ├── ai/                      # Gateway, pipelines, typed tools, calc, guards, eval (docs/ai-ml)
 │   │   └── workers/
 │   │       ├── extract_worker.py    # Background extraction processing
 │   │       └── anchor_worker.py     # Background blockchain relayer
@@ -627,15 +793,29 @@ d:/Medichain/
 │   ├── test/
 │   │   └── DocumentRegistry.test.ts # Hardhat contract test suite
 │   └── hardhat.config.ts
-├── docs/                            # Deep analysis, PRD, and tech specs
+├── docs/                            # Documentation map, ai-ml/ and design/ plans
 ├── .env.example
 ├── AGENTS.md                        # AI coding agent prompt guidelines
 └── README.md
 ```
 
+> The planned `frontend/` layout uses route groups (`(patient)`, `(doctor)`, `(verify)`) and `components/{ui,domain}`; the current prototype will migrate during [Design System v2](./docs/design/02-Design-System-v2-Implementation-Plan.md).
+
 ---
 
 ## 13. Getting Started & Local Development Setup
+
+### 13.0 Run the prototype today
+
+Only the frontend exists. It runs entirely on synthetic mock data — no backend, keys or wallet needed.
+
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000` for the landing page (with the simulated live verifier) and `http://localhost:3000/dashboard` for the patient vault. Verification, encryption and anchoring are **simulated** in the prototype; sections 13.1–13.5 describe the planned full stack.
 
 ### 13.1 Prerequisites
 - **Node.js:** v20.x or higher + `pnpm`
@@ -709,6 +889,16 @@ flowchart TD
     UNIT --> API_TEST --> GOLD --> E2E
 ```
 
+### 14.0 AI & Design Quality Gates (v1.1)
+
+| Gate | Threshold | Defined in |
+|:---|:---|:---|
+| Extraction gold set (≥ 200 reports, stratified) | No metric drop > 1 pt; auto-accepted error upper bound ≤ 1% | [AI Plan 01 §7](./docs/ai-ml/01-Document-Intelligence-v2.md#7-evaluation-plan) |
+| Brief/answer verifier seeded-error suite | 100% rejection | [AI Plan 03 §2.3](./docs/ai-ml/03-Clinician-Copilot-and-Pre-Consult-Brief.md#23-verifier-the-safety-core) |
+| Red-team suite (injection, advice, cross-patient) | 100% pass | [AI Plan 06 §5](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#5-red-teaming-programme) |
+| Token contrast | All text pairs ≥ 4.5:1; control borders ≥ 3:1 | [Design Plan 02 §8](./docs/design/02-Design-System-v2-Implementation-Plan.md#8-quality-gates--testing) |
+| axe-core + reduced-motion snapshots | Zero serious violations | [Design Plan 03 §8](./docs/design/03-Motion-and-Animated-Components-Plan.md#8-performance--testing) |
+
 ### 14.1 Key Test Commands
 - **Backend Unit & Consent Matrix Tests:**
   ```bash
@@ -762,6 +952,17 @@ gantt
     Production Mainnet Anchoring         :2027-06-15, 30d
 ```
 
+### Roadmap C: AI/ML & Design System Tracks
+
+Two tracks run alongside Roadmap B. Each has its own stage gates.
+
+| Track | Hackathon+ (synthetic data) | Beta | Vision | Plans |
+|:---|:---|:---|:---|:---|
+| **AI/ML** | Model gateway skeleton · PDF forensic signals · Reference Change Value · cited brief v0 · Hindi summary · document classifier | Gold set 200+ & CI eval · self-hosted inference · extraction hardening · de-identification · audit anomalies · assistant v2 · lab pre-issuance QA · derived metrics | Medication timeline · voice · issuer template fingerprints · ML delta checks | [AI Strategy §8](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#8-phased-roadmap) |
+| **Design system** | Contrast token fixes · load Inter · SealBadge v2 trust ladder · replace fake timers in demo with labelled simulation | DTCG tokens + Tailwind v4 · shadcn/ui primitives · The Seal motion · i18n (`hi`) · Storybook + axe + visual regression | Dim/evening theme · React Native token consumption | [Design Plan 02 §9](./docs/design/02-Design-System-v2-Implementation-Plan.md#9-work-breakdown) · [Design Plan 03 §9](./docs/design/03-Motion-and-Animated-Components-Plan.md#9-work-breakdown) |
+
+**AI stage gates:** G1 → beta (PHI routing proven, gold set ≥ 200) · G2 → clinician-support features live (clinical advisor sign-off, CDSCO MDSW classification opinion) · G3 → real PHI in assistant · G4 → lab features (design-partner LOI). Details in [AI Strategy §8.1](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#81-stage-gates).
+
 ---
 
 ## 16. Cost Analysis & Infrastructure Economics
@@ -772,15 +973,19 @@ gantt
 | **Private Beta (100–500 users)** | ₹5,200 – ₹10,500 | \$57 – \$117 | Supabase Pro (\$25), Always-on API (\$7), Paid Flash API |
 | **Commercial Scale (50k MAU)** | ₹2.5L – ₹7.5L | \$2,800 – \$8,300 | HA Managed Postgres, KMS HSM, Private GPU, VAPT & DPO |
 
+> These are top-down estimates. The AI line is being replaced by a **bottom-up per-report model** (GPU-seconds × cost, cache hit rates, idle-GPU overhead) in [AI Plan 06 §8](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model): illustratively ≈ ₹0.27 of GPU compute per report, with idle GPU capacity — not per-report compute — dominating beta costs. Numbers will be replaced with benchmark results.
+
 ---
 
 ## 17. Guidelines for AI Coding Agents (AGENTS.md)
 
-When collaborating on this repository using automated AI coding agents:
+The full rules live in **[AGENTS.md](./AGENTS.md)**. In summary, when collaborating on this repository using automated AI coding agents:
 1. **Vertical Slices Only:** Implement one functional slice at a time (e.g., *Model + Migration + Endpoint + Unit Test*). Never request full application builds in a single prompt.
 2. **Never Bypass Policy:** Never query documents or observations directly without routing through `policy.py:can_read()`.
 3. **Keep Smart Contracts Minimal:** Do not add complex business logic or storage mappings to `DocumentRegistry.sol`. Keep contract code under 60 lines.
-4. **Preserve Documentation Integrity:** Retain all existing code comments, docstrings, and architectural tags (`[FACT]`, `[ASSUMPTION]`).
+4. **Preserve Documentation Integrity:** Retain all existing code comments, docstrings, and architectural tags (`[FACT]`, `[ASSUMPTION]`, `[VERIFY]`).
+5. **Follow the AI rules R1–R10:** numbers from code, verified citations, `data_class` PHI routing, typed tools only, signals not verdicts, eval before ship.
+6. **Follow DESIGN.md gates:** semantic tokens only, one primary action, no spectacle motion, no fake progress timers.
 
 ---
 
@@ -788,7 +993,25 @@ When collaborating on this repository using automated AI coding agents:
 
 - **Not Medical Advice:** MediChain AI is an informational and document verification platform. It does not provide medical advice, diagnosis, or treatment.
 - **Not Legal Counsel:** Regulatory interpretations of the Digital Personal Data Protection (DPDP) Act, 2025/2026 Rules, and ABDM sandbox requirements are technical planning summaries. Consult qualified Indian healthcare data counsel prior to production launch.
-- **Reference Blueprint:** Sourced from [MediChain_AI_Blueprint.pdf](file:///D:/Medichain/MediChain_AI_Blueprint.pdf) (v1.0, 7 November 2026).
+- **Not a Regulatory Opinion on AI:** Risk tiers and CDSCO Medical Device Software / SAHI / BODH notes in the AI/ML plans are planning aids, not classification opinions.
+- **Reference Blueprint:** Sourced from [MediChain_AI_Blueprint.pdf](./MediChain_AI_Blueprint.pdf) (v1.0, 7 November 2026).
+- **Research Currency:** Model, library and regulatory facts in `docs/` were researched on 18 November 2026; items tagged `[VERIFY]` must be re-checked before adoption.
+
+---
+
+## 19. Documentation Map
+
+| Need | Document |
+|:---|:---|
+| Reading order & full catalogue | [docs/README.md](./docs/README.md) |
+| Product requirements | [02-PRD.md](./02-PRD.md) |
+| Technical specification | [03-Tech-Spec.md](./03-Tech-Spec.md) |
+| Build plans (hackathon + production) | [04-Implementation-Plans.md](./04-Implementation-Plans.md) |
+| AI/ML strategy & 7 implementation plans | [docs/ai-ml/](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
+| Design research, design system v2, motion, AI UX | [docs/design/](./docs/design/01-UI-Design-Systems-Research.md) |
+| Design tokens & gates (source of truth) | [DESIGN.md](./DESIGN.md) |
+| Critique & gap list | [pros-and-cons.md](./pros-and-cons.md) |
+| Rules for AI coding agents | [AGENTS.md](./AGENTS.md) |
 
 ---
 

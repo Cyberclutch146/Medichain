@@ -5,13 +5,15 @@ colors:
   paper: "#F6F4EE"
   surface: "#FFFFFF"
   rule: "#E5E7EB"
+  rule-strong: "#878E9B"
   ink: "#111827"
-  muted: "#6B7280"
+  muted: "#5F6673"
   verdigris: "#1F7A6D"
   verdigris-hover: "#186358"
   sage: "#DDE8E2"
   amber: "#B45309"
-  vermilion: "#DC2626"
+  vermilion: "#B91C1C"
+  ai-provenance: "#2B5FA8"
 typography:
   display:
     fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
@@ -37,6 +39,12 @@ typography:
     fontWeight: 500
     lineHeight: 1.4
     letterSpacing: "-0.01em"
+  caption:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 500
+    lineHeight: 1.45
+    letterSpacing: "0em"
 rounded:
   sm: "6px"
   md: "10px"
@@ -70,6 +78,8 @@ components:
 
 # MediChain AI Design System
 
+> **Version 1.1 · 18 November 2026.** Source of truth for tokens and design gates. v1.1 corrects WCAG AA contrast failures found in the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens), adds motion and AI-content rules, and introduces the trust ladder. **In code:** `muted` `#5F6673` applied 18 Nov 2026 (found by an axe-core audit after dashboard tints were fixed). **Still pending:** the shared `vermilion` var remains `#DC2626` (components needing AA on tints/paper use `vermilion-deep` `#B91C1C`) and `rule-strong` is not yet added — tracked in [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md#9-work-breakdown). In v2 these tokens will be generated from DTCG JSON and this front-matter regenerated.
+
 ## Overview
 
 MediChain AI is a patient-first, calm clinical health intelligence instrument. It is built strictly under the **Impeccable** Operate mode and the **Hallmark** anti-slop quality gates. The product serves patients like Asha Sharma (44, managing Type-2 diabetes) by answering three fundamental human questions:
@@ -84,13 +94,15 @@ All technical developer plumbing—such as SHA-256 hashes, salted Keccak-256 com
 The palette is restrained, warm, and clinical without being sterile:
 - **`--color-paper` (`#F6F4EE`):** Warm, matte, non-glare morning paper canvas. Avoids harsh digital blue/white glare.
 - **`--color-surface` (`#FFFFFF`):** High-readability white container sheets with subtle 1px border.
-- **`--color-rule` (`#E5E7EB`):** Subtle hairline borders (1px solid) providing clear structural division without heavy boxes.
-- **`--color-ink` (`#111827`):** Deep charcoal ink for high-contrast, effortless legibility (WCAG AAA compliant).
-- **`--color-muted` (`#6B7280`):** Soft slate for secondary metadata and timestamps (WCAG AA compliant ≥ 4.5:1).
-- **`--color-verdigris` (`#1F7A6D`):** The single authoritative trust accent. Represents confirmed verification and health trajectory. Used on < 5% of viewport area.
+- **`--color-rule` (`#E5E7EB`):** Subtle hairline borders (1px solid) providing clear structural division without heavy boxes. **Decorative only** (1.24:1) — never the sole boundary of a form control.
+- **`--color-rule-strong` (`#878E9B`):** *(v1.1)* Borders of inputs, selects and other form controls (3.30:1 on surface, 3.00:1 on paper — meets WCAG 1.4.11).
+- **`--color-ink` (`#111827`):** Deep charcoal ink for high-contrast, effortless legibility (17.7:1 on surface, 16.1:1 on paper — AAA).
+- **`--color-muted` (`#5F6673`):** *(v1.1, was `#6B7280`, which measured 4.40:1 on paper and failed AA)* Soft slate for secondary metadata and timestamps — 5.78:1 on surface, 5.25:1 on paper, 4.60:1 on sage.
+- **`--color-verdigris` (`#1F7A6D`):** The single authoritative trust accent. Represents confirmed verification and health trajectory. Used on < 5% of viewport area. Text on sage must use `verdigris-hover` (`#186358`, 5.64:1) instead — verdigris on sage is only 4.11:1.
 - **`--color-sage` (`#DDE8E2`):** Soft organic tint for the verified badge and normal range indicators.
-- **`--color-amber` (`#D97706`):** Clinical cautionary tone for values under doctor review.
-- **`--color-vermilion` (`#DC2626`):** Crisp alert tone for out-of-range critical lab markers.
+- **`--color-amber` (`#B45309`):** Clinical cautionary tone for values that need review (5.02:1 on surface, 4.57:1 on paper). *(v1.0 prose listed `#D97706`, which fails at 3.19:1 and never shipped.)*
+- **`--color-vermilion` (`#B91C1C`):** *(v1.1, was `#DC2626`, 4.39:1 on paper)* Alert tone for out-of-range critical markers and mismatches — 6.47:1 on surface, 5.88:1 on paper.
+- **`--color-ai-provenance` (`#2B5FA8`):** *(proposed)* Used **only** for the small provenance glyph on AI-generated content; counts toward the 5% accent budget. Never a background wash, gradient, or badge fill.
 
 ## Typography
 
@@ -98,6 +110,8 @@ Typography prioritizes clarity, calm authority, and rapid scanning:
 - **Headings & Greetings:** Set in high-legibility sans (`Inter` / system stack) with gentle negative tracking (`-0.01em` to `-0.02em`). Headings speak for themselves without artificial uppercase eyebrow badges.
 - **Body Text:** Minimum 16px with generous line spacing (1.5 to 1.65) to prevent reading fatigue.
 - **Numerical & Clinical Values:** Rendered with `font-variant-numeric: tabular-nums` to ensure aligned decimals and dates across longitudinal trends.
+- **Loading:** Inter must be loaded via `next/font` (v1.0 declared it in the stack but never loaded it, so users saw OS fallbacks). Hindi uses Noto Sans Devanagari with +0.15 line-height; other Indic scripts load only when selected.
+- **Minimum size:** `caption` (13px) is the smallest UI text, including hashes in the receipt drawer — no `text-[11px]`.
 - **Word Budget:** Under 80 words visible on screen at once. Headlines ≤ 7 words; descriptions ≤ 2 short sentences.
 
 ## Layout
@@ -124,10 +138,56 @@ Typography prioritizes clarity, calm authority, and rapid scanning:
 1. **Top Bar / Navigation:** Quiet masthead with logo, user greeting, and clean switch between **Dashboard**, **Lab Reports**, and **Doctor Sharing**.
 2. **Hero Trajectory:** The single biomarker that matters (HbA1c 7.4%, down from 8.6%) rendered with a quiet, smooth SVG curve and soft healthy range band (4.0% – 5.6%).
 3. **Primary Action Dropzone:** Large, tactile, dashed-rule dropzone for new lab reports (`Drop a new lab report here to add to your records`). Exactly one primary action.
-4. **Verified Report List:** Chronological list of authentic reports featuring report name, date, provider, and the quiet `✓ Verified Authentic` badge.
+4. **Verified Report List:** Chronological list of reports featuring report name, date, provider, and a quiet **trust-ladder SealBadge** (v1.1): *Verified from {issuer}* · *Unchanged since you added it* · *Edited before upload?* · *Being sealed* · *Doesn't match the sealed copy*. The v1.0 `✓ Verified Authentic` badge is retired because it claimed origin for unsigned uploads ([trust ladder](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui)).
 5. **Report Detail View:** Plain-English summary + 3 key biomarkers (HbA1c, Fasting Glucose, Serum Creatinine) with clear status tags (`Normal` / `Doctor Review`). Includes "View Cryptographic Receipt" link.
 6. **Doctor Access & Peace of Mind:** Shows active doctor permission (`Dr. Arvind Rao, Fortis Healthcare`) with expiry and an immediate, 1-tap **"Revoke Access"** button.
 7. **Slide-over Technical Receipt Drawer:** Accessible via the "View Cryptographic Receipt" button. Shows salted Keccak-256 hash, Polygon Amoy block timestamp, contract address, and on-chain verification seal.
+
+## Motion
+
+Motion explains what the system just did with your record — and is otherwise still. Full specification: [Design Plan 03](./docs/design/03-Motion-and-Animated-Components-Plan.md).
+
+| Token | Value | Use |
+|:---|:---|:---|
+| `--motion-duration-instant` | 100ms | Press, toggle, focus |
+| `--motion-duration-quick` | 160ms | Hover tint, chip state |
+| `--motion-duration-standard` | 240ms | Row expand, tab change, toast |
+| `--motion-duration-deliberate` | 360ms | Drawer/dialog, list → detail |
+| `--motion-duration-focal` | 700ms | **The Seal only** |
+| `--motion-ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | Arrivals |
+| `--motion-ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | Departures (≈ 70% of entry duration) |
+| `--motion-ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | State changes |
+
+- **One focal moment:** *The Seal* — browser verification visualised from real hashing and chain-read events.
+- **Real events only:** no `setTimeout` progress outside labelled demo routes.
+- **No:** bounce, shake, confetti, shimmer, sparkles, pulse loops, parallax, typewriter text.
+- **Reduced motion:** spatial movement becomes ≤ 100ms crossfades; urgency content appears with zero delay.
+
+## AI-Generated Content
+
+Full specification: [Design Plan 04 — AI Interaction Patterns](./docs/design/04-AI-Interaction-Patterns.md).
+
+- Every generated block carries a **provenance line** ("Written from 3 verified reports · Generated · About this").
+- Every generated sentence has a **citation chip** that opens the source crop; text appears only after verification.
+- Confidence is **verbal** ("Read clearly" / "Please check") — never a percentage on patient screens.
+- AI is labelled, not decorated: no ✨ sparkle icons, no gradient "AI" badges, no robot avatars or persona names.
+- Patient copy never uses evaluative health words (*better, worse, improving, risk, dangerous*).
+- **Urgency card exception:** the emergency card header ("IMMEDIATE ACTION REQUIRED") may use uppercase, following the NHS care-card convention — the only permitted uppercase label in the product.
+
+## Token Implementation Note (v1.2)
+
+Shared colours are defined in `frontend/src/app/globals.css` as RGB channels (`--color-ink-rgb: 17 24 39`) with the plain `--color-*` variables derived from them, and Tailwind composes them as `rgb(var(--color-*-rgb) / <alpha-value>)`. This makes opacity modifiers work (`bg-ink/30`, `bg-sage/50`); before 18 Nov 2026 they silently generated nothing, so dashboard scrims and badge tints never rendered. Text placed on a tint must still meet 4.5:1 — use `vermilion-deep` `#B91C1C` on vermilion tints and `amber-deep` `#92400E` on amber tints.
+
+## Marketing Surface (v1.2)
+
+The public landing page (`frontend/src/app/(marketing)`) uses an editorial extension of this system. The patient app is unchanged.
+
+- **Typography:** Source Serif 4 (optical sizes) for headlines and statements, IBM Plex Sans for explanation, IBM Plex Mono only for real fingerprints and dates — the blueprint's original stack, loaded with `next/font` and scoped to the marketing route group.
+- **Ink bands:** dark sections use `ink-950` `#0B1416`, which is also the black point of the duotone photography, so photographs dissolve into the page. On ink: text `#F6F4EE` (17.0:1), secondary `mist` `#A7B0AC` (8.4:1), accent `verdigris-bright` `#7CC4B3` (9.2:1), mismatch `#F2998F` (8.6:1), caution `#E7B46B` (9.9:1).
+- **Paper bands:** `paper` and `paper-2` `#EFEBE2` alternate for rhythm; small accent text on `paper-2` uses `verdigris-deep` `#186358` (5.95:1) because standard verdigris drops to 4.34:1 there. Mismatch red on paper is `#B91C1C`.
+- **Photography:** one art-directed still life (laboratory glassware), toned in-house as a warm silver-print duotone. No stock people, no generic doctors. Credits in `frontend/src/assets/marketing/CREDITS.md`.
+- **Buttons:** near-square (3px radius) with a fill sweep on hover; never pills. One light primary and one underlined text link per moment.
+- **Motion:** see [Design Plan 03 §6](./docs/design/03-Motion-and-Animated-Components-Plan.md#6-landing-page-persuade-mode).
 
 ## Do's and Don'ts
 
@@ -146,3 +206,15 @@ Typography prioritizes clarity, calm authority, and rapid scanning:
 - **NO Competing Buttons:** Never place two primary verdigris buttons side-by-side.
 - **NO Fake Monospace:** Never apply `font-mono` to UI buttons, labels, or badges.
 - **NO Gradient Text or Frosted Glass:** Never use multi-color text gradients or heavy blurred glass panels.
+- **NO Fake Progress:** Never simulate pipeline or verification progress with timers in production surfaces.
+- **NO Percent Confidence for Patients:** Use verbal review states and reasons instead.
+- **NO Origin Over-Claims:** Never show "Verified" for a document whose issuer has not signed it — use the trust ladder.
+- **NO Colour-Only Status:** Every state pairs an icon and text with its colour.
+
+## Changelog
+
+| Version | Date | Changes |
+|:---|:---|:---|
+| 1.2 | 18 Nov 2026 | Marketing Surface section: editorial typography, ink-band tokens, photography and button rules for the rebuilt landing page |
+| 1.1 | 18 Nov 2026 | Contrast fixes (`muted`, `vermilion`), new `rule-strong`, proposed `ai-provenance`, `caption` type style, font-loading rule, trust-ladder SealBadge, Motion and AI-Generated Content sections, new don'ts |
+| 1.0 | 14 Nov 2026 | Initial system under Impeccable Operate mode and Hallmark gates |
