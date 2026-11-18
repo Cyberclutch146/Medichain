@@ -16,7 +16,8 @@
 
 | Area | State | Where |
 |:---|:---|:---|
-| Landing page & patient dashboard | ✅ Prototype (mock data, simulated verification) | [`frontend/src/app`](./frontend/src/app) |
+| Public landing page | ✅ Rebuilt: editorial art direction, Motion, real in-browser SHA-256 tamper test | [`frontend/src/components/marketing`](./frontend/src/components/marketing) (route group `src/app/(marketing)`) |
+| Patient dashboard | ✅ Prototype (mock data, simulated verification) | [`frontend/src/app/dashboard`](./frontend/src/app/dashboard) |
 | Product, technical & implementation docs | ✅ v1.1 | Root `0x-*.md`, [docs map](./docs/README.md) |
 | AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
 | Design system v2, motion & AI UX plans (4 docs) | ✅ Proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |

@@ -157,9 +157,21 @@ Used in: receipt drawer "Verify now", doctor report view, public verifier page, 
 
 ## 6. Landing Page (Persuade Mode)
 
-- **One** focal sequence: the `LiveVerifierDemo` runs the Seal storyboard (§4) on the visitor's chosen sample — including the tampered sample's calm mismatch.
-- Section reveals: **none by default**. If used at all, a single scroll-driven progress indicator for the architecture diagram (`animation-timeline: view()`), with a fully static fallback and disabled under reduced motion. Scroll-driven animations are Baseline "newly available" as of Oct 2026 `[FACT]` — treat as progressive enhancement.
-- Banned on landing: marquee logo walls, animated gradients, typing headlines, parallax hero, floating particles.
+> **v1.1 (18 Nov 2026) — as built** in `frontend/src/app/(marketing)` and `frontend/src/components/marketing`. Persuade mode lets motion carry more of the voice than the patient app, but every effect below still explains the product; nothing loops for decoration on the content itself.
+
+| Moment | What moves | Why it earns its place | Reduced motion |
+|:---|:---|:---|:---|
+| Hero headline | Line-by-line mask rise (CSS, before hydration) | Establishes the editorial voice | Static |
+| Hero photograph | Settle (scale 1.07 → 1), ink curtain lift, gentle parallax (≤ 16%) | Depth; the still life "comes into focus" | Static |
+| Ambient studio light | Slow drift across the glassware (17 s, paused off-screen) | Material, not decoration: light on glass | Off |
+| **The Seal** (hero specimen label) | Label enters, ring draws, ink spreads, check draws | The product's proof made visible — real SHA-256 shown | Final state |
+| Folder → record | Scroll-scrubbed: scattered slips settle into a dated, sealed timeline | Tells the core story: chaos → order → proof | Ordered state |
+| How it works | Pinned panel changes state per step | Shows each mechanism next to its explanation | Crossfade only |
+| Tamper test | Real hashing; changed fingerprint characters flip; seal breaks / re-forms | Lets the visitor *verify* rather than believe | Instant |
+| Closing photograph | Subtle parallax (±7%) | Continuity with the hero shoot | Static |
+| Scroll reveals | Opacity + 28 px rise on headings and blocks, content visible without JS | Pacing | Opacity only |
+
+**Still banned on the landing page:** marquee logo walls, animated gradients, typing headlines, floating particles, cursor followers, tilt cards, confetti. The earlier "no parallax hero" rule is relaxed to *subtle* parallax on photography only — never on text or controls.
 
 ---
 

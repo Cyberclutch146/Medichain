@@ -174,6 +174,17 @@ Full specification: [Design Plan 04 — AI Interaction Patterns](./docs/design/0
 - Patient copy never uses evaluative health words (*better, worse, improving, risk, dangerous*).
 - **Urgency card exception:** the emergency card header ("IMMEDIATE ACTION REQUIRED") may use uppercase, following the NHS care-card convention — the only permitted uppercase label in the product.
 
+## Marketing Surface (v1.2)
+
+The public landing page (`frontend/src/app/(marketing)`) uses an editorial extension of this system. The patient app is unchanged.
+
+- **Typography:** Source Serif 4 (optical sizes) for headlines and statements, IBM Plex Sans for explanation, IBM Plex Mono only for real fingerprints and dates — the blueprint's original stack, loaded with `next/font` and scoped to the marketing route group.
+- **Ink bands:** dark sections use `ink-950` `#0B1416`, which is also the black point of the duotone photography, so photographs dissolve into the page. On ink: text `#F6F4EE` (17.0:1), secondary `mist` `#A7B0AC` (8.4:1), accent `verdigris-bright` `#7CC4B3` (9.2:1), mismatch `#F2998F` (8.6:1), caution `#E7B46B` (9.9:1).
+- **Paper bands:** `paper` and `paper-2` `#EFEBE2` alternate for rhythm; small accent text on `paper-2` uses `verdigris-deep` `#186358` (5.95:1) because standard verdigris drops to 4.34:1 there. Mismatch red on paper is `#B91C1C`.
+- **Photography:** one art-directed still life (laboratory glassware), toned in-house as a warm silver-print duotone. No stock people, no generic doctors. Credits in `frontend/src/assets/marketing/CREDITS.md`.
+- **Buttons:** near-square (3px radius) with a fill sweep on hover; never pills. One light primary and one underlined text link per moment.
+- **Motion:** see [Design Plan 03 §6](./docs/design/03-Motion-and-Animated-Components-Plan.md#6-landing-page-persuade-mode).
+
 ## Do's and Don'ts
 
 ### Do
@@ -200,5 +211,6 @@ Full specification: [Design Plan 04 — AI Interaction Patterns](./docs/design/0
 
 | Version | Date | Changes |
 |:---|:---|:---|
+| 1.2 | 18 Nov 2026 | Marketing Surface section: editorial typography, ink-band tokens, photography and button rules for the rebuilt landing page |
 | 1.1 | 18 Nov 2026 | Contrast fixes (`muted`, `vermilion`), new `rule-strong`, proposed `ai-provenance`, `caption` type style, font-loading rule, trust-ladder SealBadge, Motion and AI-Generated Content sections, new don'ts |
 | 1.0 | 14 Nov 2026 | Initial system under Impeccable Operate mode and Hallmark gates |

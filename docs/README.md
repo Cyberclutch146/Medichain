@@ -80,6 +80,7 @@
 
 | Date | Change |
 |:---|:---|
+| 18 Nov 2026 | Landing page rebuilt (`frontend/src/app/(marketing)`, `frontend/src/components/marketing`); DESIGN.md → v1.2 (Marketing Surface); Design Plan 03 §6 updated to the as-built landing motion |
 | 18 Nov 2026 | Added `docs/ai-ml/` (8 documents) and `docs/design/` (4 documents); added `AGENTS.md`; PRD, Tech Spec and Implementation Plans → v1.1 with AI/ML expansion, schema fixes (`observed_at`, `observation_revisions`), new endpoints and design-system track; README updated with current-state vs planned structure, docs map, AI/ML and design sections; DESIGN.md → v1.1 with contrast-corrected tokens, motion tokens and AI content rules; fixed broken `file:///D:/…` blueprint links; fixed three pre-existing Mermaid syntax errors that broke the README architecture diagram and the Tech Spec registration sequence on GitHub; all 31 diagrams and every relative link/anchor validated |
 | 14 Nov 2026 | Impeccable critique snapshot for the patient dashboard |
 | 8 Nov 2026 | Deep Analysis, PRD, Tech Spec, Implementation Plans, Design-context v1.0 |
