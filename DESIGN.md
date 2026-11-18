@@ -78,7 +78,7 @@ components:
 
 # MediChain AI Design System
 
-> **Version 1.1 · 18 November 2026.** Source of truth for tokens and design gates. v1.1 corrects WCAG AA contrast failures found in the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens), adds motion and AI-content rules, and introduces the trust ladder. **Pending in code:** `frontend/src/app/globals.css` still carries the v1.0 values for `muted` and `vermilion` and lacks `rule-strong` — tracked in [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md#9-work-breakdown). In v2 these tokens will be generated from DTCG JSON and this front-matter regenerated.
+> **Version 1.1 · 18 November 2026.** Source of truth for tokens and design gates. v1.1 corrects WCAG AA contrast failures found in the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens), adds motion and AI-content rules, and introduces the trust ladder. **In code:** `muted` `#5F6673` applied 18 Nov 2026 (found by an axe-core audit after dashboard tints were fixed). **Still pending:** the shared `vermilion` var remains `#DC2626` (components needing AA on tints/paper use `vermilion-deep` `#B91C1C`) and `rule-strong` is not yet added — tracked in [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md#9-work-breakdown). In v2 these tokens will be generated from DTCG JSON and this front-matter regenerated.
 
 ## Overview
 
@@ -173,6 +173,10 @@ Full specification: [Design Plan 04 — AI Interaction Patterns](./docs/design/0
 - AI is labelled, not decorated: no ✨ sparkle icons, no gradient "AI" badges, no robot avatars or persona names.
 - Patient copy never uses evaluative health words (*better, worse, improving, risk, dangerous*).
 - **Urgency card exception:** the emergency card header ("IMMEDIATE ACTION REQUIRED") may use uppercase, following the NHS care-card convention — the only permitted uppercase label in the product.
+
+## Token Implementation Note (v1.2)
+
+Shared colours are defined in `frontend/src/app/globals.css` as RGB channels (`--color-ink-rgb: 17 24 39`) with the plain `--color-*` variables derived from them, and Tailwind composes them as `rgb(var(--color-*-rgb) / <alpha-value>)`. This makes opacity modifiers work (`bg-ink/30`, `bg-sage/50`); before 18 Nov 2026 they silently generated nothing, so dashboard scrims and badge tints never rendered. Text placed on a tint must still meet 4.5:1 — use `vermilion-deep` `#B91C1C` on vermilion tints and `amber-deep` `#92400E` on amber tints.
 
 ## Marketing Surface (v1.2)
 

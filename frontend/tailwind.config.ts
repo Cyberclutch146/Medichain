@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
 
+/** Shared token → alpha-capable colour (channels live in globals.css). Enables `bg-ink/30` etc. */
+const channel = (name: string) => `rgb(var(--color-${name}-rgb) / <alpha-value>)`;
+
 const config: Config = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,40 +12,37 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // `*-base` hex aliases exist because Tailwind 3 cannot apply opacity modifiers
-        // (e.g. `/80`) to `var(--…)` colours. Values mirror globals.css exactly.
         paper: {
-          DEFAULT: "var(--color-paper)",
-          base: "#F6F4EE",
+          DEFAULT: channel("paper"),
           2: "#EFEBE2", // deeper paper band for section rhythm
         },
-        surface: "var(--color-surface)",
+        surface: channel("surface"),
         rule: {
-          DEFAULT: "var(--color-rule)",
+          DEFAULT: channel("rule"),
           warm: "#DCD6C9", // decorative hairline on paper
         },
         ink: {
-          DEFAULT: "var(--color-ink)",
+          DEFAULT: channel("ink"),
           950: "#0B1416", // deep ink — matches the duotone photography's black point
           900: "#111D20",
           800: "#1A272B",
         },
-        muted: "var(--color-muted)",
+        muted: channel("muted"),
         mist: "#A7B0AC", // secondary text on ink (8.4:1)
         verdigris: {
-          DEFAULT: "var(--color-verdigris)",
-          hover: "var(--color-verdigris-hover)",
+          DEFAULT: channel("verdigris"),
+          hover: channel("verdigris-hover"),
           deep: "#186358", // accent text on paper bands (≥ 5.9:1)
           bright: "#7CC4B3", // accent on ink (9.2:1)
         },
-        sage: "var(--color-sage)",
+        sage: channel("sage"),
         amber: {
-          DEFAULT: "var(--color-amber)",
-          base: "#B45309",
+          DEFAULT: channel("amber"),
+          deep: "#92400E", // text on amber tints (6.2:1 on amber/10)
           soft: "#E7B46B", // caution on ink (9.9:1)
         },
         vermilion: {
-          DEFAULT: "var(--color-vermilion)",
+          DEFAULT: channel("vermilion"),
           deep: "#B91C1C", // DESIGN.md v1.1 value — 5.9:1 on paper (the shared var is 4.39:1)
           soft: "#F2998F", // mismatch on ink (8.6:1)
         },

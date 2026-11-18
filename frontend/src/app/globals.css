@@ -3,16 +3,30 @@
 @tailwind utilities;
 
 :root {
-  --color-paper: #F6F4EE;
-  --color-surface: #FFFFFF;
-  --color-rule: #E5E7EB;
-  --color-ink: #111827;
-  --color-muted: #6B7280;
-  --color-verdigris: #1F7A6D;
-  --color-verdigris-hover: #186358;
-  --color-sage: #DDE8E2;
-  --color-amber: #B45309;
-  --color-vermilion: #DC2626;
+  /* Colour channels (space-separated RGB) are the single source of truth.
+     Tailwind composes them as rgb(var(--…-rgb) / <alpha-value>) so opacity
+     modifiers such as bg-ink/30 generate CSS; the plain vars derive from them. */
+  --color-paper-rgb: 246 244 238;           /* #F6F4EE */
+  --color-surface-rgb: 255 255 255;         /* #FFFFFF */
+  --color-rule-rgb: 229 231 235;            /* #E5E7EB */
+  --color-ink-rgb: 17 24 39;                /* #111827 */
+  --color-muted-rgb: 95 102 115;            /* #5F6673 — DESIGN.md v1.1 (#6B7280 was 4.39:1 on paper) */
+  --color-verdigris-rgb: 31 122 109;        /* #1F7A6D */
+  --color-verdigris-hover-rgb: 24 99 88;    /* #186358 */
+  --color-sage-rgb: 221 232 226;            /* #DDE8E2 */
+  --color-amber-rgb: 180 83 9;              /* #B45309 */
+  --color-vermilion-rgb: 220 38 38;         /* #DC2626 */
+
+  --color-paper: rgb(var(--color-paper-rgb));
+  --color-surface: rgb(var(--color-surface-rgb));
+  --color-rule: rgb(var(--color-rule-rgb));
+  --color-ink: rgb(var(--color-ink-rgb));
+  --color-muted: rgb(var(--color-muted-rgb));
+  --color-verdigris: rgb(var(--color-verdigris-rgb));
+  --color-verdigris-hover: rgb(var(--color-verdigris-hover-rgb));
+  --color-sage: rgb(var(--color-sage-rgb));
+  --color-amber: rgb(var(--color-amber-rgb));
+  --color-vermilion: rgb(var(--color-vermilion-rgb));
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 

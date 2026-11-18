@@ -105,7 +105,7 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
                   <p
                     aria-hidden="true"
                     className={`mk-display mk-num text-[clamp(3.5rem,6vw,5.5rem)] font-[300] leading-none tracking-[-0.04em] transition-colors duration-500 ${
-                      active === i ? 'text-verdigris-deep' : 'text-ink-950/20'
+                      active === i ? 'text-verdigris-deep' : 'text-ink-950/50'
                     }`}
                   >
                     0{i + 1}

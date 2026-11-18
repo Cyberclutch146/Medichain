@@ -80,7 +80,7 @@ export function MarketingNav() {
         className={`fixed inset-x-0 top-0 z-50 transition-[background-color,color,box-shadow] duration-500 ${
           onDark
             ? 'mk-on-dark bg-transparent text-paper'
-            : 'bg-paper-base/[0.97] text-ink shadow-[0_1px_0_rgba(11,20,22,0.09)]'
+            : 'bg-paper/[0.97] text-ink shadow-[0_1px_0_rgba(11,20,22,0.09)]'
         }`}
       >
         <div className="mk-container flex h-[76px] items-center justify-between gap-6">
@@ -96,7 +96,7 @@ export function MarketingNav() {
                     href={`#${link.id}`}
                     aria-current={active === link.id ? 'true' : undefined}
                     className={`mk-navlink transition-colors duration-300 ${
-                      onDark ? 'text-paper-base/80 hover:text-paper' : 'text-ink-950/70 hover:text-ink'
+                      onDark ? 'text-paper/80 hover:text-paper' : 'text-ink-950/70 hover:text-ink'
                     } aria-[current=true]:text-current`}
                   >
                     {link.label}

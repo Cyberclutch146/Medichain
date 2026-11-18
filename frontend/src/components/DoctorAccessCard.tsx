@@ -84,7 +84,7 @@ export function DoctorAccessCard({
               ) : (
                 <button
                   onClick={() => setShowConfirm(true)}
-                  className="min-h-[44px] px-4 py-2 border border-vermilion/30 text-vermilion hover:bg-vermilion/10 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-vermilion"
+                  className="min-h-[44px] px-4 py-2 border border-vermilion/30 text-vermilion-deep hover:bg-vermilion/10 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-vermilion"
                 >
                   <ShieldAlert className="w-4 h-4" />
                   <span>Revoke Access</span>

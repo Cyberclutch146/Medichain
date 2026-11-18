@@ -30,7 +30,7 @@ export function AddVisual() {
           {SPECIMEN.values.map((v, i) => {
             const review = v.key === 'creatinine';
             return (
-              <m.li key={v.key} {...rise(i)} className={`grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 py-3.5 ${review ? 'bg-amber-base/[0.06] -mx-3 px-3' : ''}`}>
+              <m.li key={v.key} {...rise(i)} className={`grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 py-3.5 ${review ? 'bg-amber/[0.06] -mx-3 px-3' : ''}`}>
                 <span className="text-[0.9375rem]">{v.label}</span>
                 <span className="mk-display mk-num text-right text-[1.0625rem]">
                   {v.value} <span className="text-[0.8125rem] text-muted">{v.unit}</span>

@@ -57,16 +57,16 @@ export function TamperTest({ sealed }: { sealed: string }) {
             </p>
           </Reveal>
 
-          <Reveal delay={140} as="dl" className="mt-12 grid gap-8 border-t border-paper-base/15 pt-8 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <Reveal delay={140} as="dl" className="mt-12 grid gap-8 border-t border-paper/15 pt-8 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <div>
               <dt className="mk-caption font-medium text-verdigris-bright">What a seal proves</dt>
-              <dd className="mt-2 text-[0.9375rem] leading-relaxed text-paper-base/85">
+              <dd className="mt-2 text-[0.9375rem] leading-relaxed text-paper/85">
                 The file is exactly the one that was sealed, byte for byte.
               </dd>
             </div>
             <div>
               <dt className="mk-caption font-medium text-mist">What it doesn’t</dt>
-              <dd className="mt-2 text-[0.9375rem] leading-relaxed text-paper-base/85">
+              <dd className="mt-2 text-[0.9375rem] leading-relaxed text-paper/85">
                 Who wrote it. Only a lab’s own digital signature can prove that.
               </dd>
             </div>
@@ -241,7 +241,7 @@ function Fingerprint({ label, hex, reference, animate }: { label: string; hex: s
                   initial={animate ? { opacity: 0, y: -5 } : false}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.3, ease: EASE, delay: animate ? idx * 0.006 : 0 }}
-                  className={`inline-block ${off ? 'text-vermilion-soft' : 'text-paper-base/90'}`}
+                  className={`inline-block ${off ? 'text-vermilion-soft' : 'text-paper/90'}`}
                 >
                   {ch}
                 </m.span>

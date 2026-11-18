@@ -32,6 +32,7 @@
 | A9 | **Single "Verified Authentic" badge** for every report over-claims origin for unsigned uploads | `ReportList.tsx`, mock data | High (trust) |
 | A10 | Sub-12px text (`text-[11px]`) used for hashes, metadata and chart labels | Several components | Low |
 | A11 | No primitive library: dialogs/drawers hand-roll focus management | `ReportDetailModal.tsx`, `ReceiptDrawer.tsx` | Medium |
+| A12 | ✅ **Fixed 18 Nov 2026.** Opacity utilities on shared colours (`bg-ink/30`, `bg-sage/50`, `bg-vermilion/10` … 25 classes) generated **no CSS**, because Tailwind 3 cannot add alpha to `var(--…)` colours — so modal/drawer scrims, the header surface and all badge tints were missing. Shared tokens are now RGB channel variables composed with `<alpha-value>`; badge text on the now-visible tints moved to `vermilion-deep` / `amber-deep` to keep ≥ 4.5:1 | `globals.css`, `tailwind.config.ts`, `ReportDetailModal.tsx`, `DoctorAccessCard.tsx` | High |
 
 ---
 
