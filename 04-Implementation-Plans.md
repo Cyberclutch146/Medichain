@@ -1,7 +1,9 @@
 # MediChain AI — Step-by-Step Implementation Plans
 
-> **Version:** 1.0 · **Date:** 8 November 2026
-> **Source:** [MediChain_AI_Blueprint.pdf](file:///D:/Medichain/MediChain_AI_Blueprint.pdf)
+> **Version:** 1.1 · **Date:** 18 November 2026 (v1.0: 8 November 2026)
+> **Source:** [MediChain_AI_Blueprint.pdf](./MediChain_AI_Blueprint.pdf)
+>
+> **v1.1 changes:** `AGENTS.md` now exists; frontend prototype already built (landing + dashboard on mock data); synthetic set and gold set sizes raised; Subsystem Plan 2 linked to Document Intelligence v2; new **§11 AI/ML Expansion Track** (Hackathon+ slices 9–12) and **§12 Design System v2 & Motion Track**.
 
 ---
 
@@ -17,6 +19,8 @@
 8. [Subsystem Plan 4: Access Management & Doctor Workflows](#8-subsystem-plan-4-access-management--doctor-workflows)
 9. [Subsystem Plan 5: Security & Compliance](#9-subsystem-plan-5-security--compliance)
 10. [Your First 7 Days](#10-your-first-7-days)
+11. [AI/ML Expansion Track](#11-aiml-expansion-track)
+12. [Design System v2 & Motion Track](#12-design-system-v2--motion-track)
 
 ---
 
@@ -67,10 +71,12 @@ flowchart LR
 | 2 | **Create accounts** | Supabase project, Render account, Vercel account, Google AI Studio, Alchemy account | 30 min |
 | 3 | **Fund relayer wallet** | Create MetaMask/burner wallet, get testnet POL from Alchemy faucet on Polygon Amoy | 15 min |
 | 4 | **Initialize repository** | `git init`, monorepo structure, `.gitignore`, `.env.example`, secrets policy doc | 15 min |
-| 5 | **Write AGENTS.md** | Paste Sections 7, 10, 11, 12, 13 from blueprint for AI coding agents to reference | 30 min |
-| 6 | **Generate synthetic reports** | 10 varied lab report PDFs (different layouts, fonts, scan quality, Hindi/English headers) with ground-truth JSON | 2-3 hrs |
+| 5 | **Write AGENTS.md** | ✅ Done (18 Nov 2026) — [AGENTS.md](./AGENTS.md) condenses security, AI (R1–R10) and UI rules | — |
+| 6 | **Generate synthetic reports** | Hackathon: 10 varied lab report PDFs (different layouts, fonts, scan quality, Hindi/English headers) with ground-truth JSON. Beta: generator producing 300 reports incl. photo degradations ([AI Plan 01 task 1.1](./docs/ai-ml/01-Document-Intelligence-v2.md#6-work-breakdown)) | 2-3 hrs (hackathon) |
 | 7 | **Set up CI** | GitHub Actions: lint, type-check, test on push | 30 min |
 | 8 | **Supabase keepalive** | Set up a cron job or scheduled function to ping Supabase (prevents free-tier pausing) | 15 min |
+| 9 | **Model gateway stub** | `data_class` enum + provider policy so the very first LLM call is already PHI-safe ([AI Plan 06 §2](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#2-model-gateway)) | 1 hr |
+| 10 | **Token contrast fixes** | Apply v1.1 muted/vermilion/rule-strong values and load Inter via `next/font` ([Design Plan 02 §2](./docs/design/02-Design-System-v2-Implementation-Plan.md#2-current-state-audit-18-nov-2026)) | 30 min |
 
 ---
 
@@ -382,7 +388,10 @@ Build the document upload pipeline, AI extraction with human confirmation, longi
 | 2.19 | **RAG: Answer Generation** | Planner → tools → answer LLM with citations | Grounded answers | Citation check |
 | 2.20 | **Output Guardrails** | Refuse diagnosis, dosing, drug changes, other patients; scan for prompt injection | Safety checks | 30 adversarial prompts |
 | 2.21 | **Assistant Chat UI** | Context picker, chat thread, source chips, suggested questions, guardrail banner | Chat interface | - |
-| 2.22 | **Gold Set Evaluation** | 50-report gold set with field-level labels; accuracy tracking per analyte in CI | Regression suite | CI fails if accuracy drops |
+| 2.22 | **Gold Set Evaluation** | Hackathon: 10–50 synthetic reports. Beta: **≥ 200-report stratified gold set**, double-annotated, per-analyte accuracy and conformal auto-accept bound in CI ([AI Plan 06 §4](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#4-evaluation-harness)) | Regression suite | CI fails if accuracy drops |
+
+> [!NOTE]
+> **v1.1:** steps 2.4–2.11 are superseded for the beta build by [Document Intelligence v2](./docs/ai-ml/01-Document-Intelligence-v2.md) (pointer-based extraction, crop re-read, calibrated confidence, LOINC/UCUM normalisation), and steps 2.16–2.21 by [Patient Assistant v2](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md) (typed tools, sentence-level verification). The hackathon slices below remain valid.
 
 ### Error Handling Matrix
 
@@ -560,4 +569,45 @@ flowchart LR
 
 > [!TIP]
 > **Workflow for each slice:** (1) Agent reads the relevant PDF section → (2) writes tests or API contract first → (3) implements → (4) you run it and commit. **One slice = one commit = one short prompt.** Do NOT ask an agent to "build the app."
+
+---
+
+## 11. AI/ML Expansion Track
+
+> Full strategy: [docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md). This section lists only what slots into the build sequence.
+
+### 11.1 Hackathon+ slices (after Slice 8, synthetic data, ≈ 10 extra hours)
+
+These make the demo about **authenticity and clinician synthesis** — the defensible wedge — instead of commoditised summarisation ([pros-and-cons §3.1](./pros-and-cons.md#31-the-central-strategic-contradiction-p0)).
+
+| Slice | Feature | Hours | Steps | Plan |
+|:---:|:---|:---:|:---|:---|
+| **9** | **PDF forensic signals + trust ladder** | 3 | `INCREMENTAL_UPDATE`, `EDITOR_PRODUCER`, `FONT_ANOMALY`, `OVERLAY_OBJECT` with pikepdf/pdfplumber → `/documents/{id}/signals` → SealBadge levels + "Checks we ran" in receipt drawer | [05 §3](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#3-ts-1--pdf--image-structural-forensics-t0---hackathon) |
+| **10** | **Reference Change Value** | 2 | `calc/rcv.py` + comparability check + `/analytics/significance` + one significance line under the hero chart ("demo CVs" label) | [02 LB-1](./docs/ai-ml/02-Longitudinal-Biomarker-Intelligence.md#lb-1--reference-change-value-rcv-significance-t2-patient-wording-t1-safe) |
+| **11** | **Cited clinician brief v0** | 3 | Facts assembler → JSON-schema narrative → numeric + scope verifier → template fallback → brief block on doctor view | [03 §2](./docs/ai-ml/03-Clinician-Copilot-and-Pre-Consult-Brief.md#2-cc-1--brief-generation-pipeline) |
+| **12** | **Hindi summary** | 2 | Placeholder-locked translation of the report summary + "show original" toggle + Noto Sans Devanagari | [04 §4](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md#4-pa-3--terminology-locked-indic-translation) |
+
+**Updated demo beat (insert at 3:30 in the 5-minute script):** after the hash-mismatch moment, upload a *differently* edited PDF that was never registered → badge shows "Edited before upload?" with the font-anomaly explanation → "Even without a lab signature, we show evidence of editing — and we're honest that only a lab signature proves origin."
+
+### 11.2 Beta and Vision
+
+| Phase | Plans & key tasks | Gate |
+|:---|:---|:---|
+| **Beta foundation** | [06](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md): gateway, registry, gold set ≥ 200, CI gates, benchmark + cost model, Arq jobs | G1 |
+| **Beta features** | [01](./docs/ai-ml/01-Document-Intelligence-v2.md) extraction hardening · [05](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md) de-identification + audit anomalies · [04](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md) assistant v2 + consent drafting · [07](./docs/ai-ml/07-Issuer-and-Lab-Intelligence.md) lab QA with partner · [02](./docs/ai-ml/02-Longitudinal-Biomarker-Intelligence.md) derived metrics (clinician-only) | G2, G3, G4 |
+| **Vision** | Medication timeline · voice · issuer template fingerprints · ML delta checks | Per-feature gates |
+
+---
+
+## 12. Design System v2 & Motion Track
+
+> Research: [docs/design/01](./docs/design/01-UI-Design-Systems-Research.md) · Plans: [02 Design System v2](./docs/design/02-Design-System-v2-Implementation-Plan.md) · [03 Motion](./docs/design/03-Motion-and-Animated-Components-Plan.md) · [04 AI Interaction Patterns](./docs/design/04-AI-Interaction-Patterns.md)
+
+| Stage | Work | Est. |
+|:---|:---|:---:|
+| **Hackathon (now)** | Contrast token fixes (muted `#5F6673`, vermilion `#B91C1C`, rule-strong `#878E9B`); load Inter via `next/font`; define the missing `fade-in` keyframes or switch the toast to Sonner; SealBadge v2 copy; label simulated timers as simulations | 0.5 d |
+| **Beta — foundation** | DTCG tokens + Style Dictionary v5; Tailwind v4 migration; shadcn/ui on Base UI primitives; replace hand-rolled dialog/drawer/toast/tabs | 6 d |
+| **Beta — domain components** | TrajectoryChart refactor + table alternative; RangeBar, SourceCropViewer, CitationChip, ProvenanceLine, ExtractionReviewTable, UrgencyCard, ActivityTimeline | 9 d |
+| **Beta — motion** | Motion tokens; LazyMotion + NumberFlow + Sonner; **The Seal** verification sequence driven by real events; SSE-driven upload steps | 8 d |
+| **Beta — quality** | Storybook/Ladle + axe + visual regression + reduced-motion snapshots; contrast CI gate; i18n (`en`, `hi`) | 5 d |
 

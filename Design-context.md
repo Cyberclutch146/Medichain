@@ -2,7 +2,8 @@
 
 > **Status:** Design Research & Core UI Standards  
 > **Date:** 8 November 2026  
-> **Derived From:** Deep analysis of the [MediChain Blueprint](file:///D:/Medichain/MediChain_AI_Blueprint.pdf), user-first clinical psychology, and the [Hallmark Anti-Slop Design Engine](https://github.com/nutlope/hallmark).
+> **Derived From:** Deep analysis of the [MediChain Blueprint](./MediChain_AI_Blueprint.pdf), user-first clinical psychology, and the [Hallmark Anti-Slop Design Engine](https://github.com/nutlope/hallmark).
+> **Continued in:** [Design Research (Nov 2026)](./docs/design/01-UI-Design-Systems-Research.md) · [Design System v2](./docs/design/02-Design-System-v2-Implementation-Plan.md) · [Motion](./docs/design/03-Motion-and-Animated-Components-Plan.md) · [AI Interaction Patterns](./docs/design/04-AI-Interaction-Patterns.md)
 
 ---
 
@@ -92,7 +93,7 @@ The platform's underlying cryptographic architecture (AES-256-GCM envelope encry
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- **In the Main View:** The patient only sees a single, quiet seal: **`✓ Verified Authentic`**.
+- **In the Main View:** The patient only sees a single, quiet seal. *(v1.1: the seal now follows a five-level **trust ladder** — e.g. `✓ Verified from City Diagnostics` when the lab signed it, `✓ Unchanged since you added it` when only our anchor exists — so we never claim origin we cannot prove.)*
 - **In the Background:** The browser independently verifies the file against the blockchain contract.
 - **On Demand Only:** If an insurer, employer, or doctor specifically needs the technical audit trail, tapping "View cryptographic receipt" opens a clean slide-over drawer displaying the transaction hash, block timestamp, and public explorer link.
 
@@ -154,3 +155,19 @@ The platform's underlying cryptographic architecture (AES-256-GCM envelope encry
 3. **No technical jargon on the surface.** Translate developer vocabulary into human healthcare terms.
 4. **Whitespace is a feature, not wasted space.** Let numbers and trends breathe.
 5. **No decorative AI slop.** No purple-to-blue gradients, no pulsing decorative dots, no card-in-card nesting, and no tracked uppercase eyebrows.
+6. **AI shows its sources, not its sparkle.** Generated text carries a provenance line and citation chips; confidence is expressed in words; no ✨ icons. (v1.1)
+7. **Motion is evidence, not decoration.** Animate only what the system actually did — the verification seal, an upload stage completing, access being revoked. (v1.1)
+
+---
+
+## 8. 2026 Research Addendum
+
+The November 2026 survey of design systems ([full report](./docs/design/01-UI-Design-Systems-Research.md)) confirmed this philosophy and added three borrowings:
+
+| Source | Borrowed idea | Where it lands |
+|:---|:---|:---|
+| **NHS Design System** | Care cards with explicit urgency levels | Red-flag escalation card in the assistant |
+| **GOV.UK Design System** | "Check answers" before submitting | Extraction confirmation screen |
+| **UX4G (India)** | Indic typography, low-literacy and low-bandwidth guidance | Hindi locale, font loading, performance budgets |
+
+It also rejected the 2025–26 "expressive" wave for clinical content — Liquid Glass translucency and Material 3 Expressive's bouncy emphasis — keeping only well-damped spring physics for drawers.

@@ -28,7 +28,8 @@ Unlike general-purpose PHRs (such as government Aarogya Setu 2.0 or commercial E
 ## Capabilities and Constraints
 
 - **Capabilities:** Client-side AES-256-GCM envelope encryption, OCR & schema-constrained JSON extraction, human confirmation gate for out-of-range values, salted Keccak-256 blockchain commitment anchoring on Polygon Amoy, independent browser verification via viem, instant consent revocation.
-- **Constraints:** No automated medical diagnosis or drug dosing advice; zero patient health information (PHI) or identities on public ledgers; under 80 words per screen; zero developer jargon (hashes, gas fees, LOINC codes) on the patient's primary screen.
+- **Planned AI capabilities (v1.1, see `docs/ai-ml/`):** trust-ladder seal with forensic "edited before upload?" signals for unsigned PDFs; "is this change real?" significance (Reference Change Value); a pre-consult clinician brief where every sentence is cited and numerically verified; Hindi summaries with test names preserved; plain-language access-anomaly alerts; natural-language consent drafts that the patient confirms.
+- **Constraints:** No automated medical diagnosis or drug dosing advice; zero patient health information (PHI) or identities on public ledgers; under 80 words per screen; zero developer jargon (hashes, gas fees, LOINC codes) on the patient's primary screen; numbers are computed by code, never by language models; confidence shown in words, never percentages; no simulated progress on production surfaces.
 
 ## Brand Commitments
 
@@ -41,6 +42,7 @@ Unlike general-purpose PHRs (such as government Aarogya Setu 2.0 or commercial E
 - Detailed 44-page research blueprint (`MediChain_AI_Blueprint.pdf`).
 - Technical Specification (`03-Tech-Spec.md`), PRD (`02-PRD.md`), and Deep Analysis (`01-Deep-Analysis.md`).
 - Grounded patient test dataset for Asha Sharma with 3 historical lab panels (Oct 2025, Mar 2026, Sep 2026).
+- AI/ML strategy and seven implementation plans (`docs/ai-ml/`), design-system research, design system v2, motion and AI-interaction plans (`docs/design/`), including a measured contrast audit of the implemented tokens.
 
 ## Product Principles
 
@@ -52,7 +54,8 @@ Unlike general-purpose PHRs (such as government Aarogya Setu 2.0 or commercial E
 ## Accessibility & Inclusion
 
 - Target: WCAG 2.2 AA.
-- Contrast ratio ≥ 4.5:1 for body copy and placeholders.
+- Contrast ratio ≥ 4.5:1 for body copy and placeholders on **both** surface and paper backgrounds (v1.1 tokens fix `muted` and `vermilion`, which measured 4.40:1 and 4.39:1 on paper); form-control borders ≥ 3:1.
 - Full `:focus-visible` keyboard accessibility.
-- Motion: zero gratuitous animation; immediate state feedback with `prefers-reduced-motion` compliance.
+- Motion: zero gratuitous animation; event-driven state feedback; one authored focal moment (the verification "Seal"); designed `prefers-reduced-motion` alternatives (see `docs/design/03-Motion-and-Animated-Components-Plan.md`).
+- Language: English first, Hindi summaries next; correct `lang` attributes and Indic font loading.
 - Typography: Tabular numerals on all medical numbers and dates; high-legibility sans-serif.

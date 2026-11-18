@@ -1,0 +1,61 @@
+# AGENTS.md — Rules for AI Coding Agents
+
+> Read this before changing anything in this repository. It condenses binding rules from the [README](./README.md), [DESIGN.md](./DESIGN.md), and the [AI/ML Strategy](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md). Where this file and another document disagree, raise it — don't guess.
+
+---
+
+## 1. Repository Reality (18 Nov 2026)
+
+- **Exists:** `frontend/` — Next.js 15.1 App Router, React 19, Tailwind CSS 3.4, `lucide-react`. Landing page (`/`) and patient dashboard prototype (`/dashboard`) running on **mock data** (`frontend/src/data/mockData.ts`).
+- **Planned, not yet created:** `backend/` (FastAPI), `contracts/` (Hardhat), `.github/workflows/`. See [README §12](./README.md#12-repository--project-directory-structure).
+- **Docs:** root `0x-*.md` files plus `docs/` — map in [docs/README.md](./docs/README.md).
+
+## 2. How to Work
+
+1. **Vertical slices only:** one functional slice per change (e.g. model + migration + endpoint + test). Never "build the app" in one pass.
+2. **Tests or contract first**, then implementation.
+3. **Preserve documentation integrity:** keep existing comments, docstrings and `[FACT]` / `[ASSUMPTION]` / `[VERIFY]` tags; update docs in the same change when behaviour changes.
+4. **One slice = one commit** with a descriptive message.
+
+## 3. Security & Privacy (non-negotiable)
+
+1. **Never bypass policy:** every read of documents, observations, briefs or chunks goes through `policy.py:can_read()` and writes an `access_events` row.
+2. **No PHI in logs**, error messages, analytics or prompts sent to non-approved providers.
+3. **No real patient data** anywhere until the gates in [AI Strategy §8.1](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#81-stage-gates) are passed. Use synthetic data.
+4. **Free-tier LLM/API providers receive `synthetic` data only** — enforced by the model gateway's `data_class` policy ([AI Plan 06 §2](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#2-model-gateway)).
+5. **Keep smart contracts minimal:** no PHI, no identities, no consent logic on-chain. Commitments, issuer registry and audit roots only.
+6. Secrets live in environment variables / KMS — never in code, fixtures or prompts.
+
+## 4. AI/ML Rules (R1–R10 summary)
+
+| Rule | In one line |
+|:---|:---|
+| R1 | Numbers come from deterministic code; models only phrase facts they are given |
+| R2 | Every generated claim cites an observation or `(document, page, bbox)`; citations verified before display |
+| R3 | Nothing enters analytic storage without human confirmation when below threshold or a rule fires |
+| R4 | PHI routing enforced in code via `data_class` |
+| R5 | Every model call writes a `model_runs` row |
+| R6 | Assistants use typed, policy-checked tools — **never free-form SQL** |
+| R7 | Forensic/anomaly outputs are signals with evidence, never verdicts |
+| R8 | No AI feature ships without a gold set, metric and CI threshold |
+| R9 | Clinician-only outputs stay clinician-only until clinical sign-off |
+| R10 | On model failure, fall back to deterministic output or hide the feature |
+
+**Never build:** diagnosis, dosing advice, drug-interaction advice, or patient-facing risk prediction/forecasting.
+
+## 5. UI Rules (from DESIGN.md)
+
+- Use **semantic tokens** only; no raw hex in components.
+- **One primary action per screen.** No card-in-card. No KPI tile walls. No gradient text, glass, sparkle "AI" icons, or tracked uppercase eyebrows (sole exception: emergency urgency card header).
+- `font-mono` only for real code/hashes; `tabular-nums` for clinical numbers and dates.
+- No developer plumbing (hashes, gas, LOINC codes) on the patient's main canvas — receipts live in the drawer.
+- Every state has icon **and** text; never colour alone. Minimum text size 13px; touch targets ≥ 44px.
+- Motion follows [Design Plan 03](./docs/design/03-Motion-and-Animated-Components-Plan.md): tokens only, real events only (no fake progress timers outside demo routes), reduced-motion path required.
+- The Impeccable hook (`.codex/hooks.json`) runs on edits — address its findings rather than suppressing them.
+
+## 6. Definition of Done (any slice)
+
+- [ ] Tests added and passing; consent-matrix tests updated if an endpoint changed.
+- [ ] No PHI in logs (log-capture test where relevant).
+- [ ] Accessibility: keyboard path works; axe clean for new UI.
+- [ ] Docs updated (README/Tech Spec/plan) if behaviour or contracts changed.
