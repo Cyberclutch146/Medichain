@@ -171,6 +171,7 @@ Used in: receipt drawer "Verify now", doctor report view, public verifier page, 
 | Tamper test | Real hashing; changed fingerprint characters flip; seal breaks / re-forms | Lets the visitor *verify* rather than believe | Instant |
 | Closing photograph | Subtle parallax (±7%) | Continuity with the hero shoot | Static |
 | Scroll reveals | Opacity + 28 px rise on headings and blocks, content visible without JS | Pacing | Opacity only |
+| Privacy helix | Two strands (ledger grey, vault verdigris) turn for ~4 s when the section enters view, then rest; a mouse bends them (Plan 06, M11) | Shows that the public fingerprint and the private record are paired, never merged | One still frame |
 
 **Still banned on the landing page:** marquee logo walls, animated gradients, typing headlines, floating particles, cursor followers, tilt cards, confetti. The earlier "no parallax hero" rule is relaxed to *subtle* parallax on photography only — never on text or controls.
 

@@ -27,6 +27,25 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 
 ---
 
+## 1c. Privacy helix on the landing page (19 Nov, branch `claude/privacy-helix`)
+
+- **Source:** a design handoff ("DNA strand landing page animation"), adapted rather than dropped in. The original element, its prompt and its thumbnail are archived in `docs/reference/design-handoffs/dna-helix/`. Its foreign "Classical" design system, preview page and runtime were not committed.
+- **What shipped:**
+  - `lib/helix.ts` holds pure geometry, with 6 tests, plus `mountHelix`.
+  - `components/marketing/HelixBand.tsx` is a canvas plus one effect.
+  - It sits in `PrivacyLedger` between the two columns, from `md` up.
+- **Changes from the handoff:**
+  - ghost geometry in MediChain colours, read from `--color-*-rgb`;
+  - no scroll boost, hover label, invented base-pair data, uppercase kickers or caption;
+  - two-pass drawing instead of a per-frame depth sort;
+  - turns about 4 s on entering view, then rests (WCAG 2.2.2), and resumes on mouse hover;
+  - no work off-screen;
+  - a still frame under reduced motion;
+  - pixel density capped at 1.5 under 768 px;
+  - no blur where canvas `filter` is unsupported. `[VERIFY]` Safari's canvas filter support.
+- **Measured:** about 0.2 ms of JavaScript per frame (32 strokes, 17 sprite draws). The browser pane drops frames equally for a trivial control animation, so a real-device recording is still owed.
+- **Known, unrelated:** Next 15.5 warns that image `quality` values 70 and 72 aren't in `images.qualities`. This will be required in Next 16 and is a one-line `next.config.ts` change in its own slice.
+
 ## 1b. Later on 19 Nov: dashboard visual overhaul (supersedes parts of §2.1)
 
 The owner found the dashboard generic, so it now uses the **landing page's editorial world** (Plan 05, D-A resolved as one system; DESIGN.md v1.4).

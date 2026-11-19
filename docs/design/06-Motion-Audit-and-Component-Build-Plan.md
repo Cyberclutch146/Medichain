@@ -132,6 +132,7 @@ Each row answers four questions: how often it is seen, why it moves, which prope
 | M8 | Consent state change | Rare, high-stakes → shows the state change | Confirm swap: crossfade + `blur(2px)` over 160 ms. Revoked: avatar `filter: grayscale(1)` and status text crossfade, 360 ms | crossfade only | CSS | Slice 2 |
 | M9 | `CopyButton` (receipt hashes) | Occasional → confirms the copy | Icon copy → check: crossfade + `blur(2px)` + `scale(0.9 → 1)` over 160 ms; reverts after 1.5 s; announced "Copied" | crossfade | CSS + `navigator.clipboard` | Slice 4 |
 | M10 | Landing timing fixes | — | Every "After" in §2.2 | already present, keep | CSS / Motion | Slice 9 |
+| M11 | Privacy helix (landing, `PrivacyLedger`) | Once per visit into view, and on mouse hover → explains the two-strand idea: the ledger's fingerprint (grey) paired with the vault's record (verdigris) | Canvas 2D: turns ~4 s on entering view, then rests; bends toward a mouse; depth by size, opacity and pre-blurred sprites. No scroll boost, no label, no loop off-screen | one still frame | `lib/helix.ts` + `HelixBand.tsx`; adapted from the handoff in `docs/reference/design-handoffs/dna-helix/` | 19 Nov 2026 |
 
 ### 4.1 Reference: dialog and sheet in CSS only (M2/M3)
 

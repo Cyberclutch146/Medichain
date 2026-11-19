@@ -195,6 +195,7 @@ The public landing page (`frontend/src/app/(marketing)`) introduced this editori
 - **Photography:** one art-directed still life (laboratory glassware), toned in-house as a warm silver-print duotone. No stock people, no generic doctors. Credits in `frontend/src/assets/marketing/CREDITS.md`.
 - **Buttons:** near-square (3px radius) with a fill sweep on hover; never pills. One light primary and one underlined text link per moment.
 - **Motion:** see [Design Plan 03 §6](./docs/design/03-Motion-and-Animated-Components-Plan.md#6-landing-page-persuade-mode).
+- **Helix motif (Privacy section only):** a canvas double helix in the gutter between "On the public ledger" and "Only in your encrypted vault", from the `md` breakpoint up. It is not a generic DNA decoration: the grey strand is the ledger, the verdigris strand the vault, and it carries no label or invented data. Colours come from the tokens at runtime.
 
 ## Do's and Don'ts
 
