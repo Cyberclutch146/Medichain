@@ -1,4 +1,5 @@
 import { groupHex } from '@/lib/specimen';
+import { HelixBand } from './HelixBand';
 import { Reveal } from './Reveal';
 
 const ON_LEDGER = ['A fingerprint of the file', 'The moment it was sealed', 'The address that sealed it'];
@@ -31,7 +32,7 @@ export function PrivacyLedger({ fingerprint }: { fingerprint: string }) {
         </div>
 
         <div className="mt-16 grid grid-cols-12 gap-x-6 border-t border-ink lg:mt-20">
-          <div className="col-span-12 border-b border-ink-950/15 py-10 md:col-span-6 md:border-b-0 md:border-r md:py-12 md:pr-10">
+          <div className="col-span-12 border-b border-ink-950/15 py-10 md:col-span-5 md:border-b-0 md:py-12">
             <h3 className="mk-caption font-medium text-muted">On the public ledger</h3>
             <ul className="mt-6 space-y-3">
               {ON_LEDGER.map((item) => (
@@ -46,7 +47,13 @@ export function PrivacyLedger({ fingerprint }: { fingerprint: string }) {
             <p className="mk-caption mt-1 font-normal text-muted">That is all a stranger can ever see.</p>
           </div>
 
-          <div className="col-span-12 py-10 md:col-span-6 md:py-12 md:pl-10">
+          {/* The two strands: grey for what the ledger holds, verdigris for what stays in the vault.
+              It takes the place of the column rule; on phones the columns stack and it is left out. */}
+          <div className="relative hidden md:col-span-2 md:block">
+            <HelixBand className="absolute inset-0" />
+          </div>
+
+          <div className="col-span-12 py-10 md:col-span-5 md:py-12">
             <h3 className="mk-caption font-medium text-verdigris-deep">Only in your encrypted vault</h3>
             <ul className="mt-6 space-y-3">
               {IN_VAULT.map((item) => (
