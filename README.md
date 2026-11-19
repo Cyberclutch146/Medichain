@@ -188,7 +188,7 @@ graph TB
 
 | Layer | Current (prototype) | Target |
 |:---|:---|:---|
-| Frontend | Next.js 15.1 (App Router), React 19, Tailwind CSS 3.4, `next/font` (Source Serif 4, IBM Plex Sans & Mono), Motion with LazyMotion (landing page only; the dashboard's motion is CSS), lucide-react; Vitest, Testing Library, axe-core | + Tailwind v4 and the DTCG token pipeline, shadcn/ui on Base UI — [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md) |
+| Frontend | Next.js 15.5 (App Router; `postcss` pinned to the patched 8.5 line via `overrides`), React 19, Tailwind CSS 3.4, `next/font` (Source Serif 4, IBM Plex Sans & Mono), Motion with LazyMotion (landing page only; the dashboard's motion is CSS), lucide-react; Vitest, Testing Library, axe-core | + Tailwind v4 and the DTCG token pipeline, shadcn/ui on Base UI — [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md) |
 | Backend | — | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, Arq/Redis jobs |
 | Data | Mock data in `frontend/src/data` | Supabase Postgres 16 + pgvector (`halfvec`), private encrypted storage |
 | AI/ML | Not built; uploads are added unverified and values are never invented | Model gateway with PHI routing; self-hosted Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3 (India region) — [AI Strategy §7](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#7-model-strategy-november-2026) |
@@ -729,7 +729,7 @@ medichain/
 │   ├── design/                       # Design research; system, motion, AI UX plans;
 │   │                                 #   05 audit remediation & 06 motion (implemented)
 │   └── reference/                    # Original 44-page blueprint (PDF)
-├── frontend/                         # Next.js 15.1 prototype (synthetic data)
+├── frontend/                         # Next.js 15.5 prototype (synthetic data)
 │   ├── src/app/
 │   │   ├── (marketing)/              # / — landing page; marketing.css is the shared editorial layer
 │   │   ├── dashboard/                # /dashboard — patient vault (its layout reuses marketing.css)
