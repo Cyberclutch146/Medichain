@@ -1,7 +1,7 @@
 # MediChain AI — AI/ML Strategy & Expansion Roadmap
 
 > **Version:** 1.0 · **Date:** 18 November 2026
-> **Status:** Proposed — extends Pillar 2 of the [README](../../README.md#52-aiml-document-intelligence--rag) and Section 8 of the [Tech Spec](../../03-Tech-Spec.md#8-aiml-pipeline)
+> **Status:** Proposed — extends Pillar 2 of the [README](../../README.md#52-aiml-document-intelligence--rag) and Section 8 of the [Tech Spec](../foundation/03-Tech-Spec.md#8-aiml-pipeline)
 > **Audience:** Founders, engineers, AI coding agents, clinical advisor
 > **Tag convention:** `[FACT]` = verified against a source listed in §11 · `[ASSUMPTION]` = planning assumption · `[VERIFY]` = must be re-checked against a primary source before money or real data is committed
 
@@ -25,7 +25,7 @@
 
 ## 1. Why Expand the AI Layer — and Why Carefully
 
-The [pros-and-cons review](../../pros-and-cons.md#31-the-central-strategic-contradiction-p0) makes the central point: *upload + extraction + summary + chat* is **commoditised**. Aarogya Setu 2.0 already ships Gemma 4–powered lab digitisation mapped to FHIR via Google's open Medical Data Toolkit `[FACT]`. Adding *more of the same* AI does not create a moat.
+The [pros-and-cons review](../foundation/pros-and-cons.md#31-the-central-strategic-contradiction-p0) makes the central point: *upload + extraction + summary + chat* is **commoditised**. Aarogya Setu 2.0 already ships Gemma 4–powered lab digitisation mapped to FHIR via Google's open Medical Data Toolkit `[FACT]`. Adding *more of the same* AI does not create a moat.
 
 So this roadmap does **not** add AI for its own sake. Every capability below must strengthen at least one of MediChain's three defensible promises:
 
@@ -74,7 +74,7 @@ These rules are binding for the plans in this folder and are mirrored in [`AGENT
 | R3 | **Nothing enters permanent analytic storage without human confirmation** when confidence is below the calibrated threshold or a validation rule fires. | Preserves the existing Stage-6 safety gate. |
 | R4 | **PHI routing is enforced in code, not policy documents.** Every model call carries a `data_class` (`synthetic`, `deidentified`, `phi`); the model gateway refuses `phi` to any provider not on the approved list. | Implements ADR-03 mechanically. |
 | R5 | **Every AI output is traceable** to a `model_run_id` (model, version, prompt hash, parameters). | Enables recall: "which observations did extractor v1.3 produce?" |
-| R6 | **No free-form SQL, no free-form tool access.** Assistants call typed, parameterised, policy-checked functions only. | Closes the RAG "SQL tool" ambiguity flagged in [pros-and-cons §3.5 #14](../../pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1). |
+| R6 | **No free-form SQL, no free-form tool access.** Assistants call typed, parameterised, policy-checked functions only. | Closes the RAG "SQL tool" ambiguity flagged in [pros-and-cons §3.5 #14](../foundation/pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1). |
 | R7 | **Signals, not verdicts.** Forensic, anomaly and QA models produce *explainable signals* with evidence; humans decide. | False accusations ("this report is fake") are a legal and trust risk. |
 | R8 | **Eval before ship.** Each capability has a gold set, a metric, and a CI threshold before it can be enabled for real users. | Regression protection and regulatory evidence. |
 | R9 | **Patient-facing ≠ clinician-facing.** Some outputs (derived metrics, medication timelines) are clinician-only until the clinical advisor signs off. | Different risk, literacy and liability profiles. |

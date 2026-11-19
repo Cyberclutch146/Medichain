@@ -2,7 +2,7 @@
 
 > **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed
 > **Capabilities:** PA-1 … PA-7 (see [Strategy §4.4](./00-AI-ML-Strategy-and-Roadmap.md#44-patient-assistant-multilingual--voice--plan-04))
-> **Extends:** RAG design in [Tech Spec §8.4](../../03-Tech-Spec.md#84-rag-architecture), FR-12 ([PRD](../../02-PRD.md#6-functional-requirements)), Slice 8 ([04-Implementation-Plans.md](../../04-Implementation-Plans.md#slice-8-assistant-lite-hours-30-32))
+> **Extends:** RAG design in [Tech Spec §8.4](../foundation/03-Tech-Spec.md#84-rag-architecture), FR-12 ([PRD](../foundation/02-PRD.md#6-functional-requirements)), Slice 8 ([04-Implementation-Plans.md](../foundation/04-Implementation-Plans.md#slice-8-assistant-lite-hours-30-32))
 > **Depends on:** Plans [01](./01-Document-Intelligence-v2.md), [02](./02-Longitudinal-Biomarker-Intelligence.md), [05](./05-Trust-Safety-and-Security-ML.md) (TS-4 injection defence), [06](./06-MLOps-Evaluation-and-Governance.md)
 
 ---

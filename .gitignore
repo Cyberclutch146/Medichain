@@ -32,3 +32,6 @@ yarn-debug.log*
 yarn-error.log*
 .vscode/
 .idea/
+
+# TypeScript incremental build info
+*.tsbuildinfo

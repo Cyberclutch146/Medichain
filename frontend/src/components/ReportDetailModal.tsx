@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { LabReport } from '../types';
-import { X, ShieldCheck, FileText, ArrowRight, Share2, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { LabReport, LabResultItem } from '../types';
+import { AlertTriangle, Check, Stethoscope, X } from 'lucide-react';
+import { formatDay } from '../lib/consent';
+import { parseRange, rangeBar } from '../lib/range';
+import { Arrow, SealMark } from './marketing/marks';
 
 interface ReportDetailModalProps {
   report: LabReport | null;
@@ -10,179 +13,206 @@ interface ReportDetailModalProps {
   onClose: () => void;
   onOpenReceipt: (report: LabReport) => void;
   onShareWithDoctor: (report: LabReport) => void;
+  /** Why the last action was refused (e.g. sharing while consent is paused). */
+  notice?: string | null;
+  onManageConsent?: () => void;
 }
 
+const STATUS: Record<LabResultItem['status'], { text: string; marker: string; Icon: typeof Check }> = {
+  Normal: { text: 'text-verdigris-deep', marker: 'bg-verdigris', Icon: Check },
+  High: { text: 'text-vermilion', marker: 'bg-vermilion', Icon: AlertTriangle },
+  'Doctor Review': { text: 'text-amber-deep', marker: 'bg-amber', Icon: Stethoscope },
+};
+
+/** Closes a native <dialog> when a pointer click lands on its backdrop (outside the panel). */
+export function closeOnBackdropClick(e: React.MouseEvent<HTMLDialogElement>) {
+  const dialog = e.currentTarget;
+  if (e.target !== dialog) return;
+  const r = dialog.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+}
+
+/** The lab's reference band, with the value's marker gliding into place when the report opens. */
+function RangeBar({ item }: { item: LabResultItem }) {
+  const range = parseRange(item.referenceRange);
+  const value = parseFloat(item.value);
+  if (!range || Number.isNaN(value)) return null;
+  const bar = rangeBar(value, range);
+  return (
+    <div aria-hidden="true" className="relative mt-3 h-1.5 rounded-full bg-ink-950/[0.08]">
+      <span className="absolute inset-y-0 rounded-full bg-verdigris/30" style={{ left: `${bar.start}%`, width: `${bar.end - bar.start}%` }} />
+      {/* translateX(%) on a full-width layer moves by a share of the bar's width. */}
+      <span className="mc-marker absolute inset-0" style={{ transform: `translateX(${bar.marker}%)` }}>
+        <span className={`absolute -top-[3px] -ml-[6px] h-3 w-3 rounded-full ring-2 ring-paper ${STATUS[item.status].marker}`} />
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The report as a document on paper. Native modal <dialog>: the browser traps focus, makes the
+ * page inert, restores focus, and Escape closes only the top-most layer.
+ */
 export function ReportDetailModal({
   report,
   isOpen,
   onClose,
   onOpenReceipt,
   onShareWithDoctor,
+  notice,
+  onManageConsent,
 }: ReportDetailModalProps) {
-  const [showPdfPreview, setShowPdfPreview] = useState(false);
+  const ref = useRef<HTMLDialogElement>(null);
+  const lastReport = useRef<LabReport | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  if (report) lastReport.current = report;
+  const shown = report ?? lastReport.current; // keep content during the exit transition
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showPdfPreview) {
-          setShowPdfPreview(false);
-        } else {
-          onClose();
-        }
-      }
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, showPdfPreview, onClose]);
-
-  if (!isOpen || !report) return null;
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (isOpen && report && !dialog.open) dialog.showModal();
+    else if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen, report]);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={ref}
       aria-labelledby="report-modal-title"
-      className="fixed inset-0 z-40 overflow-y-auto"
+      onCancel={(e) => {
+        if (showOriginal) {
+          e.preventDefault(); // first Escape leaves the original, the next closes the dialog
+          setShowOriginal(false);
+        }
+      }}
+      onClose={() => {
+        setShowOriginal(false);
+        onClose();
+      }}
+      onClick={closeOnBackdropClick}
+      className="mc-dialog w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[3px] border-0 bg-paper p-6 text-left text-ink shadow-[0_50px_90px_-40px_rgb(var(--color-ink-950-rgb)/0.6)] sm:p-10"
     >
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-ink/30 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
-
-      <div className="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
-        <div className="relative transform overflow-hidden rounded-2xl bg-surface border border-rule text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl p-6 sm:p-8">
-          {/* Header */}
-          <div className="flex items-start justify-between pb-5 border-b border-rule">
-            <div>
-              <h2 id="report-modal-title" className="text-xl font-semibold text-ink tracking-tight">
-                {report.title}
+      {shown && (
+        <>
+          <div className="flex items-start justify-between gap-4 border-b border-ink-950/80 pb-4">
+            <div className="min-w-0">
+              <h2 id="report-modal-title" className="mk-display text-[clamp(1.375rem,3vw,1.75rem)] leading-tight tracking-[-0.015em]">
+                {shown.title}
               </h2>
-              <p className="text-xs text-muted mt-1 tabular-nums">
-                {report.labName} • Issued {report.displayDate}
+              <p className="mk-caption mt-1 text-muted">
+                {shown.labName} · <span className="mk-num font-code">{formatDay(shown.date)}</span>
               </p>
             </div>
             <button
-              onClick={onClose}
-              className="w-10 h-10 -mr-2 -mt-2 rounded-lg text-muted hover:text-ink hover:bg-paper transition-colors flex items-center justify-center focus-visible:outline-2 focus-visible:outline-verdigris"
-              aria-label="Close report details"
+              type="button"
+              onClick={() => ref.current?.close()}
+              className="-mr-2 -mt-1 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[3px] text-muted transition hover:bg-ink-950/5 hover:text-ink active:scale-[0.97]"
+              aria-label="Close report"
             >
-              <X className="w-5 h-5" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
-          {/* PDF In-App Preview Banner */}
-          {showPdfPreview ? (
-            <div className="my-5 p-4 rounded-xl bg-paper border border-rule">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-verdigris" />
-                  <span className="text-xs font-semibold text-ink">Decrypted Document View: {report.title}.pdf</span>
-                </div>
-                <button
-                  onClick={() => setShowPdfPreview(false)}
-                  className="text-xs text-muted hover:text-ink font-medium"
-                >
-                  Return to Summary
-                </button>
-              </div>
-              <div className="bg-surface p-4 rounded-lg border border-rule/60 text-xs font-mono text-muted space-y-1.5">
-                <p className="text-ink font-sans font-medium">Original Lab Header: {report.labName}</p>
-                <p>Patient Name: Asha Sharma | Age: 44 | Sex: Female</p>
-                <p>Specimen Collected: {report.displayDate} 08:30 IST | Verified: 100% Cryptographic Match</p>
-                <p className="text-verdigris font-sans font-medium pt-2">✓ Digital signature verified by lab public key.</p>
-              </div>
+          {showOriginal ? (
+            <div className="mc-swap mt-6 rounded-[3px] bg-white p-5 tabular-nums">
+              <p className="mk-caption text-muted">Original document</p>
+              <p className="mk-display mt-2 text-[1.125rem]">{shown.labName}</p>
+              <p className="mt-1 text-[0.9375rem] text-ink-950/80">Patient: Asha Sharma (synthetic), 44, female</p>
+              <p className="text-[0.9375rem] text-ink-950/80">Collected: {formatDay(shown.date)}</p>
             </div>
           ) : (
-            <>
-              {/* Plain English Summary */}
-              <div className="py-5">
-                <h3 className="text-sm font-semibold text-ink mb-2">
-                  Clinical Synthesis
-                </h3>
-                <p className="text-sm text-ink leading-relaxed bg-paper/60 p-4 rounded-xl border border-rule">
-                  {report.summary}
-                </p>
+            <div className="mc-swap">
+              <div className="mt-6">
+                <h3 className="mk-caption font-medium text-muted">Summary</h3>
+                <p className="mt-2 text-[1rem] leading-relaxed text-ink-950/90">{shown.summary}</p>
               </div>
 
-              {/* Key Biomarkers Table */}
-              <div className="py-2">
-                <h3 className="text-sm font-semibold text-ink mb-3">
-                  Key Biomarkers
-                </h3>
-                <div className="border border-rule rounded-xl overflow-hidden divide-y divide-rule">
-                  {report.keyBiomarkers.map((biomarker) => (
-                    <div
-                      key={biomarker.name}
-                      className="px-4 py-3 flex items-center justify-between text-sm hover:bg-paper/30 transition-colors"
-                    >
-                      <div>
-                        <span className="font-medium text-ink">{biomarker.name}</span>
-                        <span className="text-xs text-muted block tabular-nums">
-                          Ref: {biomarker.referenceRange} {biomarker.unit}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="text-base font-semibold text-ink tabular-nums">
-                          {biomarker.value}{' '}
-                          <span className="text-xs font-normal text-muted">{biomarker.unit}</span>
-                        </span>
-                        <span
-                          className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${
-                            biomarker.status === 'Normal'
-                              ? 'bg-sage/40 text-verdigris border border-verdigris/20'
-                              : biomarker.status === 'Doctor Review'
-                              ? 'bg-amber/10 text-amber-deep border border-amber/30'
-                              : 'bg-vermilion/10 text-vermilion-deep border border-vermilion/20'
-                          }`}
-                        >
-                          {biomarker.status}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <div className="mt-8">
+                <h3 className="mk-caption font-medium text-muted">Results</h3>
+                {shown.keyBiomarkers.length === 0 ? (
+                  <p className="mt-2 text-[0.9375rem] text-ink-950/80">
+                    No values yet. Each value is read from the report and saved only after you confirm it.
+                  </p>
+                ) : (
+                  <ul className="mt-2 border-t border-rule-warm">
+                    {shown.keyBiomarkers.map((item) => {
+                      const { text, Icon } = STATUS[item.status];
+                      return (
+                        <li key={item.name} className="border-b border-rule-warm py-4">
+                          <div className="flex items-baseline justify-between gap-4">
+                            <div>
+                              <p className="text-[0.9375rem] text-ink">{item.name}</p>
+                              <p className="mk-caption mk-num text-muted">
+                                Lab range {item.referenceRange} {item.unit}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="mk-display mk-num whitespace-nowrap text-[1.375rem] leading-none">
+                                {item.value} <span className="text-[0.875rem] text-muted">{item.unit}</span>
+                              </p>
+                              <p className={`mk-caption mt-1 inline-flex items-center gap-1 font-medium ${text}`}>
+                                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                                {item.status === 'Doctor Review' ? 'Doctor review' : item.status}
+                              </p>
+                            </div>
+                          </div>
+                          <RangeBar item={item} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-            </>
+            </div>
           )}
 
-          {/* Cryptographic Link */}
-          <div className="pt-4 pb-2 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-1.5 text-verdigris font-medium">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Cryptographically Anchored on Polygon Amoy</span>
-            </div>
-            <button
-              onClick={() => onOpenReceipt(report)}
-              className="text-verdigris hover:text-verdigris-hover font-medium underline underline-offset-2 flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-verdigris"
-            >
-              <span>View Technical Receipt</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {shown.verifiedAuthentic && shown.receipt ? (
+              <p className="mk-caption flex items-center gap-2 font-medium text-verdigris-deep">
+                <SealMark size={22} animate={false} />
+                Sealed on Polygon Amoy, block <span className="mk-num font-code">{shown.receipt.blockNumber.toLocaleString('en-IN')}</span>
+              </p>
+            ) : (
+              <p className="mk-caption flex items-center gap-2 font-medium text-muted">
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 40 40" fill="none">
+                  <circle cx="20" cy="20" r="17" stroke="currentColor" strokeWidth="1.75" strokeDasharray="5 4" />
+                </svg>
+                Not yet verified
+              </p>
+            )}
+            {shown.receipt && (
+              <button type="button" onClick={() => onOpenReceipt(shown)} className="mk-link text-[0.9375rem] text-ink">
+                See the receipt
+                <Arrow size={16} />
+              </button>
+            )}
           </div>
 
-          {/* Action Footer */}
-          <div className="pt-5 mt-4 border-t border-rule flex flex-col sm:flex-row items-center justify-end gap-2.5">
-            <button
-              onClick={() => setShowPdfPreview(!showPdfPreview)}
-              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-lg border border-rule text-xs font-medium text-ink hover:bg-paper transition-colors flex items-center justify-center gap-1.5 focus-visible:outline-2 focus-visible:outline-verdigris"
-            >
-              <FileText className="w-4 h-4 text-muted" />
-              <span>{showPdfPreview ? 'Hide Document Preview' : 'View Original PDF'}</span>
+          {notice && (
+            <div role="alert" className="mc-swap mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.9375rem] text-amber-deep">
+              <span className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                {notice}
+              </span>
+              {onManageConsent && (
+                <button type="button" onClick={onManageConsent} className="mk-link text-ink">
+                  Manage access
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-col-reverse gap-3 border-t border-rule-warm pt-6 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setShowOriginal(!showOriginal)} className="mk-btn mk-btn--ghost-light">
+              {showOriginal ? 'Back to the summary' : 'See the original'}
             </button>
-            <button
-              onClick={() => onShareWithDoctor(report)}
-              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-lg bg-verdigris text-surface text-xs font-medium hover:bg-verdigris-hover transition-colors flex items-center justify-center gap-1.5 shadow-xs focus-visible:outline-2 focus-visible:outline-verdigris"
-            >
-              <Share2 className="w-4 h-4" />
-              <span>Share with Doctor</span>
+            <button type="button" onClick={() => onShareWithDoctor(shown)} className="mk-btn mk-btn--dark">
+              Share with Dr. Rao
+              <Arrow size={16} />
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </dialog>
   );
 }

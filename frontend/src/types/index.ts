@@ -12,6 +12,7 @@ export interface LabResultItem {
   value: string;
   unit: string;
   referenceRange: string;
+  /** As flagged by the issuing lab; the app never derives it. */
   status: 'Normal' | 'High' | 'Doctor Review';
 }
 
@@ -36,9 +37,19 @@ export interface LabReport {
   displayDate: string;
   labName: string;
   summary: string;
+  /** Empty until values are read and confirmed by the patient (AI rule R3). */
   keyBiomarkers: LabResultItem[];
+  /** True only when the issuing lab's signature and the on-chain commitment were checked. */
   verifiedAuthentic: boolean;
-  receipt: CryptographicReceipt;
+  /** Absent until the report has been anchored. */
+  receipt?: CryptographicReceipt;
+}
+
+export interface AuditEntry {
+  id: string;
+  timestamp: string;
+  action: string;
+  actor: string;
 }
 
 export interface DoctorAccess {
@@ -46,12 +57,9 @@ export interface DoctorAccess {
   title: string;
   institution: string;
   specialty: string;
-  expiresAt: string;
+  /** ISO timestamp; null when the expiry is only known relatively (seed data). */
+  expiresAt: string | null;
   daysRemaining: number;
   active: boolean;
-  auditLog: {
-    timestamp: string;
-    action: string;
-    actor: string;
-  }[];
+  auditLog: AuditEntry[];
 }

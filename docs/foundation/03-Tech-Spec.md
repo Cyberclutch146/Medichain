@@ -1,9 +1,9 @@
 # MediChain AI — Technical Specification Sheet
 
 > **Version:** 1.1 · **Date:** 18 November 2026 (v1.0: 8 November 2026)
-> **Source:** [MediChain_AI_Blueprint.pdf](./MediChain_AI_Blueprint.pdf)
+> **Source:** [MediChain_AI_Blueprint.pdf](../reference/MediChain_AI_Blueprint.pdf)
 >
-> **v1.1 changes:** model strategy updated to Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3; RAG uses typed tools (no LLM SQL); AI module, model gateway and new tables; schema fixes (`observed_at`, `observation_revisions`, `method`, `model_run_id`); salt moved from header to JSON body; visual tokens aligned with DESIGN.md (contrast-corrected); AI evaluation and design quality gates added. Detailed designs live in [docs/ai-ml/](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) and [docs/design/](./docs/design/01-UI-Design-Systems-Research.md).
+> **v1.1 changes:** model strategy updated to Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3; RAG uses typed tools (no LLM SQL); AI module, model gateway and new tables; schema fixes (`observed_at`, `observation_revisions`, `method`, `model_run_id`); salt moved from header to JSON body; visual tokens aligned with DESIGN.md (contrast-corrected); AI evaluation and design quality gates added. Detailed designs live in [docs/ai-ml/](../ai-ml/00-AI-ML-Strategy-and-Roadmap.md) and [docs/design/](../design/01-UI-Design-Systems-Research.md).
 
 ---
 
@@ -57,11 +57,11 @@ graph TD
 
 | Layer | Technology | Version/Notes |
 |-------|-----------|---------------|
-| **Web App** | Next.js (App Router), TypeScript, Tailwind CSS (v3.4 today → v4), shadcn/ui on Base UI, custom SVG charts (d3-scale), Motion (LazyMotion), NumberFlow, Sonner, TanStack Query | Types generated from OpenAPI; tokens from DTCG JSON ([Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md)) |
+| **Web App** | Next.js (App Router), TypeScript, Tailwind CSS (v3.4 today → v4), shadcn/ui on Base UI, custom SVG charts (d3-scale), Motion (LazyMotion), NumberFlow, Sonner, TanStack Query | Types generated from OpenAPI; tokens from DTCG JSON ([Design Plan 02](../design/02-Design-System-v2-Implementation-Plan.md)) |
 | **API** | FastAPI, Pydantic v2, SQLAlchemy 2 (async) + Alembic, httpx, cryptography, web3.py | Single authorization layer |
 | **Worker** | FastAPI BackgroundTasks (hackathon only) → Arq + Redis with idempotency and stale-job reconciler | OCR and AI jobs; sandboxed parser worker |
 | **Database** | Supabase Postgres + pgvector ≥ 0.8 (`halfvec`), Supabase Storage (encrypted blobs) | RLS on; see pros-and-cons #1 on service-role bypass |
-| **AI** | pdfplumber/pypdfium2 → PaddleOCR-VL; Gemini Flash (synthetic demo only) → self-hosted Gemma 4 26B/31B and MedGemma 1.5 via vLLM; BGE-M3 embeddings; model gateway with `data_class` PHI routing | Schema-constrained JSON; pointer-based extraction ([AI Plan 01](./docs/ai-ml/01-Document-Intelligence-v2.md)) |
+| **AI** | pdfplumber/pypdfium2 → PaddleOCR-VL; Gemini Flash (synthetic demo only) → self-hosted Gemma 4 26B/31B and MedGemma 1.5 via vLLM; BGE-M3 embeddings; model gateway with `data_class` PHI routing | Schema-constrained JSON; pointer-based extraction ([AI Plan 01](../ai-ml/01-Document-Intelligence-v2.md)) |
 | **Blockchain** | Solidity ^0.8.x, Hardhat 3, OpenZeppelin, viem | Contract ~40 lines |
 | **Chain** | Polygon Amoy (chain 80002) OR Base Sepolia | Pick ONE |
 | **Ops** | GitHub Actions, Sentry free, UptimeRobot | Keepalive cron for Supabase |
@@ -100,7 +100,7 @@ styles/
 
 ### 3.3 Visual Identity Tokens
 
-> **[DESIGN.md](./DESIGN.md) is the source of truth.** This table mirrors DESIGN.md v1.1; the blueprint's v1.0 palette (ink `#10222E`, IBM Plex, Source Serif) was superseded by the implemented system. Contrast ratios are from the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens).
+> **[DESIGN.md](../../DESIGN.md) is the source of truth.** This table mirrors DESIGN.md v1.1; the blueprint's v1.0 palette (ink `#10222E`, IBM Plex, Source Serif) was superseded by the implemented system. Contrast ratios are from the [token audit](../design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens).
 
 | Token | HEX | Use | Contrast on paper |
 |-------|-----|-----|:---:|
@@ -316,7 +316,7 @@ erDiagram
 - **FHIR** `jsonb` column on observations/documents for ABDM exports (Phase 2)
 - **v1.1:** `observed_at` (from collection/report date) and `method` are now explicit columns; original vs corrected values live in `observation_revisions` (closes pros-and-cons #2, #3); every observation records the `model_run_id` that produced it
 - **Audit-chain concurrency:** appends are serialised per patient (advisory lock or `SELECT … FOR UPDATE` on the chain head) with canonical JSON serialisation (sorted keys, UTC ISO-8601, no floats) so two simultaneous events cannot fork the chain (pros-and-cons #7)
-- **AI tables** (`analyte_catalog`, `lab_reference_ranges`, `extraction_candidates`, `document_signals`, `access_anomalies`, `briefs`, `care_plans`, `model_runs`) are specified in the [AI/ML plans](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#62-new--changed-data-entities-summary--full-ddl-in-each-plan)
+- **AI tables** (`analyte_catalog`, `lab_reference_ranges`, `extraction_candidates`, `document_signals`, `access_anomalies`, `briefs`, `care_plans`, `model_runs`) are specified in the [AI/ML plans](../ai-ml/00-AI-ML-Strategy-and-Roadmap.md#62-new--changed-data-entities-summary--full-ddl-in-each-plan)
 
 ---
 
@@ -349,7 +349,7 @@ erDiagram
 | `POST` | `/emergency/requests` | verified clinician | Break-glass (Phase 3) |
 | `GET` | `/admin/events` | admin | Anomalies, institution approval |
 
-> **v1.1 AI/ML endpoints** (pipeline events, candidate resolution, forensic signals, significance, briefs, assistant v2, translation, consent drafts, access alerts, lab QA) are listed in [README §9](./README.md#planned-aiml-endpoints-v11) and specified in each AI plan.
+> **v1.1 AI/ML endpoints** (pipeline events, candidate resolution, forensic signals, significance, briefs, assistant v2, translation, consent drafts, access alerts, lab QA) are listed in [README §9](../../README.md#planned-aiml-endpoints-v11) and specified in each AI plan.
 
 ### Role-Based Access
 
@@ -435,7 +435,7 @@ flowchart LR
     G --> VER["Verifier:\nnumbers & dates ⊂ cited sources\n→ release sentence"]
 ```
 
-> v1.1: the "SQL tool" is a catalogue of typed, parameterised, policy-checked functions; the model never writes SQL. Answers stream sentence-by-sentence only after verification. Full design: [AI Plan 04](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md).
+> v1.1: the "SQL tool" is a catalogue of typed, parameterised, policy-checked functions; the model never writes SQL. Answers stream sentence-by-sentence only after verification. Full design: [AI Plan 04](../ai-ml/04-Patient-Assistant-Multilingual-Voice.md).
 
 ### 8.5 Model Strategy
 
@@ -448,11 +448,11 @@ flowchart LR
 | Translation / speech | Hosted API on synthetic text | Self-hosted IndicTrans-family / Sarvam / IndicASR `[VERIFY licences]` |
 | Evaluation | 10 synthetic reports | **≥ 200-report** stratified gold set with double annotation (replaces the 50-report set — pros-and-cons #13) |
 
-All calls go through a **model gateway** that enforces `data_class` routing (PHI never to free tiers) and records a `model_runs` row ([AI Plan 06](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md)).
+All calls go through a **model gateway** that enforces `data_class` routing (PHI never to free tiers) and records a `model_runs` row ([AI Plan 06](../ai-ml/06-MLOps-Evaluation-and-Governance.md)).
 
 ### 8.6 AI/ML Expansion
 
-The pipeline above is extended by seven implementation plans covering 34 capabilities — pointer-based extraction with conformal confidence, Reference Change Value analytics, a verified clinician brief, multilingual/voice assistant, forensic trust signals, audit anomaly detection, and lab pre-issuance QA. Start at the [AI/ML Strategy & Roadmap](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md).
+The pipeline above is extended by seven implementation plans covering 34 capabilities — pointer-based extraction with conformal confidence, Reference Change Value analytics, a verified clinician brief, multilingual/voice assistant, forensic trust signals, audit anomaly detection, and lab pre-issuance QA. Start at the [AI/ML Strategy & Roadmap](../ai-ml/00-AI-ML-Strategy-and-Roadmap.md).
 
 ---
 
@@ -510,7 +510,7 @@ contract DocumentRegistry is Ownable {
 ```
 
 > [!WARNING]
-> This is a design sketch, not audited code. Add: pause switch, tests for duplicate/zero commitments, and `registerSigned(commitment, issuedAt, signature)` EIP-712 variant for lab/doctor signing. Also: `register()` does not enforce `issuers[msg.sender]`, and `anchorRoot()` should store roots, not only emit events (pros-and-cons #4–6). Until signed issuance exists, the UI uses the [trust ladder](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui) and never claims origin for unsigned uploads.
+> This is a design sketch, not audited code. Add: pause switch, tests for duplicate/zero commitments, and `registerSigned(commitment, issuedAt, signature)` EIP-712 variant for lab/doctor signing. Also: `register()` does not enforce `issuers[msg.sender]`, and `anchorRoot()` should store roots, not only emit events (pros-and-cons #4–6). Until signed issuance exists, the UI uses the [trust ladder](../ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui) and never claims origin for unsigned uploads.
 
 ### 9.3 Registration & Verification Flow
 
@@ -567,7 +567,7 @@ sequenceDiagram
 | Object storage + CDN | 1-5 TB encrypted | 5,000 - 15,000 |
 | KMS, secrets, WAF, DDoS | Per-patient KEKs, rotation | 15,000 - 30,000 |
 | Logging + monitoring | 1-year retention (DPDP) | 20,000 - 40,000 |
-| AI inference | Self-hosted GPU or private API — see bottom-up model in [AI Plan 06 §8](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model) | 30,000 - 1,00,000 *(top-down; to be replaced by benchmark)* |
+| AI inference | Self-hosted GPU or private API — see bottom-up model in [AI Plan 06 §8](../ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model) | 30,000 - 1,00,000 *(top-down; to be replaced by benchmark)* |
 | Blockchain | Batched mainnet L2 + RPC plan | 5,000 - 20,000 |
 
 ---

@@ -46,13 +46,13 @@ export function ClinicianBrief() {
           <Reveal as="h2" id="doctors-title" className="mk-h2">
             Your doctor gets the trend, not the folder.
           </Reveal>
-          <Reveal delay={80} className="mk-body mt-8 text-ink-950/75">
+          <div className="mk-body mt-8 text-ink-950/75">
             <p>
               Before Asha walks in, Dr. Rao reads one page: what changed, whether it changed more than normal
               day-to-day variation, and where every number came from.
             </p>
-          </Reveal>
-          <Reveal delay={140} as="ul" className="mt-10 border-t border-ink-950/15">
+          </div>
+          <ul className="mt-10 border-t border-ink-950/15">
             {[
               'Every sentence points to the page it came from.',
               'Changes are weighed against normal variation, not guessed at.',
@@ -62,7 +62,7 @@ export function ClinicianBrief() {
                 {line}
               </li>
             ))}
-          </Reveal>
+          </ul>
         </div>
 
         <Reveal y={48} className="col-span-12 lg:order-1 lg:col-span-7">

@@ -2,7 +2,7 @@
 
 > **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Research report
 > **Feeds:** [Design Plan 02 — Design System v2](./02-Design-System-v2-Implementation-Plan.md) · [Design Plan 03 — Motion](./03-Motion-and-Animated-Components-Plan.md) · [Design Plan 04 — AI Interaction Patterns](./04-AI-Interaction-Patterns.md)
-> **Governing documents:** [DESIGN.md](../../DESIGN.md) (source of truth for tokens and gates) · [Design-context.md](../../Design-context.md) · [PRODUCT.md](../../PRODUCT.md)
+> **Governing documents:** [DESIGN.md](../../DESIGN.md) (source of truth for tokens and gates) · [Design-context.md](../foundation/Design-context.md) · [PRODUCT.md](../../PRODUCT.md)
 > **Tag convention:** `[FACT]` verified in §10 sources · `[VERIFY]` re-check before adoption · `[OPINION]` design judgement
 
 ---

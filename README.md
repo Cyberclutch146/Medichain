@@ -12,20 +12,25 @@
 
 ## Project Status
 
-> **18 November 2026.** The **frontend prototype** (Next.js landing page + patient dashboard on synthetic mock data) is in [`frontend/`](./frontend). The backend, smart contract and AI pipeline are **designed but not yet built**. Everything below marked *planned* describes the target system.
+> **19 November 2026.** The **frontend prototype** (Next.js landing page + patient dashboard on synthetic mock data) is in [`frontend/`](./frontend). The backend, smart contract and AI pipeline are **designed but not yet built**. Everything below marked *planned* describes the target system.
 
 | Area | State | Where |
 |:---|:---|:---|
-| Public landing page | ✅ Rebuilt: editorial art direction, Motion, real in-browser SHA-256 tamper test | [`frontend/src/components/marketing`](./frontend/src/components/marketing) (route group `src/app/(marketing)`) |
-| Patient dashboard | ✅ Prototype (mock data, simulated verification) | [`frontend/src/app/dashboard`](./frontend/src/app/dashboard) |
-| Product, technical & implementation docs | ✅ v1.1 | Root `0x-*.md`, [docs map](./docs/README.md) |
+| Public landing page | ✅ Editorial art direction, Motion, real in-browser SHA-256 tamper test | [`frontend/src/components/marketing`](./frontend/src/components/marketing) (route group `src/app/(marketing)`) |
+| Patient dashboard | ✅ Prototype in the same visual system: photo masthead, HbA1c trend, reports ledger, report sheet with range bars, consent with an access log. Mock data; uploads are added **unverified** | [`frontend/src/app/dashboard`](./frontend/src/app/dashboard) |
+| Frontend tests | ✅ 32 Vitest tests (logic, components, axe-core) | `cd frontend && npm test` |
+| Product, technical & implementation docs | ✅ v1.1 | [`docs/foundation/`](./docs/foundation/02-PRD.md), [docs map](./docs/README.md) |
 | AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
-| Design system v2, motion & AI UX plans (4 docs) | ✅ Proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
+| Design research, system, motion & AI UX plans (6 docs) | ✅ Plans 05 and 06 implemented; 01–04 proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
 | FastAPI backend, Postgres schema, workers | ⏳ Planned | [§12](#12-repository--project-directory-structure) |
 | `DocumentRegistry.sol` + relayer | ⏳ Planned | [§5.3](#53-web3-cryptographic-trust--verification) |
 | AI coding agent rules | ✅ | [`AGENTS.md`](./AGENTS.md) |
 
-**New here?** Read the [documentation map](./docs/README.md) for the recommended reading order.
+**New here?** Read the [documentation map](./docs/README.md) for the recommended reading order. **Want to see it running?**
+
+```bash
+cd frontend && npm install && npm run dev   # then open http://localhost:3000 and /dashboard
+```
 
 ---
 
@@ -183,11 +188,11 @@ graph TB
 
 | Layer | Current (prototype) | Target |
 |:---|:---|:---|
-| Frontend | Next.js 15.1 (App Router), React 19, Tailwind CSS 3.4, lucide-react | + Tailwind v4, shadcn/ui on Base UI, Motion (LazyMotion), NumberFlow, Sonner, `next/font` — [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md) |
+| Frontend | Next.js 15.1 (App Router), React 19, Tailwind CSS 3.4, `next/font` (Source Serif 4, IBM Plex Sans & Mono), Motion with LazyMotion (landing page only; the dashboard's motion is CSS), lucide-react; Vitest, Testing Library, axe-core | + Tailwind v4 and the DTCG token pipeline, shadcn/ui on Base UI — [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md) |
 | Backend | — | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, Arq/Redis jobs |
 | Data | Mock data in `frontend/src/data` | Supabase Postgres 16 + pgvector (`halfvec`), private encrypted storage |
-| AI/ML | Simulated in UI | Model gateway with PHI routing; self-hosted Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3 (India region) — [AI Strategy §7](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#7-model-strategy-november-2026) |
-| Web3 | Simulated in UI | Solidity `DocumentRegistry` on Polygon Amoy, viem browser verifier |
+| AI/ML | Not built; uploads are added unverified and values are never invented | Model gateway with PHI routing; self-hosted Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3 (India region) — [AI Strategy §7](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#7-model-strategy-november-2026) |
+| Web3 | Mock receipts in the dashboard; the landing tamper test hashes for real in the browser | Solidity `DocumentRegistry` on Polygon Amoy, viem browser verifier |
 
 ### 4.2 Architectural Tenets
 1. **Single Policy Enforcement Point:** Every file read, observation query, or extraction result must evaluate `policy.py:can_read(actor, document)` before data access is granted.
@@ -321,7 +326,7 @@ contract DocumentRegistry is Ownable {
 ```
 
 > [!WARNING]
-> **Known gaps in this reference contract** (see [pros-and-cons §3.5](./pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1) #4–6): `register()` does not check `issuers[msg.sender]`, so the issuer registry is not enforced; `anchorRoot()` only emits an event (roots are not stored); and registration is permissionless. Contract v2 adds `registerSigned(commitment, issuedAt, signature)` with EIP-712 issuer verification and stores audit roots. Until then the UI must not claim *origin* for unsigned documents — see the [trust ladder](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui).
+> **Known gaps in this reference contract** (see [pros-and-cons §3.5](./docs/foundation/pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1) #4–6): `register()` does not check `issuers[msg.sender]`, so the issuer registry is not enforced; `anchorRoot()` only emits an event (roots are not stored); and registration is permissionless. Contract v2 adds `registerSigned(commitment, issuedAt, signature)` with EIP-712 issuer verification and stores audit roots. Until then the UI must not claim *origin* for unsigned documents — see the [trust ladder](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui).
 
 ### 5.4 AI/ML Expansion Roadmap (34 capabilities)
 
@@ -408,12 +413,12 @@ classDiagram
 ## 7. UI/UX Design Specification & Visual Identity
 
 ### 7.1 Clinical Design Philosophy
-MediChain AI is styled as a **serious, trustworthy clinical instrument**, deliberately avoiding playful consumer-SaaS aesthetics. It uses a high-legibility layout, warm paper tones, single-layer hairline structures, one verdigris trust accent under 5% of the viewport, and plain human language. The full rationale (Hallmark anti-slop gates, the *Dose* and *Coral* materials) is in [Design-context.md](./Design-context.md).
+MediChain AI is styled as a **serious, trustworthy clinical instrument**, deliberately avoiding playful consumer-SaaS aesthetics. It uses warm paper and deep-ink bands, a serif for headings and clinical numbers, hairline rules instead of nested cards, one verdigris trust accent under 5% of the viewport, and plain language. Since DESIGN.md v1.4 the landing page and the patient app share **one visual system**. The full rationale (Hallmark anti-slop gates, the *Dose* and *Coral* materials) is in [Design-context.md](./docs/foundation/Design-context.md).
 
 ### 7.2 Design Tokens
 
 > [!NOTE]
-> **[DESIGN.md](./DESIGN.md) is the source of truth.** The blueprint's original palette (IBM Plex / Source Serif, ink `#10222E`, vermilion `#B4421C`, seal blue `#2B5FA8`) was superseded by the implemented system below. Values marked *v1.1* fix WCAG AA failures found in the [contrast audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens); they are scheduled to land in code with [Design System v2](./docs/design/02-Design-System-v2-Implementation-Plan.md).
+> **[DESIGN.md](./DESIGN.md) is the source of truth.** Values marked *v1.1* fix WCAG AA failures found in the [contrast audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens) and are **in code** (`frontend/src/app/globals.css`, as RGB channels so Tailwind opacity modifiers work). The full list, including the ink-band and paper-band extension, is in DESIGN.md.
 
 ```css
 :root {
@@ -434,8 +439,11 @@ MediChain AI is styled as a **serious, trustworthy clinical instrument**, delibe
   --color-amber: #B45309;            /* Caution, needs review */
   --color-vermilion: #B91C1C;        /* v1.1 — was #DC2626 (4.39:1 on paper, failed AA) */
 
-  /* Typography (Inter via next/font; Noto Sans Devanagari for Hindi) */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Ink bands (masthead, receipt, footer) */
+  --color-ink-950: #0B1416;          /* Black point of the duotone photography */
+
+  /* Typography (next/font, app/fonts.ts): Source Serif 4 headings & numerals,
+     IBM Plex Sans interface, IBM Plex Mono for dates and fingerprints. Text floor 13px. */
 }
 ```
 
@@ -445,6 +453,8 @@ MediChain AI is styled as a **serious, trustworthy clinical instrument**, delibe
 3. `<SourceCropViewer fileUrl={url} bbox={[x0,y0,x1,y1]} />`: Highlights the exact source region of the original PDF for an extracted biomarker or a cited sentence.
 4. `<VerificationSequence />` — "The Seal": the single authored motion moment, driven by real hashing and chain-read events.
 
+**Built today (prototype):** a range bar per result in the report sheet (`lib/range.ts`), the seal mark that draws on the latest result, a "Sealed" / "Not yet verified" state on every report, and a native-`<dialog>` report sheet and receipt drawer. The five-level SealBadge and the event-driven Seal are still planned.
+
 ### 7.4 Design System v2, Motion & AI Interaction Patterns
 
 | Document | What it decides |
@@ -453,6 +463,8 @@ MediChain AI is styled as a **serious, trustworthy clinical instrument**, delibe
 | [Design System v2 Plan](./docs/design/02-Design-System-v2-Implementation-Plan.md) | 11 audit findings (e.g. Inter never loaded, `shadow-xs` no-op in Tailwind 3.4); DTCG → Style Dictionary v5 → Tailwind v4 pipeline; shadcn/ui on Base UI; component inventory; i18n; CI quality gates |
 | [Motion & Animated Components Plan](./docs/design/03-Motion-and-Animated-Components-Plan.md) | Motion tokens; "The Seal" storyboard; per-component motion specs; Motion (LazyMotion) + NumberFlow + Sonner; no fake progress timers; reduced-motion testing |
 | [AI Interaction Patterns](./docs/design/04-AI-Interaction-Patterns.md) | Provenance lines, citation chips, verbal confidence, significance line, sentence-verified streaming, refusals, NHS-style urgency cards, anomaly alerts, consent drafting |
+| [Frontend Audit Remediation Plan](./docs/design/05-Frontend-Audit-Remediation-Plan.md) | **Implemented.** 12 slices closing the 19 Nov 2026 Impeccable, design-taste and Ponytail audits: honest uploads, consent enforced on share, native dialogs, accessible chart, 13px floor, tests |
+| [Motion Audit & Component Build Plan](./docs/design/06-Motion-Audit-and-Component-Build-Plan.md) | **Implemented.** CSS-only motion for the patient app (dialog, sheet, toast, tabs, chart draw, list inserts) and the landing page's timing fixes |
 
 ---
 
@@ -581,7 +593,7 @@ erDiagram
     }
 ```
 
-> **v1.1 schema notes:** `observed_at` and `observation_revisions` close the gaps flagged in [pros-and-cons §3.5](./pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1) (#2, #3); the observation index is `(patient_id, analyte_code, observed_at)`. Full DDL for AI-related tables (`analyte_catalog`, `lab_reference_ranges`, `extraction_candidates`, `document_signals`, `access_anomalies`, `briefs`, `care_plans`, `model_runs`) lives in the [AI/ML plans](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#62-new--changed-data-entities-summary--full-ddl-in-each-plan).
+> **v1.1 schema notes:** `observed_at` and `observation_revisions` close the gaps flagged in [pros-and-cons §3.5](./docs/foundation/pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1) (#2, #3); the observation index is `(patient_id, analyte_code, observed_at)`. Full DDL for AI-related tables (`analyte_catalog`, `lab_reference_ranges`, `extraction_candidates`, `document_signals`, `access_anomalies`, `briefs`, `care_plans`, `model_runs`) lives in the [AI/ML plans](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#62-new--changed-data-entities-summary--full-ddl-in-each-plan).
 
 ---
 
@@ -679,7 +691,7 @@ Generate random 256-bit DEK
 ### ADR-05: Typed Tools Instead of LLM-Generated SQL
 - **Context:** The original RAG design described an "SQL engine" without specifying who writes the SQL.
 - **Decision:** Assistants call a fixed catalogue of typed, parameterised, policy-checked functions; scope is resolved server-side before the model runs.
-- **Rationale:** Free-form SQL from a model is an injection and authorisation risk ([pros-and-cons #14](./pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1)).
+- **Rationale:** Free-form SQL from a model is an injection and authorisation risk ([pros-and-cons #14](./docs/foundation/pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1)).
 
 ### ADR-06: Trust Ladder Instead of a Single "Verified" Badge
 - **Context:** A hash anchor proves integrity since registration, not origin.
@@ -693,7 +705,7 @@ Generate random 256-bit DEK
 
 ### ADR-08: CSS-First Motion With Motion (LazyMotion) for Presence; No Spectacle Libraries
 - **Context:** Animated component collections are popular but mostly decorative.
-- **Decision:** CSS transitions by default; Motion for React (LazyMotion) for presence/layout/springs; NumberFlow for values; one authored focal moment ("The Seal"); no GSAP/Lottie in the app.
+- **Decision:** CSS transitions by default; Motion for React (LazyMotion) for presence/layout/springs on the landing page; one authored focal moment ("The Seal"); no GSAP/Lottie in the app. *Amended 19 Nov 2026:* the patient app's motion is CSS only (native `<dialog>` + `@starting-style`), and NumberFlow is dropped because clinical values swap instantly ([Design Plan 06 §5](./docs/design/06-Motion-Audit-and-Component-Build-Plan.md#5-deliberate-departures-from-plan-03)).
 - **Rationale:** Calm clinical tone, ≤ 15 KB motion budget, honest event-driven feedback ([Design Plan 03](./docs/design/03-Motion-and-Animated-Components-Plan.md)).
 
 ---
@@ -704,25 +716,32 @@ Generate random 256-bit DEK
 
 ```
 medichain/
-├── AGENTS.md                         # Rules for AI coding agents
 ├── README.md                         # This file
-├── 01-Deep-Analysis.md               # Blueprint analysis
-├── 02-PRD.md                         # Product requirements (v1.1)
-├── 03-Tech-Spec.md                   # Technical specification (v1.1)
-├── 04-Implementation-Plans.md        # Build plans (v1.1)
-├── pros-and-cons.md                  # Critique & gap list
-├── PRODUCT.md · DESIGN.md · Design-context.md   # Product brief, design source of truth, UI philosophy
-├── MediChain_AI_Blueprint.pdf        # Original 44-page blueprint
+├── AGENTS.md                         # Rules for AI coding agents (read first)
+├── DESIGN.md                         # Design source of truth (tokens, type, gates), v1.4
+├── PRODUCT.md                        # Product brief for design tooling (read by Impeccable)
+├── handoff.md                        # State of the work at the end of the last session
 ├── docs/
 │   ├── README.md                     # Documentation map & changelog
+│   ├── foundation/                   # Deep analysis, PRD, Tech Spec, Implementation Plans,
+│   │                                 #   pros-and-cons critique, Design-context
 │   ├── ai-ml/                        # AI/ML strategy + 7 implementation plans
-│   └── design/                       # Design research + design system, motion, AI UX plans
-├── frontend/                         # Next.js 15.1 prototype (mock data)
-│   ├── src/app/                      # / (landing), /dashboard (patient vault)
-│   ├── src/components/               # Dashboard + landing components
-│   ├── src/data/mockData.ts          # Synthetic patient (Asha Sharma) data
-│   ├── src/types/index.ts
-│   ├── tailwind.config.ts · package.json · pnpm-lock.yaml
+│   ├── design/                       # Design research; system, motion, AI UX plans;
+│   │                                 #   05 audit remediation & 06 motion (implemented)
+│   └── reference/                    # Original 44-page blueprint (PDF)
+├── frontend/                         # Next.js 15.1 prototype (synthetic data)
+│   ├── src/app/
+│   │   ├── (marketing)/              # / — landing page; marketing.css is the shared editorial layer
+│   │   ├── dashboard/                # /dashboard — patient vault (its layout reuses marketing.css)
+│   │   ├── fonts.ts                  # Source Serif 4, IBM Plex Sans & Mono (both surfaces)
+│   │   └── globals.css               # Colour channels, motion tokens, CSS motion components
+│   ├── src/components/               # Dashboard components; marketing/ for the landing page
+│   ├── src/lib/                      # trend, range, consent, specimen, sha256, motion (+ tests)
+│   ├── src/data/mockData.ts          # Synthetic patient (Asha Sharma)
+│   ├── src/assets/marketing/         # Duotone photographs + CREDITS.md
+│   ├── src/test/                     # Vitest setup and axe helper
+│   ├── vitest.config.mts · tailwind.config.ts · next.config.ts
+│   └── package.json · pnpm-lock.yaml · package-lock.json
 ├── .impeccable/                      # Design surface briefs & critiques
 ├── .agents/skills/impeccable/        # Design skill used by the edit hook
 └── .codex/hooks.json                 # Impeccable PostToolUse / Stop hooks
@@ -809,16 +828,24 @@ medichain/
 
 Only the frontend exists. It runs entirely on synthetic mock data — no backend, keys or wallet needed.
 
+> [!IMPORTANT]
+> Run every command from `frontend/`. The repository root has **no `package.json`**: `npm run dev` there fails with `ENOENT`, and `npm install` there only creates a stray, empty `package-lock.json`.
+
 ```bash
 cd frontend
-pnpm install
-pnpm dev
+npm install          # or: pnpm install (both lockfiles are kept in sync)
+npm run dev          # http://localhost:3000 and http://localhost:3000/dashboard
+npm test             # Vitest: 32 tests (logic, components, axe-core)
+npm run build        # production build
 ```
 
-Open `http://localhost:3000` for the landing page (with the simulated live verifier) and `http://localhost:3000/dashboard` for the patient vault. Verification, encryption and anchoring are **simulated** in the prototype; sections 13.1–13.5 describe the planned full stack.
+- **Landing page** (`/`): the tamper test hashes the report in your browser for real.
+- **Patient dashboard** (`/dashboard`): HbA1c trend, reports, upload, report sheet, receipt and doctor access. Registry anchoring and receipts are **mock fixtures**; a new upload is added as *not yet verified*; nothing is sent anywhere.
+
+Sections 13.1–13.5 describe the planned full stack.
 
 ### 13.1 Prerequisites
-- **Node.js:** v20.x or higher + `pnpm`
+- **Node.js:** v20.x or higher (22 recommended), with npm or pnpm
 - **Python:** v3.12 or higher
 - **PostgreSQL:** Local instance or free Supabase cloud instance
 - **Polygon Amoy Testnet RPC & Funded Relayer Wallet** (via Alchemy Faucet)
@@ -860,11 +887,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 ### 13.4 Frontend Setup
-```bash
-cd frontend
-pnpm install
-pnpm dev --port 3000
-```
+See [§13.0](#130-run-the-prototype-today). The planned route groups and components are in [§12.2](#122-target-structure-planned).
 
 ### 13.5 Smart Contract Deployment
 ```bash
@@ -900,15 +923,20 @@ flowchart TD
 | axe-core + reduced-motion snapshots | Zero serious violations | [Design Plan 03 §8](./docs/design/03-Motion-and-Animated-Components-Plan.md#8-performance--testing) |
 
 ### 14.1 Key Test Commands
-- **Backend Unit & Consent Matrix Tests:**
+- **Frontend unit, component and accessibility tests (exist today):**
+  ```bash
+  cd frontend && npm test
+  ```
+  Covers the tamper-demo hash contract, trend and range arithmetic, consent transitions, upload validation, the report list, report sheet and chart, with axe-core checks.
+- **Backend Unit & Consent Matrix Tests** *(planned)*:
   ```bash
   cd backend && pytest -v tests/
   ```
-- **Smart Contract Hardhat Tests:**
+- **Smart Contract Hardhat Tests** *(planned)*:
   ```bash
   cd contracts && npx hardhat test
   ```
-- **End-to-End Browser Tamper Test:**
+- **End-to-End Browser Tamper Test** *(planned)*:
   ```bash
   cd frontend && pnpm test:e2e
   ```
@@ -959,7 +987,7 @@ Two tracks run alongside Roadmap B. Each has its own stage gates.
 | Track | Hackathon+ (synthetic data) | Beta | Vision | Plans |
 |:---|:---|:---|:---|:---|
 | **AI/ML** | Model gateway skeleton · PDF forensic signals · Reference Change Value · cited brief v0 · Hindi summary · document classifier | Gold set 200+ & CI eval · self-hosted inference · extraction hardening · de-identification · audit anomalies · assistant v2 · lab pre-issuance QA · derived metrics | Medication timeline · voice · issuer template fingerprints · ML delta checks | [AI Strategy §8](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#8-phased-roadmap) |
-| **Design system** | Contrast token fixes · load Inter · SealBadge v2 trust ladder · replace fake timers in demo with labelled simulation | DTCG tokens + Tailwind v4 · shadcn/ui primitives · The Seal motion · i18n (`hi`) · Storybook + axe + visual regression | Dim/evening theme · React Native token consumption | [Design Plan 02 §9](./docs/design/02-Design-System-v2-Implementation-Plan.md#9-work-breakdown) · [Design Plan 03 §9](./docs/design/03-Motion-and-Animated-Components-Plan.md#9-work-breakdown) |
+| **Design system** | ✅ Contrast token fixes · ✅ fonts via `next/font` · ✅ fake timers removed (uploads added unverified) · ✅ one visual system for both surfaces · SealBadge v2 trust ladder | DTCG tokens + Tailwind v4 · shadcn/ui primitives · The Seal motion · i18n (`hi`) · Storybook + axe + visual regression | Dim/evening theme · React Native token consumption | [Design Plan 02 §9](./docs/design/02-Design-System-v2-Implementation-Plan.md#9-work-breakdown) · [Design Plan 03 §9](./docs/design/03-Motion-and-Animated-Components-Plan.md#9-work-breakdown) |
 
 **AI stage gates:** G1 → beta (PHI routing proven, gold set ≥ 200) · G2 → clinician-support features live (clinical advisor sign-off, CDSCO MDSW classification opinion) · G3 → real PHI in assistant · G4 → lab features (design-partner LOI). Details in [AI Strategy §8.1](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#81-stage-gates).
 
@@ -994,7 +1022,7 @@ The full rules live in **[AGENTS.md](./AGENTS.md)**. In summary, when collaborat
 - **Not Medical Advice:** MediChain AI is an informational and document verification platform. It does not provide medical advice, diagnosis, or treatment.
 - **Not Legal Counsel:** Regulatory interpretations of the Digital Personal Data Protection (DPDP) Act, 2025/2026 Rules, and ABDM sandbox requirements are technical planning summaries. Consult qualified Indian healthcare data counsel prior to production launch.
 - **Not a Regulatory Opinion on AI:** Risk tiers and CDSCO Medical Device Software / SAHI / BODH notes in the AI/ML plans are planning aids, not classification opinions.
-- **Reference Blueprint:** Sourced from [MediChain_AI_Blueprint.pdf](./MediChain_AI_Blueprint.pdf) (v1.0, 7 November 2026).
+- **Reference Blueprint:** Sourced from [MediChain_AI_Blueprint.pdf](./docs/reference/MediChain_AI_Blueprint.pdf) (v1.0, 7 November 2026).
 - **Research Currency:** Model, library and regulatory facts in `docs/` were researched on 18 November 2026; items tagged `[VERIFY]` must be re-checked before adoption.
 
 ---
@@ -1004,13 +1032,17 @@ The full rules live in **[AGENTS.md](./AGENTS.md)**. In summary, when collaborat
 | Need | Document |
 |:---|:---|
 | Reading order & full catalogue | [docs/README.md](./docs/README.md) |
-| Product requirements | [02-PRD.md](./02-PRD.md) |
-| Technical specification | [03-Tech-Spec.md](./03-Tech-Spec.md) |
-| Build plans (hackathon + production) | [04-Implementation-Plans.md](./04-Implementation-Plans.md) |
+| Product requirements | [02-PRD.md](./docs/foundation/02-PRD.md) |
+| Technical specification | [03-Tech-Spec.md](./docs/foundation/03-Tech-Spec.md) |
+| Build plans (hackathon + production) | [04-Implementation-Plans.md](./docs/foundation/04-Implementation-Plans.md) |
 | AI/ML strategy & 7 implementation plans | [docs/ai-ml/](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
 | Design research, design system v2, motion, AI UX | [docs/design/](./docs/design/01-UI-Design-Systems-Research.md) |
+| Frontend audit remediation & motion build (implemented) | [Design Plan 05](./docs/design/05-Frontend-Audit-Remediation-Plan.md) · [Design Plan 06](./docs/design/06-Motion-Audit-and-Component-Build-Plan.md) |
+| Blueprint analysis | [docs/foundation/01-Deep-Analysis.md](./docs/foundation/01-Deep-Analysis.md) |
+| Original blueprint | [docs/reference/MediChain_AI_Blueprint.pdf](./docs/reference/MediChain_AI_Blueprint.pdf) |
+| State of the work, for the next agent | [handoff.md](./handoff.md) |
 | Design tokens & gates (source of truth) | [DESIGN.md](./DESIGN.md) |
-| Critique & gap list | [pros-and-cons.md](./pros-and-cons.md) |
+| Critique & gap list | [pros-and-cons.md](./docs/foundation/pros-and-cons.md) |
 | Rules for AI coding agents | [AGENTS.md](./AGENTS.md) |
 
 ---

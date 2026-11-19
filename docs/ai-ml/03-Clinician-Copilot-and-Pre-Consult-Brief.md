@@ -2,14 +2,14 @@
 
 > **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed
 > **Capabilities:** CC-1 … CC-5 (see [Strategy §4.3](./00-AI-ML-Strategy-and-Roadmap.md#43-clinician-copilot--plan-03))
-> **Extends:** `GET /doctor/patients/{id}/summary` ([Tech Spec §7](../../03-Tech-Spec.md#7-core-api-endpoints)), Subsystem Plan 4 step 4.9 ([04-Implementation-Plans.md](../../04-Implementation-Plans.md#8-subsystem-plan-4-access-management--doctor-workflows))
+> **Extends:** `GET /doctor/patients/{id}/summary` ([Tech Spec §7](../foundation/03-Tech-Spec.md#7-core-api-endpoints)), Subsystem Plan 4 step 4.9 ([04-Implementation-Plans.md](../foundation/04-Implementation-Plans.md#8-subsystem-plan-4-access-management--doctor-workflows))
 > **Depends on:** [Plan 01](./01-Document-Intelligence-v2.md) (observations, Rx), [Plan 02](./02-Longitudinal-Biomarker-Intelligence.md) (RCV, trends, derived metrics), [Plan 05](./05-Trust-Safety-and-Security-ML.md) (integrity signals)
 
 ---
 
 ## 1. Goal
 
-The [pros-and-cons review](../../pros-and-cons.md#38-productux-gaps-p1p2) calls the doctor one-pager "likely the killer feature". This plan makes it **trustworthy line by line**: every sentence is generated from a deterministic facts table, cites its sources, and passes a numeric and directional verifier before a clinician ever sees it. If verification fails, the clinician gets a plain template — never an unverified narrative.
+The [pros-and-cons review](../foundation/pros-and-cons.md#38-productux-gaps-p1p2) calls the doctor one-pager "likely the killer feature". This plan makes it **trustworthy line by line**: every sentence is generated from a deterministic facts table, cites its sources, and passes a numeric and directional verifier before a clinician ever sees it. If verification fails, the clinician gets a plain template — never an unverified narrative.
 
 **Target user moment:** Dr. Rao has 8 minutes and 40 patients. Before calling Asha in, he opens one screen and in **under 60 seconds** knows: what changed since he last saw her, whether those changes are meaningful, what she's taking, and whether the reports are authentic.
 

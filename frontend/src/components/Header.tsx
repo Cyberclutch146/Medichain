@@ -1,72 +1,115 @@
 'use client';
 
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
+import mastheadImage from '@/assets/marketing/closing-graduations.jpg';
+import { Wordmark } from './marketing/marks';
+
+export type DashboardTab = 'overview' | 'reports' | 'doctor';
 
 interface HeaderProps {
-  currentTab: 'overview' | 'reports' | 'doctor';
-  onSelectTab: (tab: 'overview' | 'reports' | 'doctor') => void;
+  currentTab: DashboardTab;
+  onSelectTab: (tab: DashboardTab) => void;
   reportCount: number;
+  /** Tab-specific headline content shown under the nav. */
+  children: ReactNode;
 }
 
-export function Header({ currentTab, onSelectTab, reportCount }: HeaderProps) {
-  return (
-    <header className="border-b border-rule bg-surface/90 backdrop-blur-sm sticky top-0 z-30">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3 group focus-visible:outline-2 focus-visible:outline-verdigris rounded-lg p-1 -m-1">
-          <div className="w-8 h-8 rounded-lg bg-verdigris group-hover:bg-verdigris-hover flex items-center justify-center text-surface font-semibold text-sm transition-colors">
-            M
-          </div>
-          <div>
-            <span className="font-semibold text-ink tracking-tight text-base group-hover:text-verdigris transition-colors">MediChain</span>
-            <span className="text-muted text-xs ml-2 hidden sm:inline">Asha Sharma</span>
-          </div>
-        </Link>
+const TABS: { id: DashboardTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'reports', label: 'Reports' },
+  { id: 'doctor', label: 'Doctor access' },
+];
 
-        <nav className="flex items-center gap-1 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => onSelectTab('overview')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-verdigris ${
-              currentTab === 'overview'
-                ? 'bg-paper text-ink font-semibold'
-                : 'text-muted hover:text-ink'
+/** Ink masthead: the landing page's photograph world, nav, and each tab's headline. */
+export function Header({ currentTab, onSelectTab, reportCount, children }: HeaderProps) {
+  const navRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Partial<Record<DashboardTab, HTMLButtonElement | null>>>({});
+  const barRef = useRef<HTMLSpanElement>(null);
+  const [ready, setReady] = useState(false);
+
+  // One underline slides to the active tab (transform only; first placement not animated).
+  useLayoutEffect(() => {
+    const place = () => {
+      const tab = tabRefs.current[currentTab];
+      if (tab && barRef.current) {
+        barRef.current.style.transform = `translateX(${tab.offsetLeft}px) scaleX(${tab.offsetWidth / 100})`;
+      }
+    };
+    place();
+    const raf = requestAnimationFrame(() => setReady(true));
+    const ro = new ResizeObserver(place);
+    if (navRef.current) ro.observe(navRef.current);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [currentTab]);
+
+  return (
+    <header className="mk-on-dark relative isolate overflow-hidden bg-ink-950 text-paper">
+      {/* Duotone still life, feathered into the ink; it settles once on load. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 opacity-40 lg:left-[38%] lg:opacity-100 lg:[-webkit-mask-image:linear-gradient(90deg,transparent,black_40%)] lg:[mask-image:linear-gradient(90deg,transparent,black_40%)]"
+      >
+        <div className="mk-settle absolute inset-0">
+          <Image
+            src={mastheadImage}
+            alt=""
+            fill
+            priority
+            placeholder="blur"
+            quality={70}
+            sizes="(min-width: 1024px) 62vw, 100vw"
+            className="object-cover object-[45%_40%]"
+          />
+        </div>
+      </div>
+      <div aria-hidden="true" className="mk-grain absolute inset-0" />
+
+      <div className="mk-container relative">
+        <div className="flex h-[72px] items-center justify-between gap-6">
+          <Link href="/" aria-label="MediChain home" className="-m-1 flex min-h-[44px] items-center p-1">
+            <Wordmark />
+          </Link>
+          <span className="mk-caption text-mist">Asha Sharma</span>
+        </div>
+
+        <nav aria-label="Dashboard sections" className="relative border-b border-paper/15">
+          <div ref={navRef} className="flex gap-0 sm:gap-8">
+            {TABS.map((tab) => {
+              const active = tab.id === currentTab;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => onSelectTab(tab.id)}
+                  className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 text-[0.9375rem] transition-colors sm:flex-none sm:justify-start ${
+                    active ? 'font-medium text-paper' : 'text-paper/65 hover:text-paper'
+                  }`}
+                >
+                  {tab.label}
+                  {tab.id === 'reports' && <span className="mk-num font-code text-[0.8125rem] text-mist">{reportCount}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <span
+            ref={barRef}
+            aria-hidden="true"
+            className={`absolute bottom-[-1px] left-0 h-0.5 w-[100px] origin-left bg-verdigris-bright ${
+              ready ? 'transition-transform duration-standard ease-move motion-reduce:transition-none' : 'opacity-0'
             }`}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectTab('reports')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-verdigris ${
-              currentTab === 'reports'
-                ? 'bg-paper text-ink font-semibold'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            <span>Reports</span>
-            <span className="text-xs px-1.5 py-0.5 rounded-full bg-rule text-muted tabular-nums">
-              {reportCount}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectTab('doctor')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-verdigris ${
-              currentTab === 'doctor'
-                ? 'bg-paper text-ink font-semibold'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            Doctor Access
-          </button>
+          />
         </nav>
 
-        <div className="hidden md:flex items-center gap-1.5 text-xs text-verdigris font-medium bg-sage/50 px-2.5 py-1 rounded-full border border-verdigris/20">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Vault Encrypted</span>
-        </div>
+        {children}
       </div>
     </header>
   );

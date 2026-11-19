@@ -5,9 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m, useMotionValueEvent, useScroll, useSpring } from 'motion/react';
 import { Arrow, Wordmark } from './marks';
 import { NAV_LINKS } from './navLinks';
-
-
-const EASE = [0.16, 1, 0.3, 1] as const;
+import { EASE } from '@/lib/motion';
 
 export function MarketingNav() {
   const { scrollY, scrollYProgress } = useScroll();
@@ -49,21 +47,28 @@ export function MarketingNav() {
     return () => io.disconnect();
   }, []);
 
+  const restoreFocus = useRef(false);
   const closeMenu = useCallback(() => {
+    restoreFocus.current = true; // focus returns once the header is no longer inert (effect cleanup)
     setOpen(false);
-    menuButton.current?.focus();
   }, []);
 
-  // Menu: lock scroll, focus first link, close on Escape.
+  // Menu: lock scroll, focus first link, close on Escape, and make everything behind it inert
+  // so Tab cannot leave the open menu.
   useEffect(() => {
     if (!open) return;
     const { overflow } = document.body.style;
     document.body.style.overflow = 'hidden';
+    const behind = Array.from(document.querySelectorAll<HTMLElement>('.mk-skip, #mk-header, #main, .mk footer'));
+    behind.forEach((el) => (el.inert = true));
     firstMenuLink.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeMenu();
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = overflow;
+      behind.forEach((el) => (el.inert = false));
+      if (restoreFocus.current) menuButton.current?.focus();
+      restoreFocus.current = false;
       window.removeEventListener('keydown', onKey);
     };
   }, [open, closeMenu]);
@@ -72,16 +77,13 @@ export function MarketingNav() {
 
   return (
     <>
-      <m.header
-        initial={false}
-        animate={{ y: hidden && !open ? '-100%' : '0%' }}
-        transition={{ duration: 0.5, ease: EASE }}
+      {/* Hide/show is a CSS transform transition: it runs on the compositor while the page scrolls. */}
+      <header
+        id="mk-header"
         onFocusCapture={() => setHidden(false)}
-        className={`fixed inset-x-0 top-0 z-50 transition-[background-color,color,box-shadow] duration-500 ${
-          onDark
-            ? 'mk-on-dark bg-transparent text-paper'
-            : 'bg-paper/[0.97] text-ink shadow-[0_1px_0_rgba(11,20,22,0.09)]'
-        }`}
+        className={`fixed inset-x-0 top-0 z-50 transition-[transform,background-color,color,box-shadow] duration-[280ms] ease-enter motion-reduce:transition-[background-color,color] ${
+          hidden && !open ? '-translate-y-full' : 'translate-y-0'
+        } ${onDark ? 'mk-on-dark bg-transparent text-paper' : 'bg-paper/[0.97] text-ink shadow-[0_1px_0_rgb(var(--color-ink-950-rgb)/0.09)]'}`}
       >
         <div className="mk-container flex h-[76px] items-center justify-between gap-6">
           <Link href="/" aria-label="MediChain home" className="-m-1 p-1">
@@ -138,7 +140,7 @@ export function MarketingNav() {
             solid ? 'opacity-100' : 'opacity-0'
           }`}
         />
-      </m.header>
+      </header>
 
       <AnimatePresence>
         {open && (
@@ -150,8 +152,8 @@ export function MarketingNav() {
             className="mk-on-dark fixed inset-0 z-[60] flex flex-col bg-ink-950 text-paper lg:hidden"
             initial={{ clipPath: 'inset(0 0 100% 0)' }}
             animate={{ clipPath: 'inset(0 0 0% 0)' }}
-            exit={{ clipPath: 'inset(0 0 100% 0)', transition: { duration: 0.4, ease: [0.4, 0, 1, 1] } }}
-            transition={{ duration: 0.6, ease: EASE }}
+            exit={{ clipPath: 'inset(0 0 100% 0)', transition: { duration: 0.24, ease: EASE } }}
+            transition={{ duration: 0.36, ease: EASE }}
           >
             <div className="mk-container flex h-[76px] items-center justify-between">
               <Wordmark />
@@ -164,9 +166,9 @@ export function MarketingNav() {
                 {NAV_LINKS.map((link, i) => (
                   <m.li
                     key={link.id}
-                    initial={{ opacity: 0, y: 24 }}
+                    initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, ease: EASE, delay: 0.18 + i * 0.06 }}
+                    transition={{ duration: 0.4, ease: EASE, delay: 0.08 + i * 0.05 }}
                   >
                     <a
                       ref={i === 0 ? firstMenuLink : undefined}
@@ -182,7 +184,7 @@ export function MarketingNav() {
               <m.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                transition={{ duration: 0.6, delay: 0.5 }}
+                transition={{ duration: 0.4, delay: 0.28 }}
                 className="mt-12"
               >
                 <Link href="/dashboard" className="mk-btn mk-btn--light">

@@ -7,15 +7,26 @@
      Tailwind composes them as rgb(var(--…-rgb) / <alpha-value>) so opacity
      modifiers such as bg-ink/30 generate CSS; the plain vars derive from them. */
   --color-paper-rgb: 246 244 238;           /* #F6F4EE */
+  --color-paper-2-rgb: 239 235 226;         /* #EFEBE2 deeper paper band (marketing) */
   --color-surface-rgb: 255 255 255;         /* #FFFFFF */
   --color-rule-rgb: 229 231 235;            /* #E5E7EB */
+  --color-rule-warm-rgb: 220 214 201;       /* #DCD6C9 hairline on paper (marketing) */
+  --color-rule-strong-rgb: 135 142 155;     /* #878E9B control borders (3:1 non-text contrast) */
   --color-ink-rgb: 17 24 39;                /* #111827 */
-  --color-muted-rgb: 95 102 115;            /* #5F6673 — DESIGN.md v1.1 (#6B7280 was 4.39:1 on paper) */
+  --color-ink-950-rgb: 11 20 22;            /* #0B1416 deep ink: photography black point */
+  --color-ink-900-rgb: 17 29 32;            /* #111D20 */
+  --color-ink-800-rgb: 26 39 43;            /* #1A272B */
+  --color-muted-rgb: 95 102 115;            /* #5F6673 (#6B7280 was 4.39:1 on paper) */
+  --color-mist-rgb: 167 176 172;            /* #A7B0AC secondary text on ink (8.4:1) */
   --color-verdigris-rgb: 31 122 109;        /* #1F7A6D */
-  --color-verdigris-hover-rgb: 24 99 88;    /* #186358 */
+  --color-verdigris-hover-rgb: 24 99 88;    /* #186358, also accent text on paper bands */
+  --color-verdigris-bright-rgb: 124 196 179;/* #7CC4B3 accent on ink (9.2:1) */
   --color-sage-rgb: 221 232 226;            /* #DDE8E2 */
   --color-amber-rgb: 180 83 9;              /* #B45309 */
-  --color-vermilion-rgb: 220 38 38;         /* #DC2626 */
+  --color-amber-deep-rgb: 146 64 14;        /* #92400E text on amber tints */
+  --color-amber-soft-rgb: 231 180 107;      /* #E7B46B caution on ink */
+  --color-vermilion-rgb: 185 28 28;         /* #B91C1C (DESIGN.md v1.1; 5.9:1 on paper) */
+  --color-vermilion-soft-rgb: 242 153 143;  /* #F2998F mismatch on ink */
 
   --color-paper: rgb(var(--color-paper-rgb));
   --color-surface: rgb(var(--color-surface-rgb));
@@ -27,11 +38,32 @@
   --color-sage: rgb(var(--color-sage-rgb));
   --color-amber: rgb(var(--color-amber-rgb));
   --color-vermilion: rgb(var(--color-vermilion-rgb));
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Both surfaces set IBM Plex Sans via `.mk` (app/fonts.ts); this stack covers anything outside them. */
+  --font-sans: var(--font-text), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Motion tokens (Design Plan 03 §3, as amended by Plan 06 §5). */
+  --motion-duration-instant: 100ms;
+  --motion-duration-quick: 160ms;
+  --motion-duration-standard: 240ms;
+  --motion-duration-deliberate: 360ms;
+  --motion-duration-focal: 700ms;
+  --motion-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);   /* arrivals; exits use it at ~70% duration */
+  --motion-ease-move: cubic-bezier(0.77, 0, 0.175, 1);  /* on-screen movement */
+  --motion-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);  /* drawer / sheet */
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);   /* colour and state */
+  --motion-distance-nudge: 4px;
+  --motion-distance-enter: 12px;
 }
 
-* {
-  box-sizing: border-box;
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-standard: 100ms;
+    --motion-duration-deliberate: 100ms;
+    --motion-duration-focal: 150ms;
+    --motion-distance-nudge: 0px;
+    --motion-distance-enter: 0px;
+  }
 }
 
 body {
@@ -45,15 +77,9 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Tabular figures for medical metrics, dates, and dosages */
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Impeccable browser surfaces themer */
 ::selection {
-  background-color: rgba(31, 122, 109, 0.18);
-  color: #111827;
+  background-color: rgb(var(--color-verdigris-rgb) / 0.18);
+  color: var(--color-ink);
 }
 
 :focus-visible {
@@ -61,7 +87,6 @@ body {
   outline-offset: 2px;
 }
 
-/* Clean, unhurried scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -72,22 +97,167 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D1D5DB;
+  background: rgb(var(--color-muted-rgb) / 0.3);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9CA3AF;
+  background: rgb(var(--color-muted-rgb) / 0.55);
 }
 
-/* Reduced motion preference */
+/* ---------- Patient app motion components (Design Plan 06, CSS only) ---------- */
+
+@layer components {
+  /* M2 dialog and M3 sheet: native <dialog> with enter/exit transitions. */
+  .mc-dialog,
+  .mc-sheet {
+    opacity: 1;
+    transition-property: opacity, transform, overlay, display;
+    transition-duration: var(--motion-duration-standard);
+    transition-timing-function: var(--motion-ease-enter);
+    transition-behavior: allow-discrete;
+  }
+  .mc-dialog {
+    transform: scale(1);
+  }
+  .mc-dialog:not([open]) {
+    opacity: 0;
+    transform: scale(0.98);
+    transition-duration: 180ms;
+  }
+  .mc-sheet {
+    transform: translateX(0);
+    transition-duration: var(--motion-duration-deliberate);
+    transition-timing-function: var(--motion-ease-sheet);
+  }
+  .mc-sheet:not([open]) {
+    transform: translateX(100%);
+    transition-duration: var(--motion-duration-standard);
+  }
+  .mc-dialog::backdrop,
+  .mc-sheet::backdrop {
+    background-color: rgb(var(--color-ink-rgb) / 0.3);
+    transition-property: background-color, overlay, display;
+    transition-duration: var(--motion-duration-standard);
+    transition-behavior: allow-discrete;
+  }
+  .mc-dialog:not([open])::backdrop,
+  .mc-sheet:not([open])::backdrop {
+    background-color: rgb(var(--color-ink-rgb) / 0);
+  }
+
+  /* M4 toast and M7 list insert enter from their final state. */
+  .mc-toast {
+    transition:
+      opacity var(--motion-duration-standard) var(--motion-ease-enter),
+      transform var(--motion-duration-standard) var(--motion-ease-enter);
+  }
+  .mc-toast[data-leaving] {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-nudge));
+    transition-duration: var(--motion-duration-quick);
+  }
+  .mc-insert {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows var(--motion-duration-standard) var(--motion-ease-enter),
+      opacity var(--motion-duration-standard) var(--motion-ease-enter);
+  }
+  .mc-insert > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .mc-insert-tint {
+    animation: mc-tint 1.2s var(--motion-ease-standard) both;
+  }
+
+  /* M6 chart line draws once per page load (gated in HeroTrajectory): a left-to-right wipe. */
+  .mc-wipe {
+    animation: mc-wipe var(--motion-duration-focal) var(--motion-ease-enter) both;
+  }
+
+  /* Range marker glides from the bar's start to the value when a report opens. */
+  .mc-marker {
+    animation: mc-marker var(--motion-duration-deliberate) var(--motion-ease-enter) both;
+  }
+
+  /* M8 / M9 crossfade that masks the overlap of two states. */
+  .mc-swap {
+    animation: mc-swap var(--motion-duration-quick) var(--motion-ease-enter) both;
+  }
+}
+
+@starting-style {
+  .mc-dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  .mc-sheet[open] {
+    transform: translateX(100%);
+  }
+  .mc-dialog[open]::backdrop,
+  .mc-sheet[open]::backdrop {
+    background-color: rgb(var(--color-ink-rgb) / 0);
+  }
+  .mc-toast {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  .mc-insert {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes mc-wipe {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% 0 -10% 0);
+  }
+}
+
+@keyframes mc-marker {
+  from {
+    transform: translateX(0);
+  }
+}
+
+@keyframes mc-tint {
+  from {
+    background-color: rgb(var(--color-sage-rgb) / 0.7);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes mc-swap {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+/* Reduced motion: no movement, but colour and opacity changes still explain state. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .mc-dialog,
+  .mc-dialog:not([open]),
+  .mc-sheet,
+  .mc-sheet:not([open]),
+  .mc-toast[data-leaving] {
+    transform: none;
+  }
+  .mc-sheet:not([open]) {
+    opacity: 0;
   }
 }

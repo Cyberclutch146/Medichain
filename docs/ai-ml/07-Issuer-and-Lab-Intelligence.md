@@ -2,14 +2,14 @@
 
 > **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed
 > **Capabilities:** IL-1 … IL-4 (see [Strategy §4.6](./00-AI-ML-Strategy-and-Roadmap.md#46-issuer--lab-intelligence--plan-07))
-> **Extends:** Lab journey ([PRD §4.3](../../02-PRD.md#43-lab-journey)), FR-13, Subsystem Plan 4 steps 4.13–4.14 ([04-Implementation-Plans.md](../../04-Implementation-Plans.md#8-subsystem-plan-4-access-management--doctor-workflows))
+> **Extends:** Lab journey ([PRD §4.3](../foundation/02-PRD.md#43-lab-journey)), FR-13, Subsystem Plan 4 steps 4.13–4.14 ([04-Implementation-Plans.md](../foundation/04-Implementation-Plans.md#8-subsystem-plan-4-access-management--doctor-workflows))
 > **Depends on:** [Plan 01](./01-Document-Intelligence-v2.md) (catalog, normaliser), [Plan 05](./05-Trust-Safety-and-Security-ML.md) (TS-2), [Plan 06](./06-MLOps-Evaluation-and-Governance.md); **a design-partner lab** (gate G4)
 
 ---
 
 ## 1. Why This Plan Exists
 
-The [pros-and-cons review](../../pros-and-cons.md#8-recommended-reframing) recommends treating **labs and clinics as customers and patients as users**, and asks: *"Why will a lab change its workflow to sign reports?"* Signing alone is a cost to the lab. This plan gives the lab **operational value it doesn't have today** at the moment of signing — fewer reissued reports, fewer "is this real?" calls, faster ABDM interoperability — so signed issuance becomes a by-product of a tool the lab wants.
+The [pros-and-cons review](../foundation/pros-and-cons.md#8-recommended-reframing) recommends treating **labs and clinics as customers and patients as users**, and asks: *"Why will a lab change its workflow to sign reports?"* Signing alone is a cost to the lab. This plan gives the lab **operational value it doesn't have today** at the moment of signing — fewer reissued reports, fewer "is this real?" calls, faster ABDM interoperability — so signed issuance becomes a by-product of a tool the lab wants.
 
 ### 1.1 Value hypothesis (to validate with the design-partner lab)
 
@@ -141,7 +141,7 @@ CREATE TABLE lab_test_master (
 
 - Package IL-1 + IL-3 + IL-4 + signed issuance as the **lab subscription**; IL-2 as a premium QC add-on.
 - Measure in the pilot: amended-report rate before/after, onboarding time, verification-call volume, staff time per report.
-- Kill/pivot alignment with [Deep Analysis §10](../../01-Deep-Analysis.md#killpivot-criteria): if no lab pilots within 3 months, keep IL-1/IL-3 as *patient-side* quality features and drop signed issuance.
+- Kill/pivot alignment with [Deep Analysis §10](../foundation/01-Deep-Analysis.md#killpivot-criteria): if no lab pilots within 3 months, keep IL-1/IL-3 as *patient-side* quality features and drop signed issuance.
 
 ## 8. Definition of Done
 

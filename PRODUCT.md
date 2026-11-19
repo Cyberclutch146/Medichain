@@ -39,8 +39,8 @@ Unlike general-purpose PHRs (such as government Aarogya Setu 2.0 or commercial E
 
 ## Evidence on Hand
 
-- Detailed 44-page research blueprint (`MediChain_AI_Blueprint.pdf`).
-- Technical Specification (`03-Tech-Spec.md`), PRD (`02-PRD.md`), and Deep Analysis (`01-Deep-Analysis.md`).
+- Detailed 44-page research blueprint (`docs/reference/MediChain_AI_Blueprint.pdf`).
+- Technical Specification, PRD and Deep Analysis in `docs/foundation/` (`03-Tech-Spec.md`, `02-PRD.md`, `01-Deep-Analysis.md`).
 - Grounded patient test dataset for Asha Sharma with 3 historical lab panels (Oct 2025, Mar 2026, Sep 2026).
 - AI/ML strategy and seven implementation plans (`docs/ai-ml/`), design-system research, design system v2, motion and AI-interaction plans (`docs/design/`), including a measured contrast audit of the implemented tokens.
 

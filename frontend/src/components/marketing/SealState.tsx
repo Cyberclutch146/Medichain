@@ -2,7 +2,7 @@
 
 import { AnimatePresence, m } from 'motion/react';
 
-const EASE = [0.16, 1, 0.3, 1] as const;
+import { EASE } from '@/lib/motion';
 
 /**
  * Motion-driven seal for interactive surfaces. `match` draws a closed ring with a check;
