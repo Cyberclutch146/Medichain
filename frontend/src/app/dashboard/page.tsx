@@ -1,89 +1,78 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import Link from 'next/link';
-import { Header } from '../../components/Header';
+import React, { useMemo, useRef, useState } from 'react';
+import { Header, type DashboardTab } from '../../components/Header';
 import { HeroTrajectory } from '../../components/HeroTrajectory';
 import { ReportDropzone } from '../../components/ReportDropzone';
 import { ReportList } from '../../components/ReportList';
 import { ReportDetailModal } from '../../components/ReportDetailModal';
 import { ReceiptDrawer } from '../../components/ReceiptDrawer';
-import { DoctorAccessCard } from '../../components/DoctorAccessCard';
+import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCard';
+import { Toast, type ToastMessage } from '../../components/Toast';
+import { SealMark } from '../../components/marketing/marks';
 import { MOCK_REPORTS, HBA1C_TRAJECTORY, INITIAL_DOCTOR_ACCESS } from '../../data/mockData';
 import { LabReport, CryptographicReceipt, DoctorAccess } from '../../types';
-import { ShieldCheck, UserCheck, ArrowRight, Search, X, ArrowLeft } from 'lucide-react';
+import { formatDay, grantAccess, revokeAccess, shareReport } from '../../lib/consent';
+import { trendSummary } from '../../lib/trend';
+import { Search, X } from 'lucide-react';
+
+const delay = (ms: number) => ({ '--d': `${ms}ms` }) as React.CSSProperties;
 
 export default function DashboardPage() {
-  const [currentTab, setCurrentTab] = useState<'overview' | 'reports' | 'doctor'>('overview');
+  const [currentTab, setCurrentTab] = useState<DashboardTab>('overview');
+  const [enter, setEnter] = useState(true); // the masthead entrance plays once, on first load
   const [reports, setReports] = useState<LabReport[]>(MOCK_REPORTS);
+  const [freshId, setFreshId] = useState<string | null>(null);
   const [doctorAccess, setDoctorAccess] = useState<DoctorAccess>(INITIAL_DOCTOR_ACCESS);
   const [selectedReportDetail, setSelectedReportDetail] = useState<LabReport | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState<CryptographicReceipt | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const toastId = useRef(0);
 
-  const showToast = (msg: string) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToastMessage(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToastMessage(null);
-    }, 4000);
+  const showToast = (text: string, tone: ToastMessage['tone'] = 'success') => {
+    toastId.current += 1;
+    setToast({ id: toastId.current, text, tone });
   };
 
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
+  const selectTab = (tab: DashboardTab) => {
+    setEnter(false);
+    setFreshId(null); // the "just added" expansion plays once, not on every return to a tab
+    setCurrentTab(tab);
+  };
 
   const handleReportAdded = (newReport: LabReport) => {
     setReports((prev) => [newReport, ...prev]);
-    showToast(`Added and verified: ${newReport.title}`);
+    setFreshId(newReport.id);
+    showToast(`Added “${newReport.title}”. Not yet verified.`, 'notice');
   };
 
   const handleRevokeDoctorAccess = () => {
-    setDoctorAccess((prev) => ({
-      ...prev,
-      active: false,
-      auditLog: [
-        {
-          timestamp: 'Just now',
-          action: 'Revoked Dr. Arvind Rao access',
-          actor: 'Patient (Asha Sharma)',
-        },
-        ...prev.auditLog,
-      ],
-    }));
-    showToast('Doctor access revoked. Decryption keys are now locked.');
+    setDoctorAccess((prev) => revokeAccess(prev, new Date()));
+    showToast(`Access stopped. ${doctorAccess.doctorName} can no longer open your reports.`);
   };
 
   const handleGrantDoctorAccess = () => {
-    setDoctorAccess((prev) => ({
-      ...prev,
-      active: true,
-      daysRemaining: 7,
-      expiresAt: '21 Sep 2026, 11:59 PM',
-      auditLog: [
-        {
-          timestamp: 'Just now',
-          action: 'Granted 7-day consultation access',
-          actor: 'Patient (Asha Sharma)',
-        },
-        ...prev.auditLog,
-      ],
-    }));
-    showToast('Granted 7-day consultation access to Dr. Arvind Rao.');
+    setDoctorAccess((prev) => grantAccess(prev, new Date()));
+    showToast(`Granted 7-day consultation access to ${doctorAccess.doctorName}.`);
   };
 
   const handleShareWithDoctor = (report: LabReport) => {
-    showToast(`Shared "${report.title}" with Dr. Arvind Rao.`);
+    const result = shareReport(doctorAccess, report.title, new Date());
+    if (!result.ok) {
+      // Shown inside the dialog: a toast would sit underneath the modal's top layer.
+      setShareNotice('Sharing is stopped. Give Dr. Rao access before sharing a report.');
+      return;
+    }
+    setDoctorAccess(result.access);
+    showToast(`Shared “${report.title}” with ${doctorAccess.doctorName}.`);
     setSelectedReportDetail(null);
   };
 
   const filteredReports = useMemo(() => {
-    if (!searchQuery.trim()) return reports;
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return reports;
     return reports.filter(
       (r) =>
         r.title.toLowerCase().includes(q) ||
@@ -92,144 +81,191 @@ export default function DashboardPage() {
     );
   }, [reports, searchQuery]);
 
+  const openReport = (rep: LabReport) => {
+    setShareNotice(null);
+    setSelectedReportDetail(rep);
+  };
+
+  // Every number in the masthead is computed from the record (AI rule R1).
+  const sealed = reports.filter((r) => r.verifiedAuthentic);
+  const labCount = new Set(sealed.map((r) => r.labName)).size;
+  const unverified = reports.length - sealed.length;
+  const trend = trendSummary(HBA1C_TRAJECTORY.map((p) => p.value));
+  const first = HBA1C_TRAJECTORY[0];
+  const latest = HBA1C_TRAJECTORY[HBA1C_TRAJECTORY.length - 1];
+  const latestSealed = reports.some((r) => r.verifiedAuthentic && r.date === latest?.date);
+
+  const headline: Record<DashboardTab, { title: string; line: string }> = {
+    overview: {
+      title: 'Asha’s lab record',
+      line: `${sealed.length} sealed reports from ${labCount} labs, ${first?.displayDate} to ${latest?.displayDate}.`,
+    },
+    reports: {
+      title: 'Reports',
+      line: `${sealed.length} sealed${unverified ? `, ${unverified} waiting for the lab’s signature` : ''}. Search by test, lab or title.`,
+    },
+    doctor: {
+      title: 'Doctor access',
+      line: doctorAccess.active
+        ? `${doctorAccess.doctorName} can open your reports for ${doctorAccess.daysRemaining} more days.`
+        : 'No doctor can open your reports right now.',
+    },
+  };
+  const { title, line } = headline[currentTab];
+
   return (
-    <div className="min-h-screen bg-paper flex flex-col">
-      <Header
-        currentTab={currentTab}
-        onSelectTab={setCurrentTab}
-        reportCount={reports.length}
-      />
+    <>
+      <a href="#main" className="mk-skip">
+        Skip to content
+      </a>
 
-      {/* Floating notification toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-ink text-surface px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 border border-rule/20 animate-fade-in">
-          <ShieldCheck className="w-4 h-4 text-verdigris flex-shrink-0" />
-          <span>{toastMessage}</span>
+      <Header currentTab={currentTab} onSelectTab={selectTab} reportCount={reports.length}>
+        <div className={`grid grid-cols-12 items-end gap-x-6 gap-y-10 ${currentTab === 'overview' ? 'pb-14 pt-12 lg:pb-20 lg:pt-16' : 'pb-12 pt-10'}`}>
+          <div key={currentTab} className={`col-span-12 lg:col-span-7 ${enter ? '' : 'mc-swap'}`}>
+            <h1 className="mk-display text-[clamp(2.5rem,5.4vw,4.5rem)] font-[360] leading-[0.98] tracking-[-0.03em] text-paper">
+              <span className={enter ? 'mk-line' : undefined} style={{ '--i': 0 } as React.CSSProperties}>
+                <span>{title}</span>
+              </span>
+            </h1>
+            <p className={`mk-lede mt-5 max-w-[34rem] text-mist ${enter ? 'mk-fade-up' : ''}`} style={delay(420)}>
+              {line}
+            </p>
+          </div>
+
+          {currentTab === 'overview' && latest && trend && (
+            <figure
+              aria-label={`Latest HbA1c ${latest.value} percent from ${latest.lab}, ${trend.delta < 0 ? 'down' : 'up'} ${Math.abs(trend.delta)} points since ${first.displayDate}`}
+              className={`col-span-12 w-full max-w-[21rem] justify-self-start rounded-[3px] bg-paper px-6 pb-5 pt-5 text-ink shadow-[0_44px_80px_-36px_rgb(0_0_0/0.85)] sm:justify-self-end lg:col-span-5 ${enter ? 'mk-fade-up' : ''}`}
+              style={delay(560)}
+            >
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="mk-caption font-semibold">{latest.lab}</span>
+                <span className="mk-caption mk-num font-code text-muted">{formatDay(latest.date)}</span>
+              </div>
+              <p className="mk-caption text-muted">Latest HbA1c</p>
+              <p className="mk-display mk-num mt-5 text-[3.25rem] font-[380] leading-[0.9] tracking-[-0.03em]">
+                {latest.value.toFixed(1)}
+                <span className="ml-1 text-[1.375rem] tracking-normal">%</span>
+              </p>
+              <p className="mt-2 text-[0.9375rem] text-ink-950/80">
+                {trend.delta === 0
+                  ? `Same as ${first.displayDate}.`
+                  : `${Math.abs(trend.delta).toFixed(1)} points ${trend.delta < 0 ? 'lower' : 'higher'} than ${first.displayDate}.`}
+              </p>
+              {latestSealed && (
+                <figcaption className="mt-4 flex items-center gap-2.5 border-t border-dashed border-ink-950/25 pt-4 text-verdigris-deep">
+                  <SealMark size={26} delay={enter ? 1250 : 0} animate={enter} />
+                  <span className="text-[0.875rem] font-medium">Sealed by the lab on {formatDay(latest.date)}</span>
+                </figcaption>
+              )}
+            </figure>
+          )}
         </div>
-      )}
+      </Header>
 
-      {/* Back to landing link banner */}
-      <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 pt-4">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors font-medium"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to MediChain Overview</span>
-        </Link>
-      </div>
-
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+      <main id="main" key={currentTab} className="mc-swap">
         {currentTab === 'overview' && (
           <>
-            {/* Screen 1 Hero: Trajectory */}
-            <HeroTrajectory points={HBA1C_TRAJECTORY} />
-
-            {/* Screen 1 Primary Action: Dropzone */}
-            <ReportDropzone onReportAdded={handleReportAdded} />
-
-            {/* Screen 1 Past Reports: Quiet verified list */}
-            <ReportList
-              reports={reports}
-              onSelectReport={(rep) => setSelectedReportDetail(rep)}
-            />
-
-            {/* Screen 1 Peace of Mind Anchor: Doctor Access Banner */}
-            <div className="bg-surface rounded-2xl border border-rule p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-paper border border-rule flex items-center justify-center text-verdigris flex-shrink-0">
-                  <UserCheck className="w-5 h-5" />
+            <div className="mk-paper-grain bg-paper">
+              <div className="mk-container py-14 lg:py-20">
+                <HeroTrajectory points={HBA1C_TRAJECTORY} />
+              </div>
+            </div>
+            <div className="mk-paper-grain bg-paper-2">
+              <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-14 py-14 lg:py-20">
+                <div className="col-span-12 lg:col-span-7">
+                  <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} />
                 </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-ink">
-                    {doctorAccess.active ? (
-                      <span>Active sharing with {doctorAccess.doctorName}</span>
-                    ) : (
-                      <span className="text-muted">Doctor sharing is currently paused</span>
-                    )}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {doctorAccess.active
-                      ? `Access expires in ${doctorAccess.daysRemaining} days. You can revoke it anytime in one tap.`
-                      : 'Dr. Rao cannot view your records until you re-grant consent.'}
-                  </p>
+                <div className="col-span-12 space-y-12 lg:col-span-4 lg:col-start-9">
+                  <ReportDropzone onReportAdded={handleReportAdded} />
+                  <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
                 </div>
               </div>
-
-              <button
-                onClick={() => setCurrentTab('doctor')}
-                className="min-h-[44px] px-3 text-xs font-medium text-verdigris hover:text-verdigris-hover flex items-center gap-1 self-end sm:self-center focus-visible:outline-2 focus-visible:outline-verdigris"
-              >
-                <span>Manage consent</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
             </div>
           </>
         )}
 
         {currentTab === 'reports' && (
-          <div className="space-y-6">
-            <ReportDropzone onReportAdded={handleReportAdded} />
-
-            {/* Search and filter bar */}
-            <div className="relative">
-              <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search reports by provider, test name, or biomarker..."
-                className="w-full pl-10 pr-10 py-3 rounded-xl border border-rule bg-surface text-ink text-sm placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris transition-colors"
-                aria-label="Search diagnostic records"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="w-8 h-8 rounded-md text-muted hover:text-ink absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center"
-                  aria-label="Clear search"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+          <div className="mk-paper-grain bg-paper-2">
+            <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-12 py-14 lg:py-20">
+              <div className="col-span-12 lg:col-span-7">
+                <label htmlFor="report-search" className="mk-caption font-medium text-muted">
+                  Search reports
+                </label>
+                <div className="relative mt-2 mb-10">
+                  <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+                  <input
+                    id="report-search"
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Test, lab or report title"
+                    className="min-h-[52px] w-full rounded-[3px] border border-rule-strong/50 bg-surface py-3 pl-11 pr-12 text-[0.9375rem] text-ink transition-colors placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[3px] text-muted transition hover:text-ink active:scale-[0.97]"
+                      aria-label="Clear search"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                <ReportList
+                  reports={filteredReports}
+                  total={reports.length}
+                  query={searchQuery}
+                  onClearSearch={() => setSearchQuery('')}
+                  freshId={freshId}
+                  onSelectReport={openReport}
+                />
+              </div>
+              <div className="col-span-12 lg:col-span-4 lg:col-start-9">
+                <ReportDropzone onReportAdded={handleReportAdded} />
+              </div>
             </div>
-
-            <ReportList
-              reports={filteredReports}
-              onSelectReport={(rep) => setSelectedReportDetail(rep)}
-            />
           </div>
         )}
 
         {currentTab === 'doctor' && (
-          <DoctorAccessCard
-            access={doctorAccess}
-            onRevokeAccess={handleRevokeDoctorAccess}
-            onGrantAccess={handleGrantDoctorAccess}
-          />
+          <div className="mk-paper-grain bg-paper">
+            <div className="mk-container max-w-[56rem] py-14 lg:py-20">
+              <DoctorAccessCard access={doctorAccess} onRevokeAccess={handleRevokeDoctorAccess} onGrantAccess={handleGrantDoctorAccess} />
+            </div>
+          </div>
         )}
       </main>
 
-      {/* Screen 2: Report Detail Modal */}
       <ReportDetailModal
         report={selectedReportDetail}
         isOpen={!!selectedReportDetail}
         onClose={() => setSelectedReportDetail(null)}
-        onOpenReceipt={(rep) => {
-          setSelectedReceipt(rep.receipt);
-        }}
+        onOpenReceipt={(rep) => rep.receipt && setSelectedReceipt(rep.receipt)}
         onShareWithDoctor={handleShareWithDoctor}
+        notice={shareNotice}
+        onManageConsent={() => {
+          setSelectedReportDetail(null);
+          selectTab('doctor');
+        }}
       />
 
-      {/* Under-the-hood Cryptographic Receipt Drawer */}
-      <ReceiptDrawer
-        receipt={selectedReceipt}
-        isOpen={!!selectedReceipt}
-        onClose={() => setSelectedReceipt(null)}
-      />
+      <ReceiptDrawer receipt={selectedReceipt} isOpen={!!selectedReceipt} onClose={() => setSelectedReceipt(null)} />
 
-      <footer className="border-t border-rule py-6 text-center text-xs text-muted">
-        <p>MediChain AI • India DPDP 2025/2026 Ready • Client-Side Encrypted (AES-256-GCM)</p>
+      <Toast message={toast} onDismiss={() => setToast(null)} />
+
+      <footer className="mk-on-dark bg-ink-950 text-mist">
+        <div className="mk-container mk-caption flex flex-col gap-2 py-8 sm:flex-row sm:items-center sm:justify-between">
+          <p>MediChain prototype with synthetic patient data and the Polygon Amoy test network.</p>
+          <p>
+            Photograph via{' '}
+            <a href="https://unsplash.com/license" className="underline decoration-mist/50 underline-offset-4 hover:text-paper" rel="noopener noreferrer" target="_blank">
+              Unsplash
+            </a>
+          </p>
+        </div>
       </footer>
-    </div>
+    </>
   );
 }

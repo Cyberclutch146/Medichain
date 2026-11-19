@@ -1,174 +1,118 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
-import { UploadCloud, CheckCircle2, Lock, ArrowUpRight } from 'lucide-react';
+import React, { useId, useRef, useState } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { LabReport } from '../types';
+import { Arrow } from './marketing/marks';
 
 interface ReportDropzoneProps {
   onReportAdded: (newReport: LabReport) => void;
 }
 
+const ACCEPTED_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+const ACCEPTED_EXT = /\.(pdf|png|jpe?g)$/i;
+const MAX_BYTES = 20 * 1024 * 1024; // [ASSUMPTION] 20 MB per report
+
+/** Returns a reason the file can't be added, or null. `accept` only filters the picker, never a drop. */
+export function checkReportFile(file: File): string | null {
+  const typeOk = ACCEPTED_TYPES.includes(file.type) || (file.type === '' && ACCEPTED_EXT.test(file.name));
+  if (!typeOk) return `“${file.name}” isn’t a PDF or image. Add a PDF, PNG or JPEG of the report.`;
+  if (file.size > MAX_BYTES) return `“${file.name}” is larger than 20 MB. Add a smaller scan or the lab’s PDF.`;
+  return null;
+}
+
+/**
+ * Prototype: the report is added to the vault immediately and marked unverified. There is no
+ * simulated encryption or anchoring step; real pipeline stages arrive with the backend
+ * (Design Plan 03 §5.2 "Upload stages", driven by server events).
+ */
+function toUnverifiedReport(file: File): LabReport {
+  return {
+    id: `rep-${Date.now()}`,
+    title: file.name.replace(/\.[^/.]+$/, '') || 'Lab report',
+    date: new Date().toISOString().split('T')[0],
+    displayDate: 'Today',
+    labName: 'Lab not identified yet',
+    summary: 'Values have not been read yet, and the lab’s signature has not been checked.',
+    verifiedAuthentic: false,
+    keyBiomarkers: [],
+  };
+}
+
+/** A dashed slip: the screen's one primary action. Drop anywhere on it, or choose a file. */
 export function ReportDropzone({ onReportAdded }: ReportDropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [processStage, setProcessStage] = useState<'idle' | 'encrypting' | 'anchoring' | 'done'>('idle');
-  const [lastUploadedName, setLastUploadedName] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [lastAdded, setLastAdded] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const hintId = useId();
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      processFile(e.dataTransfer.files[0]);
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      processFile(e.target.files[0]);
-    }
-  };
-
-  const processFile = (file: File) => {
-    setIsProcessing(true);
-    setProcessStage('encrypting');
-    setLastUploadedName(file.name);
-
-    // Realistic cryptographic simulation steps
-    setTimeout(() => {
-      setProcessStage('anchoring');
-      setTimeout(() => {
-        setProcessStage('done');
-        setIsProcessing(false);
-
-        // Add newly verified report to state
-        const generatedReport: LabReport = {
-          id: `rep-${Date.now()}`,
-          title: file.name.replace(/\.[^/.]+$/, "") || "Diagnostic Blood Panel",
-          date: new Date().toISOString().split('T')[0],
-          displayDate: "Today",
-          labName: "Max Healthcare Labs",
-          summary: "Newly added panel. Biomarkers extracted and validated against clinical ranges. All values recorded with cryptographic origin seal.",
-          verifiedAuthentic: true,
-          keyBiomarkers: [
-            { name: "Fasting Blood Sugar", value: "128", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
-            { name: "HbA1c", value: "7.2", unit: "%", referenceRange: "< 7.0 for T2D", status: "Normal" },
-            { name: "Serum Creatinine", value: "1.1", unit: "mg/dL", referenceRange: "0.6 – 1.1", status: "Normal" },
-          ],
-          receipt: {
-            reportId: `rep-${Date.now()}`,
-            fileHashSha256: "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
-            saltHex: "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
-            saltedCommitmentKeccak256: "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
-            smartContractAddress: "0x892a0149182374B09182C0E83210459B98A0A71E",
-            transactionHash: "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
-            blockNumber: 15024180,
-            blockTimestamp: new Date().toUTCString(),
-            labSignerAddress: "0x7F21B08C4A9E5D2F1B08C4A9E5D2F1B08C4A9E5D",
-            networkName: "Polygon Amoy L2 Testnet",
-            verifiedInBrowser: true,
-          },
-        };
-
-        onReportAdded(generatedReport);
-      }, 1000);
-    }, 1000);
+  const addFile = (file: File) => {
+    const problem = checkReportFile(file);
+    setError(problem);
+    if (problem) return;
+    setLastAdded(file.name);
+    onReportAdded(toUnverifiedReport(file));
   };
 
   return (
-    <section className="bg-surface rounded-2xl border border-rule p-6 sm:p-8">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-ink">Add New Lab Report</h2>
-          <p className="text-sm text-muted mt-0.5">
-            Encrypted on your device before storage. Provably unaltered on Polygon Amoy.
-          </p>
-        </div>
-      </div>
+    <section
+      aria-labelledby="add-title"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDragging(true);
+      }}
+      onDragLeave={() => setIsDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file) addFile(file);
+      }}
+      className={`rounded-[3px] border border-dashed p-6 transition-colors duration-quick ease-standard sm:p-8 ${
+        isDragging ? 'border-verdigris bg-sage/40' : 'border-rule-strong/60 bg-surface'
+      }`}
+    >
+      <h2 id="add-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+        Add a report
+      </h2>
+      <p id={hintId} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-950/75 [text-wrap:pretty]">
+        PDF, PNG or JPEG up to 20 MB. A new report stays unverified until the lab’s signature is checked.
+      </p>
 
       <input
         type="file"
         ref={fileInputRef}
-        onChange={handleFileChange}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) addFile(file);
+          e.target.value = ''; // allow choosing the same file again
+        }}
         accept=".pdf,.png,.jpg,.jpeg"
         className="hidden"
+        tabIndex={-1}
+        aria-hidden="true"
       />
 
-      <div
-        tabIndex={0}
-        role="button"
-        aria-label="Upload diagnostic lab report"
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onClick={() => !isProcessing && fileInputRef.current?.click()}
-        onKeyDown={(e) => {
-          if ((e.key === 'Enter' || e.key === ' ') && !isProcessing) {
-            e.preventDefault();
-            fileInputRef.current?.click();
-          }
-        }}
-        className={`border-2 border-dashed rounded-xl p-8 sm:p-10 text-center cursor-pointer transition-all focus-visible:outline-2 focus-visible:outline-verdigris focus-visible:outline-offset-2 ${
-          isDragging
-            ? 'border-verdigris bg-sage/20 scale-[0.99]'
-            : 'border-rule hover:border-verdigris/60 hover:bg-paper/50'
-        }`}
-      >
-        {isProcessing ? (
-          <div className="flex flex-col items-center justify-center py-4">
-            <div className="w-10 h-10 border-2 border-verdigris border-t-transparent rounded-full animate-spin mb-4" />
-            <p className="text-sm font-medium text-ink">
-              {processStage === 'encrypting' && 'Encrypting report with AES-256-GCM...'}
-              {processStage === 'anchoring' && 'Anchoring salted commitment to Polygon Amoy...'}
-            </p>
-            <p className="text-xs text-muted mt-1">Zero patient health information touches public ledgers.</p>
-          </div>
-        ) : processStage === 'done' ? (
-          <div className="flex flex-col items-center justify-center py-2">
-            <div className="w-10 h-10 rounded-full bg-sage/60 flex items-center justify-center text-verdigris mb-3">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-            <p className="text-base font-semibold text-ink">Report Added &amp; Verified</p>
-            <p className="text-xs text-muted mt-1 max-w-sm">
-              {lastUploadedName} has been encrypted and added to your chronological records.
-            </p>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setProcessStage('idle');
-              }}
-              className="mt-4 text-xs font-medium text-verdigris hover:text-verdigris-hover"
-            >
-              Add another report
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center">
-            <div className="w-12 h-12 rounded-xl bg-paper flex items-center justify-center text-verdigris mb-3.5 border border-rule">
-              <UploadCloud className="w-6 h-6" />
-            </div>
-            <p className="text-base font-semibold text-ink">
-              Drop your diagnostic report here
-            </p>
-            <p className="text-sm text-muted mt-1">
-              or <span className="text-verdigris font-medium underline underline-offset-2">browse files</span> from your computer
-            </p>
-            <p className="text-xs text-muted mt-3">
-              Supports digital PDFs or clear scans (CBC, HbA1c, Metabolic, Lipid panels)
-            </p>
-          </div>
-        )}
+      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <button type="button" onClick={() => fileInputRef.current?.click()} aria-describedby={hintId} className="mk-btn mk-btn--dark">
+          Choose a file
+          <Arrow size={16} />
+        </button>
+        <span className="mk-caption text-muted">or drop it on this panel</span>
       </div>
+
+      {error && (
+        <p role="alert" className="mc-swap mt-5 flex items-start gap-2 text-[0.9375rem] text-vermilion">
+          <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          {error}
+        </p>
+      )}
+      {!error && lastAdded && (
+        <p key={lastAdded} className="mc-swap mt-5 text-[0.9375rem] text-ink">
+          <strong className="font-medium">{lastAdded}</strong> is in your vault, not verified yet.
+        </p>
+      )}
     </section>
   );
 }

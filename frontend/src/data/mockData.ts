@@ -1,12 +1,5 @@
 import { BiomarkerPoint, LabReport, DoctorAccess } from '../types';
 
-export const PATIENT_INFO = {
-  name: "Asha Sharma",
-  age: 44,
-  condition: "Type-2 Diabetes Management",
-  abhaId: "91-4820-1928-3019",
-};
-
 export const HBA1C_TRAJECTORY: BiomarkerPoint[] = [
   {
     date: "2025-10-22",
@@ -41,10 +34,10 @@ export const MOCK_REPORTS: LabReport[] = [
     date: "2026-09-04",
     displayDate: "4 Sep 2026",
     labName: "City Diagnostics, New Delhi",
-    summary: "Your glycemic markers have improved significantly over the past 6 months. Serum creatinine is slightly elevated at 1.3 mg/dL, which Dr. Rao will review during your consultation.",
+    summary: "HbA1c is 7.4%, down from 8.0% in March. Serum creatinine is 1.3 mg/dL, flagged high by the lab; Dr. Rao will review it during your consultation.",
     verifiedAuthentic: true,
     keyBiomarkers: [
-      { name: "HbA1c", value: "7.4", unit: "%", referenceRange: "< 7.0 for T2D", status: "Normal" },
+      { name: "HbA1c", value: "7.4", unit: "%", referenceRange: "< 7.0", status: "High" },
       { name: "Fasting Blood Sugar", value: "138", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
       { name: "Serum Creatinine", value: "1.3", unit: "mg/dL", referenceRange: "0.6 – 1.1", status: "Doctor Review" },
       { name: "eGFR", value: "78", unit: "mL/min/1.73m²", referenceRange: "> 60", status: "Normal" },
@@ -69,10 +62,10 @@ export const MOCK_REPORTS: LabReport[] = [
     date: "2026-03-18",
     displayDate: "18 Mar 2026",
     labName: "Apollo Diagnostics",
-    summary: "Lipid profile shows stable triglycerides and healthy HDL. Fasting glucose down 14% compared to baseline evaluation.",
+    summary: "Total cholesterol (182 mg/dL) and triglycerides (148 mg/dL) are within the lab's ranges. Fasting glucose is 152 mg/dL, about 13% lower than the baseline panel.",
     verifiedAuthentic: true,
     keyBiomarkers: [
-      { name: "HbA1c", value: "8.0", unit: "%", referenceRange: "< 7.0 for T2D", status: "High" },
+      { name: "HbA1c", value: "8.0", unit: "%", referenceRange: "< 7.0", status: "High" },
       { name: "Total Cholesterol", value: "182", unit: "mg/dL", referenceRange: "< 200", status: "Normal" },
       { name: "Triglycerides", value: "148", unit: "mg/dL", referenceRange: "< 150", status: "Normal" },
       { name: "Fasting Glucose", value: "152", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
@@ -97,10 +90,10 @@ export const MOCK_REPORTS: LabReport[] = [
     date: "2025-10-22",
     displayDate: "22 Oct 2025",
     labName: "Dr. Lal PathLabs",
-    summary: "Initial baseline assessment following clinical consultation. Elevated glycemic markers requiring dietary adjustment and metformin regimen.",
+    summary: "Baseline panel. HbA1c 8.6%, fasting glucose 174 mg/dL and post-prandial glucose 230 mg/dL are flagged high by the lab.",
     verifiedAuthentic: true,
     keyBiomarkers: [
-      { name: "HbA1c", value: "8.6", unit: "%", referenceRange: "< 7.0 for T2D", status: "High" },
+      { name: "HbA1c", value: "8.6", unit: "%", referenceRange: "< 7.0", status: "High" },
       { name: "Fasting Blood Sugar", value: "174", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
       { name: "Post-Prandial Sugar", value: "230", unit: "mg/dL", referenceRange: "< 140", status: "High" },
       { name: "Serum Creatinine", value: "1.1", unit: "mg/dL", referenceRange: "0.6 – 1.1", status: "Normal" },
@@ -126,24 +119,28 @@ export const INITIAL_DOCTOR_ACCESS: DoctorAccess = {
   title: "Senior Consultant Endocrinologist",
   institution: "Fortis Memorial Research Institute",
   specialty: "Diabetes & Metabolic Disorders",
-  expiresAt: "20 Sep 2026, 11:59 PM",
+  // Seed data has no fixed calendar date, so the expiry is shown relatively until access is re-granted.
+  expiresAt: null,
   daysRemaining: 6,
   active: true,
   auditLog: [
     {
+      id: "log-seed-3",
       timestamp: "Today at 9:12 AM",
-      action: "Decrypted and reviewed September Glycemic Panel",
+      action: "Opened the September glycemic and renal panel",
       actor: "Dr. Arvind Rao",
     },
     {
+      id: "log-seed-2",
       timestamp: "4 Sep 2026, 2:45 PM",
-      action: "Anchored cryptographic commitment on Polygon Amoy",
-      actor: "City Diagnostics (Signed)",
+      action: "Sealed the September report on the public ledger",
+      actor: "City Diagnostics",
     },
     {
+      id: "log-seed-1",
       timestamp: "4 Sep 2026, 2:40 PM",
-      action: "Encrypted with AES-256-GCM envelope key",
-      actor: "Patient Vault (Asha Sharma)",
+      action: "Added the September report to your vault",
+      actor: "Asha Sharma",
     },
   ],
 };
