@@ -1,5 +1,3 @@
-import { Reveal } from './Reveal';
-
 const PRINCIPLES = [
   {
     not: 'Not a diagnosis engine.',
@@ -23,20 +21,15 @@ export function Principles() {
           What MediChain is not
         </h2>
         <ul className="mt-8 border-t border-ink">
-          {PRINCIPLES.map((p, i) => (
-            <Reveal
-              as="li"
-              key={p.not}
-              delay={i * 70}
-              className="grid grid-cols-12 items-baseline gap-x-6 gap-y-3 border-b border-ink-950/15 py-9 lg:py-11"
-            >
+          {PRINCIPLES.map((p) => (
+            <li key={p.not} className="grid grid-cols-12 items-baseline gap-x-6 gap-y-3 border-b border-ink-950/15 py-9 lg:py-11">
               <p className="mk-display col-span-12 text-[clamp(1.875rem,4vw,3.5rem)] font-[380] leading-[1.04] tracking-[-0.025em] lg:col-span-7">
                 {p.not}
               </p>
               <p className="col-span-12 max-w-[26rem] text-[1.0625rem] leading-relaxed text-ink-950/75 lg:col-span-4 lg:col-start-9">
                 {p.but}
               </p>
-            </Reveal>
+            </li>
           ))}
         </ul>
       </div>

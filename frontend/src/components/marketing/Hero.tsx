@@ -4,7 +4,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { m, useReducedMotion, useScroll, useTransform } from 'motion/react';
-import { useMediaQuery } from './useMediaQuery';
 import heroImage from '@/assets/marketing/hero-glassware.jpg';
 import { SPECIMEN, groupHex } from '@/lib/specimen';
 import { Arrow, SealMark } from './marks';
@@ -18,14 +17,10 @@ const HEADLINE: { text: string; italic?: string }[] = [
 export function Hero({ fingerprint }: { fingerprint: string }) {
   const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
-  // On small screens the hero is taller than the viewport: the copy and label are still being
-  // read while scrolling, so only the photograph moves there. Desktop also drifts/fades the copy.
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const moveContent = isDesktop && !reduce;
+  // Only the photograph moves on scroll; the copy stays still while it is being read
+  // (Design Plan 03 §6: parallax never on text or controls).
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
   const imageY = useTransform(scrollYProgress, [0, 1], ['0%', reduce ? '0%' : '16%']);
-  const contentY = useTransform(scrollYProgress, [0, 1], ['0%', moveContent ? '-10%' : '0%']);
-  const contentOpacity = useTransform(scrollYProgress, [0, 0.75], [1, moveContent ? 0.15 : 1]);
 
   // Pause the ambient light loop when the hero is off-screen.
   useEffect(() => {
@@ -73,8 +68,7 @@ export function Hero({ fingerprint }: { fingerprint: string }) {
       <div aria-hidden="true" className="mk-grain absolute inset-0" />
       <div aria-hidden="true" className="mk-curtain absolute inset-0 bg-ink-950" />
 
-      <m.div
-        style={{ y: contentY, opacity: contentOpacity }}
+      <div
         className="mk-container relative grid w-full grid-cols-12 content-end gap-x-6 gap-y-14 pb-[clamp(3rem,9vh,6.5rem)] pt-[clamp(8.5rem,20vh,12rem)] lg:content-center lg:pt-[clamp(8rem,16vh,10rem)]"
       >
         <div className="col-span-12 lg:col-span-8 xl:col-span-7">
@@ -119,7 +113,7 @@ export function Hero({ fingerprint }: { fingerprint: string }) {
         <div className="col-span-12 flex justify-end lg:col-span-4 lg:self-end xl:col-span-5">
           <SpecimenLabel fingerprint={fingerprint} />
         </div>
-      </m.div>
+      </div>
     </section>
   );
 }

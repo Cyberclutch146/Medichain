@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { Reveal } from './Reveal';
 import { AddVisual, SealVisual, ShareVisual } from './StepVisuals';
 
-const EASE = [0.16, 1, 0.3, 1] as const;
+import { EASE } from '@/lib/motion';
 
 interface Step {
   title: string;
@@ -63,30 +63,33 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
           <Reveal as="h2" id="how-title" className="mk-h2 col-span-12 lg:col-span-7">
             From upload to proof, in three steps.
           </Reveal>
-          <Reveal delay={80} className="mk-body col-span-12 max-w-[30rem] text-ink-950/75 lg:col-span-4 lg:col-start-9">
+          <div className="mk-body col-span-12 max-w-[30rem] text-ink-950/75 lg:col-span-4 lg:col-start-9">
             <p>The technology stays out of sight. What you see is a report you can trust, and a record of who looked at it.</p>
-          </Reveal>
+          </div>
         </div>
 
         <div className="mt-16 grid grid-cols-12 gap-x-6 lg:mt-24">
           {/* Pinned visual (desktop) */}
           <div className="hidden lg:sticky lg:top-[16vh] lg:col-span-6 lg:block lg:h-fit lg:self-start">
-            <div className="relative min-h-[30rem] rounded-[3px] border border-rule-warm bg-white p-9 shadow-[0_30px_60px_-40px_rgba(11,20,22,0.35)]">
+            <div className="relative min-h-[30rem] rounded-[3px] border border-rule-warm bg-white p-9 shadow-[0_30px_60px_-40px_rgb(var(--color-ink-950-rgb)/0.35)]">
               <StepRail active={active} />
-              <AnimatePresence mode="wait" initial={false}>
-                <m.div
-                  key={active}
-                  role="img"
-                  aria-label={STEPS[active].visualLabel}
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
-                  transition={{ duration: 0.45, ease: EASE }}
-                  className="mt-8"
-                >
-                  {visuals[active]}
-                </m.div>
-              </AnimatePresence>
+              {/* Both states share one grid cell and crossfade together; blur hides the overlap (Plan 06 §2.2). */}
+              <div className="mt-8 grid">
+                <AnimatePresence initial={false}>
+                  <m.div
+                    key={active}
+                    role="img"
+                    aria-label={STEPS[active].visualLabel}
+                    initial={{ opacity: 0, filter: 'blur(2px)' }}
+                    animate={{ opacity: 1, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, filter: 'blur(2px)', transition: { duration: 0.17, ease: EASE } }}
+                    transition={{ duration: 0.24, ease: EASE }}
+                    className="[grid-area:1/1]"
+                  >
+                    {visuals[active]}
+                  </m.div>
+                </AnimatePresence>
+              </div>
             </div>
           </div>
 
@@ -99,9 +102,9 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
                   stepRefs.current[i] = el;
                 }}
                 data-step={i}
-                className="border-t border-ink-950/15 py-12 first:border-t-0 first:pt-0 lg:min-h-[76vh] lg:border-t-0 lg:pb-[14vh] lg:pt-2 lg:first:pt-2"
+                className="border-t border-ink-950/15 py-12 first:border-t-0 first:pt-0 lg:min-h-[60vh] lg:border-t-0 lg:pb-[14vh] lg:pt-2 lg:first:pt-2"
               >
-                <Reveal>
+                <div>
                   <p
                     aria-hidden="true"
                     className={`mk-display mk-num text-[clamp(3.5rem,6vw,5.5rem)] font-[300] leading-none tracking-[-0.04em] transition-colors duration-500 ${
@@ -120,14 +123,12 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
                       </li>
                     ))}
                   </ul>
-                </Reveal>
+                </div>
 
                 {/* Inline visual (mobile & tablet) */}
-                <Reveal delay={120} className="mt-10 lg:hidden">
-                  <div role="img" aria-label={step.visualLabel} className="rounded-[3px] border border-rule-warm bg-white p-6 sm:p-8">
-                    {i === 0 ? <AddVisual /> : i === 1 ? <SealVisual fingerprint={fingerprint} /> : <ShareVisual />}
-                  </div>
-                </Reveal>
+                <div role="img" aria-label={step.visualLabel} className="mt-10 rounded-[3px] border border-rule-warm bg-white p-6 sm:p-8 lg:hidden">
+                  {i === 0 ? <AddVisual /> : i === 1 ? <SealVisual fingerprint={fingerprint} /> : <ShareVisual />}
+                </div>
               </li>
             ))}
           </ol>

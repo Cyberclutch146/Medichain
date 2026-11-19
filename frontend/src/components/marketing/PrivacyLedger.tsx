@@ -31,7 +31,7 @@ export function PrivacyLedger({ fingerprint }: { fingerprint: string }) {
         </div>
 
         <div className="mt-16 grid grid-cols-12 gap-x-6 border-t border-ink lg:mt-20">
-          <Reveal className="col-span-12 border-b border-ink-950/15 py-10 md:col-span-6 md:border-b-0 md:border-r md:py-12 md:pr-10">
+          <div className="col-span-12 border-b border-ink-950/15 py-10 md:col-span-6 md:border-b-0 md:border-r md:py-12 md:pr-10">
             <h3 className="mk-caption font-medium text-muted">On the public ledger</h3>
             <ul className="mt-6 space-y-3">
               {ON_LEDGER.map((item) => (
@@ -44,9 +44,9 @@ export function PrivacyLedger({ fingerprint }: { fingerprint: string }) {
               0x{g[0]}…{g[7].slice(-4)}
             </p>
             <p className="mk-caption mt-1 font-normal text-muted">That is all a stranger can ever see.</p>
-          </Reveal>
+          </div>
 
-          <Reveal delay={100} className="col-span-12 py-10 md:col-span-6 md:py-12 md:pl-10">
+          <div className="col-span-12 py-10 md:col-span-6 md:py-12 md:pl-10">
             <h3 className="mk-caption font-medium text-verdigris-deep">Only in your encrypted vault</h3>
             <ul className="mt-6 space-y-3">
               {IN_VAULT.map((item) => (
@@ -55,15 +55,15 @@ export function PrivacyLedger({ fingerprint }: { fingerprint: string }) {
                 </li>
               ))}
             </ul>
-          </Reveal>
+          </div>
         </div>
 
         <div className="grid grid-cols-12 gap-x-6 gap-y-10 border-t border-ink-950/15 pt-12">
-          {SAFEGUARDS.map((s, i) => (
-            <Reveal key={s.title} delay={i * 90} className="col-span-12 md:col-span-4">
+          {SAFEGUARDS.map((s) => (
+            <div key={s.title} className="col-span-12 md:col-span-4">
               <h3 className="text-[1.0625rem] font-medium">{s.title}</h3>
               <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-950/75">{s.body}</p>
-            </Reveal>
+            </div>
           ))}
         </div>
 

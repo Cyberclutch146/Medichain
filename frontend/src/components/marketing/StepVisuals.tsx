@@ -4,7 +4,7 @@ import { m } from 'motion/react';
 import { SPECIMEN, groupHex } from '@/lib/specimen';
 import { SealState } from './SealState';
 
-const EASE = [0.16, 1, 0.3, 1] as const;
+import { EASE } from '@/lib/motion';
 
 const rise = (i: number) => ({
   initial: { opacity: 0, y: 10 },

@@ -33,7 +33,7 @@ export function ClosingCta() {
         </m.div>
         <div
           aria-hidden="true"
-          className="absolute inset-0 [background:linear-gradient(0deg,#0b1416_0%,rgba(11,20,22,0)_50%)] lg:[background:linear-gradient(90deg,#0b1416_0%,rgba(11,20,22,0)_40%)]"
+          className="absolute inset-0 [background:linear-gradient(0deg,rgb(var(--color-ink-950-rgb))_0%,rgb(var(--color-ink-950-rgb)/0)_50%)] lg:[background:linear-gradient(90deg,rgb(var(--color-ink-950-rgb))_0%,rgb(var(--color-ink-950-rgb)/0)_40%)]"
         />
         <div aria-hidden="true" className="mk-grain absolute inset-0" />
       </div>
@@ -44,10 +44,10 @@ export function ClosingCta() {
             <Reveal as="h2" id="closing-title" className="mk-h2">
               Your history, in order. And sealed.
             </Reveal>
-            <Reveal delay={80} className="mk-lede mt-8 max-w-[30rem] text-mist">
+            <div className="mk-lede mt-8 max-w-[30rem] text-mist">
               <p>Open the prototype vault with Asha’s synthetic records, or check a report yourself.</p>
-            </Reveal>
-            <Reveal delay={160} className="mt-10 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
+            </div>
+            <div className="mt-10 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
               <Link href="/dashboard" className="mk-btn mk-btn--light">
                 Open the patient vault
                 <Arrow />
@@ -56,7 +56,7 @@ export function ClosingCta() {
                 Run the tamper test
                 <Arrow size={16} />
               </a>
-            </Reveal>
+            </div>
           </div>
         </div>
       </div>

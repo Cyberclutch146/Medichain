@@ -55,7 +55,7 @@ function FolderToRecordInner({ isDesktop }: { isDesktop: boolean }) {
           <Reveal as="h2" className="mk-h2" id="folder-title">
             Six years of reports. Three labs. One plastic folder.
           </Reveal>
-          <Reveal delay={90} className="mk-body mt-8 max-w-[29rem] space-y-5 text-ink-950/80">
+          <div className="mk-body mt-8 max-w-[29rem] space-y-5 text-ink-950/80">
             <p>
               Asha manages type 2 diabetes. Her results live in a folder, a phone gallery and a WhatsApp thread.
               Her doctor has eight minutes, and no way to tell whether a page was ever edited.
@@ -64,7 +64,7 @@ function FolderToRecordInner({ isDesktop }: { isDesktop: boolean }) {
               MediChain reads each report, checks the numbers with her, seals it, and puts it in order. One
               history from any lab, which anyone she chooses can verify.
             </p>
-          </Reveal>
+          </div>
         </div>
 
         <div className="col-span-12 lg:sticky lg:top-[18vh] lg:col-span-6 lg:col-start-7 lg:h-fit lg:self-start">
@@ -101,11 +101,8 @@ function SlipCard({ slip, index, progress }: { slip: Slip; index: number; progre
   const x = useTransform(progress, [start, end], [slip.scatter.x, '0%']);
   const y = useTransform(progress, [start, end], [slip.scatter.y, index * ROW]);
   const rotate = useTransform(progress, [start, end], [slip.scatter.rotate, 0]);
-  const shadow = useTransform(
-    progress,
-    [start, end],
-    ['0 22px 40px -22px rgba(11,20,22,0.45)', '0 1px 0 rgba(11,20,22,0.06)'],
-  );
+  // The lifted shadow fades via opacity on its own layer: box-shadow itself never animates (Plan 06 §2.2).
+  const liftOpacity = useTransform(progress, [start, end], [1, 0]);
   const dotScale = useTransform(progress, [0.7 + index * 0.03, 0.78 + index * 0.03], [0, 1]);
 
   return (
@@ -119,9 +116,14 @@ function SlipCard({ slip, index, progress }: { slip: Slip; index: number; progre
       </m.div>
       <m.div
         aria-hidden="true"
-        style={{ x, y, rotate, boxShadow: shadow, zIndex: index === 4 ? 6 : index + 1 }}
-        className="absolute left-8 top-0 w-[calc(100%-3rem)] max-w-[28rem] origin-center rounded-[3px] border border-rule-warm bg-white"
+        style={{ x, y, rotate, zIndex: index === 4 ? 6 : index + 1 }}
+        className="absolute left-8 top-0 w-[calc(100%-3rem)] max-w-[28rem] origin-center rounded-[3px] border border-rule-warm bg-white shadow-[0_1px_0_rgb(var(--color-ink-950-rgb)/0.06)]"
       >
+        <m.span
+          aria-hidden="true"
+          style={{ opacity: liftOpacity }}
+          className="pointer-events-none absolute inset-0 -z-10 rounded-[3px] shadow-[0_22px_40px_-22px_rgb(var(--color-ink-950-rgb)/0.45)]"
+        />
         <div className="grid h-[72px] grid-cols-[1fr_auto] items-center gap-x-4 px-4 sm:grid-cols-[4.75rem_1fr_auto] sm:px-5">
           <span className="mk-num hidden font-code text-[0.8125rem] text-muted sm:block">{slip.date}</span>
           <span className="min-w-0">

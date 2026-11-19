@@ -1,18 +1,16 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { ORIGINAL_VALUES, SPECIMEN, canonicalReport, groupHex, type SpecimenValues } from '@/lib/specimen';
 import { sha256Hex } from '@/lib/sha256';
+import { EASE } from '@/lib/motion';
 import { Reveal } from './Reveal';
 import { SealState } from './SealState';
-
-const EASE = [0.16, 1, 0.3, 1] as const;
 
 export function TamperTest({ sealed }: { sealed: string }) {
   const [values, setValues] = useState<SpecimenValues>(ORIGINAL_VALUES);
   const [live, setLive] = useState(sealed);
-  const mounted = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -23,10 +21,6 @@ export function TamperTest({ sealed }: { sealed: string }) {
       cancelled = true;
     };
   }, [values]);
-
-  useEffect(() => {
-    mounted.current = true;
-  }, []);
 
   const matches = live === sealed;
   const edited = useMemo(
@@ -49,15 +43,15 @@ export function TamperTest({ sealed }: { sealed: string }) {
           <Reveal as="h2" id="tamper-title" className="mk-h2">
             Don’t take our word for it. Change a number.
           </Reveal>
-          <Reveal delay={80} className="mk-body mt-8 max-w-[30rem] space-y-5 text-mist">
+          <div className="mk-body mt-8 max-w-[30rem] space-y-5 text-mist">
             <p>
               This report has a fingerprint, computed in your browser with SHA-256. Edit any value.
               Even one digit produces a completely different fingerprint, and that is how a doctor can tell a
               report was altered.
             </p>
-          </Reveal>
+          </div>
 
-          <Reveal delay={140} as="dl" className="mt-12 grid gap-8 border-t border-paper/15 pt-8 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <dl className="mt-12 grid gap-8 border-t border-paper/15 pt-8 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <div>
               <dt className="mk-caption font-medium text-verdigris-bright">What a seal proves</dt>
               <dd className="mt-2 text-[0.9375rem] leading-relaxed text-paper/85">
@@ -70,13 +64,13 @@ export function TamperTest({ sealed }: { sealed: string }) {
                 Who wrote it. Only a lab’s own digital signature can prove that.
               </dd>
             </div>
-          </Reveal>
+          </dl>
         </div>
 
         <div className="col-span-12 lg:col-span-6 lg:col-start-7">
           <Reveal y={40}>
             {/* The report — paper on ink, values are editable. */}
-            <div className="rounded-[3px] bg-paper p-6 text-ink shadow-[0_50px_90px_-50px_rgba(0,0,0,0.9)] [--focus:#1f7a6d] sm:p-9">
+            <div className="rounded-[3px] bg-paper p-6 text-ink shadow-[0_50px_90px_-50px_rgba(0,0,0,0.9)] [--focus:rgb(var(--color-verdigris-rgb))] sm:p-9">
               <div className="flex items-baseline justify-between gap-4 border-b border-ink-950/80 pb-3">
                 <span>
                   <span className="mk-display block text-[1.3125rem] leading-tight">{SPECIMEN.title}</span>
@@ -129,8 +123,8 @@ export function TamperTest({ sealed }: { sealed: string }) {
 
             {/* Fingerprints */}
             <div className="mt-10 space-y-6">
-              <Fingerprint label={`Sealed by ${SPECIMEN.issuerShort} on ${SPECIMEN.collectedDisplay}`} hex={sealed} reference={sealed} animate={false} />
-              <Fingerprint label="This file, right now" hex={live} reference={sealed} animate={mounted.current} />
+              <Fingerprint label={`Sealed by ${SPECIMEN.issuerShort} on ${SPECIMEN.collectedDisplay}`} hex={sealed} reference={sealed} />
+              <Fingerprint label="This file, right now" hex={live} reference={sealed} />
             </div>
 
             {/* Verdict */}
@@ -164,7 +158,7 @@ export function TamperTest({ sealed }: { sealed: string }) {
             </div>
           </Reveal>
 
-          <p className="mk-caption mt-10 max-w-[34rem] font-normal text-mist">
+          <p className="mk-caption mt-10 max-w-[60ch] font-normal text-mist">
             This demo hashes the report’s text in your browser. In MediChain the sealed fingerprint is salted and read
             directly from a public ledger, so it reveals nothing about the results.
           </p>
@@ -222,7 +216,11 @@ function ValueRow({
   );
 }
 
-function Fingerprint({ label, hex, reference, animate }: { label: string; hex: string; reference: string; animate: boolean }) {
+/**
+ * Characters that differ from the sealed copy re-mount (new key) and flip in at once: 140 ms,
+ * no per-position delay, because the visitor is typing (Design Plan 06 §2.2). CSS, not 128 Motion nodes.
+ */
+function Fingerprint({ label, hex, reference }: { label: string; hex: string; reference: string }) {
   const groups = groupHex(hex);
   const differs = hex !== reference;
   return (
@@ -236,15 +234,9 @@ function Fingerprint({ label, hex, reference, animate }: { label: string; hex: s
               const idx = gi * 8 + ci;
               const off = differs && ch !== reference[idx];
               return (
-                <m.span
-                  key={`${idx}-${ch}`}
-                  initial={animate ? { opacity: 0, y: -5 } : false}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, ease: EASE, delay: animate ? idx * 0.006 : 0 }}
-                  className={`inline-block ${off ? 'text-vermilion-soft' : 'text-paper/90'}`}
-                >
+                <span key={`${idx}-${ch}`} className={`inline-block ${off ? 'mk-flip text-vermilion-soft' : 'text-paper/90'}`}>
                   {ch}
-                </m.span>
+                </span>
               );
             })}
           </span>
