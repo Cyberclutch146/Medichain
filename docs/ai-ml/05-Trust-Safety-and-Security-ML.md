@@ -2,7 +2,7 @@
 
 > **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed
 > **Capabilities:** TS-1 … TS-5 (see [Strategy §4.5](./00-AI-ML-Strategy-and-Roadmap.md#45-trust-safety--security-ml--plan-05))
-> **Extends:** Threat model ([Deep Analysis §7.2](../../01-Deep-Analysis.md#72-top-threats)), Subsystem Plan 5 ([04-Implementation-Plans.md](../../04-Implementation-Plans.md#9-subsystem-plan-5-security--compliance)), verification UX ([Design-context.md §4](../../Design-context.md#4-what-stays-hidden-under-the-hood))
+> **Extends:** Threat model ([Deep Analysis §7.2](../foundation/01-Deep-Analysis.md#72-top-threats)), Subsystem Plan 5 ([04-Implementation-Plans.md](../foundation/04-Implementation-Plans.md#9-subsystem-plan-5-security--compliance)), verification UX ([Design-context.md §4](../foundation/Design-context.md#4-what-stays-hidden-under-the-hood))
 > **Depends on:** [Plan 01](./01-Document-Intelligence-v2.md) (Layout IR, crop re-read), [Plan 06](./06-MLOps-Evaluation-and-Governance.md)
 
 ---
@@ -31,7 +31,7 @@ MediChain's core promise is trust. Hash anchoring proves a file is *unchanged si
 | 1 | Not yet anchored (pending) | ◷ **Being sealed** | Pending state |
 | 0 | Hash mismatch on verification | ✕ **Doesn't match the sealed copy** | Expected vs computed fingerprint |
 
-This replaces the single "Verified Authentic" badge in the prototype, which over-claims origin for unsigned uploads — exactly the "users accept hash-only as authenticity" risk in [PRD §11](../../02-PRD.md#11-dependencies-risks--assumptions). Visual spec: [Design 02 §5 (SealBadge v2)](../design/02-Design-System-v2-Implementation-Plan.md).
+This replaces the single "Verified Authentic" badge in the prototype, which over-claims origin for unsigned uploads — exactly the "users accept hash-only as authenticity" risk in [PRD §11](../foundation/02-PRD.md#11-dependencies-risks--assumptions). Visual spec: [Design 02 §5 (SealBadge v2)](../design/02-Design-System-v2-Implementation-Plan.md).
 
 ---
 

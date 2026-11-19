@@ -2,9 +2,9 @@
 
 > **Version:** 1.1 · **Date:** 18 November 2026 (v1.0: 8 November 2026)
 > **Status:** Draft — frontend prototype exists; backend pre-development
-> **Author:** Derived from [MediChain_AI_Blueprint.pdf](./MediChain_AI_Blueprint.pdf)
+> **Author:** Derived from [MediChain_AI_Blueprint.pdf](../reference/MediChain_AI_Blueprint.pdf)
 >
-> **v1.1 changes:** added AI/ML feature set F9–F15 and FR-19…FR-31 from the [AI/ML Strategy](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md); AI and motion NFRs; new user stories and metrics; AI regulatory risks; expanded out-of-scope list.
+> **v1.1 changes:** added AI/ML feature set F9–F15 and FR-19…FR-31 from the [AI/ML Strategy](../ai-ml/00-AI-ML-Strategy-and-Roadmap.md); AI and motion NFRs; new user stories and metrics; AI regulatory risks; expanded out-of-scope list.
 
 ---
 
@@ -118,7 +118,7 @@ flowchart LR
 | **F14** Lab pre-issuance QA | 4 | 3 | 3 | 3 | 5 | **18** | 🔜 Beta (design-partner lab) |
 | **F15** Voice in/out & medication timeline | 4 | 2 | 2 | 3 | 4 | **15** | 🔜 Vision |
 
-> F9–F15 are detailed in [docs/ai-ml/](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#5-prioritisation-matrix). They are prioritised because they strengthen the defensible wedge (authenticity, access transparency, clinician synthesis) rather than the commoditised PHR features.
+> F9–F15 are detailed in [docs/ai-ml/](../ai-ml/00-AI-ML-Strategy-and-Roadmap.md#5-prioritisation-matrix). They are prioritised because they strengthen the defensible wedge (authenticity, access transparency, clinician synthesis) rather than the commoditised PHR features.
 
 ---
 

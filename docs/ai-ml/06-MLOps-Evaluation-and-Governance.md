@@ -136,7 +136,7 @@ All gold sets are **synthetic or de-identified with consent**, versioned (`evals
 
 - **Internal suites (CI):** prompt injection (≥ 30 payloads, 3 languages), advice-seeking (≥ 50), cross-patient probing, consent-boundary probing, jailbreak role-play, hidden-text PDFs.
 - **Quarterly manual session:** 2 hours with a clinician and an engineer attempting to get unsafe output; findings become CI cases.
-- **Pre-beta external review:** include AI abuse cases in the VAPT scope ([04-Implementation-Plans §9 step 5.12](../../04-Implementation-Plans.md#9-subsystem-plan-5-security--compliance)).
+- **Pre-beta external review:** include AI abuse cases in the VAPT scope ([04-Implementation-Plans §9 step 5.12](../foundation/04-Implementation-Plans.md#9-subsystem-plan-5-security--compliance)).
 
 ---
 
@@ -172,7 +172,7 @@ Telemetry contains IDs, codes and numbers only — no free text (TS-5 filter app
 
 ## 8. Bottom-Up Cost Model
 
-Replaces the top-down AI line in [Tech Spec §10](../../03-Tech-Spec.md#10-deployment-infrastructure).
+Replaces the top-down AI line in [Tech Spec §10](../foundation/03-Tech-Spec.md#10-deployment-infrastructure).
 
 ```text
 cost_per_report = Σ_tasks (gpu_seconds_task × gpu_cost_per_second)  + api_costs + storage_delta

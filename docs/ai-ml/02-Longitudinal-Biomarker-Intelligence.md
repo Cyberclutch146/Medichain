@@ -2,7 +2,7 @@
 
 > **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed
 > **Capabilities:** LB-1 … LB-7 (see [Strategy §4.2](./00-AI-ML-Strategy-and-Roadmap.md#42-longitudinal-biomarker-intelligence--plan-02))
-> **Extends:** `GET /analytics/series` and `GET /analytics/compare` ([Tech Spec §7](../../03-Tech-Spec.md#7-core-api-endpoints)); FR-06, FR-07 ([PRD §6](../../02-PRD.md#6-functional-requirements))
+> **Extends:** `GET /analytics/series` and `GET /analytics/compare` ([Tech Spec §7](../foundation/03-Tech-Spec.md#7-core-api-endpoints)); FR-06, FR-07 ([PRD §6](../foundation/02-PRD.md#6-functional-requirements))
 > **Depends on:** [Plan 01](./01-Document-Intelligence-v2.md) (`analyte_catalog`, canonical units, `observed_at`, method)
 
 ---

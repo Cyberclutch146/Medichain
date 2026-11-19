@@ -6,9 +6,9 @@
 
 ## 1. Repository Reality (18 Nov 2026)
 
-- **Exists:** `frontend/` — Next.js 15.1 App Router, React 19, Tailwind CSS 3.4, `lucide-react`. Landing page (`/`) and patient dashboard prototype (`/dashboard`) running on **mock data** (`frontend/src/data/mockData.ts`).
+- **Exists:** `frontend/` — Next.js 15.1 App Router, React 19, Tailwind CSS 3.4, `lucide-react`. Landing page (`/`) and patient dashboard prototype (`/dashboard`) running on **mock data** (`frontend/src/data/mockData.ts`). Tests: Vitest + Testing Library + axe-core (`cd frontend && npm test`); logic lives in `frontend/src/lib/` (`trend.ts`, `consent.ts`, `specimen.ts`).
 - **Planned, not yet created:** `backend/` (FastAPI), `contracts/` (Hardhat), `.github/workflows/`. See [README §12](./README.md#12-repository--project-directory-structure).
-- **Docs:** root `0x-*.md` files plus `docs/` — map in [docs/README.md](./docs/README.md).
+- **Docs:** everything lives in `docs/` (`foundation/` PRD, Tech Spec, plans; `ai-ml/`; `design/`; `reference/` blueprint PDF). Only README, AGENTS, DESIGN, PRODUCT and `handoff.md` stay at the root (Impeccable reads DESIGN.md and PRODUCT.md there). Map: [docs/README.md](./docs/README.md).
 
 ## 2. How to Work
 

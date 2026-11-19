@@ -78,7 +78,7 @@ components:
 
 # MediChain AI Design System
 
-> **Version 1.1 · 18 November 2026.** Source of truth for tokens and design gates. v1.1 corrects WCAG AA contrast failures found in the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens), adds motion and AI-content rules, and introduces the trust ladder. **In code:** `muted` `#5F6673` applied 18 Nov 2026 (found by an axe-core audit after dashboard tints were fixed). **Still pending:** the shared `vermilion` var remains `#DC2626` (components needing AA on tints/paper use `vermilion-deep` `#B91C1C`) and `rule-strong` is not yet added — tracked in [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md#9-work-breakdown). In v2 these tokens will be generated from DTCG JSON and this front-matter regenerated.
+> **Version 1.1 · 18 November 2026.** Source of truth for tokens and design gates. v1.1 corrects WCAG AA contrast failures found in the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens), adds motion and AI-content rules, and introduces the trust ladder. **In code:** `muted` `#5F6673` applied 18 Nov 2026 (found by an axe-core audit after dashboard tints were fixed). **v1.3 (19 Nov 2026):** `vermilion` `#B91C1C`, `rule-strong` and Inter loading are now in code. In v2 these tokens will be generated from DTCG JSON and this front-matter regenerated.
 
 ## Overview
 
@@ -107,10 +107,12 @@ The palette is restrained, warm, and clinical without being sterile:
 ## Typography
 
 Typography prioritizes clarity, calm authority, and rapid scanning:
-- **Headings & Greetings:** Set in high-legibility sans (`Inter` / system stack) with gentle negative tracking (`-0.01em` to `-0.02em`). Headings speak for themselves without artificial uppercase eyebrow badges.
-- **Body Text:** Minimum 16px with generous line spacing (1.5 to 1.65) to prevent reading fatigue.
-- **Numerical & Clinical Values:** Rendered with `font-variant-numeric: tabular-nums` to ensure aligned decimals and dates across longitudinal trends.
-- **Loading:** Inter must be loaded via `next/font` (v1.0 declared it in the stack but never loaded it, so users saw OS fallbacks). Hindi uses Noto Sans Devanagari with +0.15 line-height; other Indic scripts load only when selected.
+- **v1.4: one stack for both surfaces** (landing page and patient app), loaded once by `next/font` in `frontend/src/app/fonts.ts` and applied by the `.mk` wrapper. It supersedes the Inter-only rule and the YAML front-matter's font entries.
+- **Headings & clinical numerals:** Source Serif 4 (optical sizes), light weights (360–420) with negative tracking (`-0.015em` to `-0.03em`). Headings speak for themselves without uppercase eyebrow badges.
+- **Interface & body:** IBM Plex Sans, 15–17px with line spacing 1.5 to 1.68.
+- **Dates & fingerprints:** IBM Plex Mono, only for real dates, block numbers and hashes.
+- **Numerical & Clinical Values:** Rendered with `font-variant-numeric: tabular-nums` (`mk-num`) to align decimals and dates across trends; HbA1c always to one decimal place (8.0, not 8).
+- **Loading:** Hindi will use Noto Sans Devanagari with +0.15 line-height; other Indic scripts load only when selected.
 - **Minimum size:** `caption` (13px) is the smallest UI text, including hashes in the receipt drawer — no `text-[11px]`.
 - **Word Budget:** Under 80 words visible on screen at once. Headlines ≤ 7 words; descriptions ≤ 2 short sentences.
 
@@ -154,9 +156,12 @@ Motion explains what the system just did with your record — and is otherwise s
 | `--motion-duration-standard` | 240ms | Row expand, tab change, toast |
 | `--motion-duration-deliberate` | 360ms | Drawer/dialog, list → detail |
 | `--motion-duration-focal` | 700ms | **The Seal only** |
-| `--motion-ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | Arrivals |
-| `--motion-ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | Departures (≈ 70% of entry duration) |
+| `--motion-ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | Arrivals, and departures at ≈ 70% of the entry duration (v1.3: replaces the ease-in `--motion-ease-exit`) |
+| `--motion-ease-move` | `cubic-bezier(0.77, 0, 0.175, 1)` | On-screen movement: chart halo, tab underline |
+| `--motion-ease-sheet` | `cubic-bezier(0.32, 0.72, 0, 1)` | Drawer / sheet |
 | `--motion-ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | State changes |
+
+Defined in `frontend/src/app/globals.css` and exposed to Tailwind as `duration-{instant,quick,standard,deliberate}` and `ease-{enter,move,sheet,standard}`. The patient app's motion is CSS only (native `<dialog>` + `@starting-style`); see [Design Plan 06](./docs/design/06-Motion-Audit-and-Component-Build-Plan.md).
 
 - **One focal moment:** *The Seal* — browser verification visualised from real hashing and chain-read events.
 - **Real events only:** no `setTimeout` progress outside labelled demo routes.
@@ -176,11 +181,13 @@ Full specification: [Design Plan 04 — AI Interaction Patterns](./docs/design/0
 
 ## Token Implementation Note (v1.2)
 
-Shared colours are defined in `frontend/src/app/globals.css` as RGB channels (`--color-ink-rgb: 17 24 39`) with the plain `--color-*` variables derived from them, and Tailwind composes them as `rgb(var(--color-*-rgb) / <alpha-value>)`. This makes opacity modifiers work (`bg-ink/30`, `bg-sage/50`); before 18 Nov 2026 they silently generated nothing, so dashboard scrims and badge tints never rendered. Text placed on a tint must still meet 4.5:1 — use `vermilion-deep` `#B91C1C` on vermilion tints and `amber-deep` `#92400E` on amber tints.
+Shared colours are defined in `frontend/src/app/globals.css` as RGB channels (`--color-ink-rgb: 17 24 39`) with the plain `--color-*` variables derived from them, and Tailwind composes them as `rgb(var(--color-*-rgb) / <alpha-value>)`. This makes opacity modifiers work (`bg-ink/30`, `bg-sage/50`); before 18 Nov 2026 they silently generated nothing, so dashboard scrims and badge tints never rendered. Text placed on a tint must still meet 4.5:1 — use `vermilion` `#B91C1C` on vermilion tints and `amber-deep` `#92400E` on amber tints.
+
+**v1.3 (19 Nov 2026):** every colour Tailwind knows is now a channel in `globals.css`, including the marketing extension (`paper-2`, `rule-warm`, `rule-strong`, `ink-950/900/800`, `mist`, `verdigris-bright`, `amber-deep/soft`, `vermilion-soft`); `marketing.css` reads the same variables, so no component carries raw hex. `vermilion` is `#B91C1C` in code (`vermilion-deep` is kept as an alias). Tailwind's `text-xs` is redefined to **13px**, the text floor, and `hover:` only applies on devices that can hover.
 
 ## Marketing Surface (v1.2)
 
-The public landing page (`frontend/src/app/(marketing)`) uses an editorial extension of this system. The patient app is unchanged.
+The public landing page (`frontend/src/app/(marketing)`) introduced this editorial extension. **Since v1.4 the patient app (`/dashboard`) uses it too**: an ink masthead with the duotone photograph, paper and `paper-2` bands, 3px sheets, `mk-btn`/`mk-link` controls, and the CSS entrance classes; `dashboard/layout.tsx` imports `marketing.css`. The app's one dealt motion moment is the HbA1c line drawing and the latest result sealing.
 
 - **Typography:** Source Serif 4 (optical sizes) for headlines and statements, IBM Plex Sans for explanation, IBM Plex Mono only for real fingerprints and dates — the blueprint's original stack, loaded with `next/font` and scoped to the marketing route group.
 - **Ink bands:** dark sections use `ink-950` `#0B1416`, which is also the black point of the duotone photography, so photographs dissolve into the page. On ink: text `#F6F4EE` (17.0:1), secondary `mist` `#A7B0AC` (8.4:1), accent `verdigris-bright` `#7CC4B3` (9.2:1), mismatch `#F2998F` (8.6:1), caution `#E7B46B` (9.9:1).
@@ -215,6 +222,8 @@ The public landing page (`frontend/src/app/(marketing)`) uses an editorial exten
 
 | Version | Date | Changes |
 |:---|:---|:---|
+| 1.4 | 19 Nov 2026 | One visual system (Plan 05, D-A): the patient app adopts the editorial stack and marketing surface; Inter retired; range bars in the report sheet; plain-language access log |
+| 1.3 | 19 Nov 2026 | Code caught up with v1.1: `vermilion` `#B91C1C` and `rule-strong` in `globals.css`, Inter loaded via `next/font`, all colours as channels, 13px `text-xs`, motion tokens in code; exit easing changed to ease-out (Design Plan 06 §5) |
 | 1.2 | 18 Nov 2026 | Marketing Surface section: editorial typography, ink-band tokens, photography and button rules for the rebuilt landing page |
 | 1.1 | 18 Nov 2026 | Contrast fixes (`muted`, `vermilion`), new `rule-strong`, proposed `ai-provenance`, `caption` type style, font-loading rule, trust-ladder SealBadge, Motion and AI-Generated Content sections, new don'ts |
 | 1.0 | 14 Nov 2026 | Initial system under Impeccable Operate mode and Hallmark gates |

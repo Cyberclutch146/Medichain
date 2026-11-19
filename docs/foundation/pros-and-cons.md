@@ -375,21 +375,21 @@ The documentation update of 18 Nov 2026 addresses several items above **on paper
 | Item | Where it is now addressed | Status |
 |---|---|---|
 | §3.1 Strategic contradiction — demo centred on commodity features | Hackathon+ slices 9–12 put authenticity signals, RCV significance and a cited brief in the demo ([04-Implementation-Plans §11](./04-Implementation-Plans.md#11-aiml-expansion-track)) | Planned |
-| §3.5 #2 `observed_at` missing · #3 `original_value` missing | Added to README/Tech Spec ERD; `observation_revisions` table ([AI Plan 01 §3](./docs/ai-ml/01-Document-Intelligence-v2.md#3-data-model)) | Spec fixed |
-| §3.5 #4–6 Issuer registry not enforced, event-only roots, permissionless register | Documented as known gaps; contract v2 with `registerSigned`; UI trust ladder never claims origin meanwhile ([AI Plan 05 §2](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui)) | Spec noted; contract pending |
+| §3.5 #2 `observed_at` missing · #3 `original_value` missing | Added to README/Tech Spec ERD; `observation_revisions` table ([AI Plan 01 §3](../ai-ml/01-Document-Intelligence-v2.md#3-data-model)) | Spec fixed |
+| §3.5 #4–6 Issuer registry not enforced, event-only roots, permissionless register | Documented as known gaps; contract v2 with `registerSigned`; UI trust ladder never claims origin meanwhile ([AI Plan 05 §2](../ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui)) | Spec noted; contract pending |
 | §3.5 #7 Audit hash-chain concurrency | Serialised per-patient append + canonical serialisation ([Tech Spec §6](./03-Tech-Spec.md#key-design-notes)) | Spec fixed |
 | §3.5 #8 Salt in `X-Doc-Salt` header | Salt moved to JSON body of `/verification` (README §9, Tech Spec §7) | Spec fixed |
-| §3.5 #10 `BackgroundTasks` reliability | Arq/Redis with idempotency + reconciler ([AI Plan 06 §11](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#11-infrastructure)) | Planned |
-| §3.5 #11 Untrusted PDF attack surface | Sandboxed parser worker with limits ([AI Plan 01 DI-3](./docs/ai-ml/01-Document-Intelligence-v2.md#di-3--layout-ir-t0)) | Planned |
-| §3.5 #12 Gemma latency/cost unbenchmarked | Benchmark task + bottom-up cost model ([AI Plan 06 §8](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model)) | Planned |
-| §3.5 #13 50-report gold set too small | ≥ 200 stratified, double-annotated, with calibration split ([AI Plan 06 §4](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#4-evaluation-harness)) | Planned |
-| §3.5 #14 SQL tool ambiguity | Typed tools only — ADR-05 ([AI Plan 04 §2.2](./docs/ai-ml/04-Patient-Assistant-Multilingual-Voice.md#22-typed-tool-catalogue-rule-r6--no-free-form-sql)) | Spec fixed |
-| §3.6 Clinical safety governance missing | Risk tiers, hazard log, clinical advisor, CDSCO MDSW / SAHI / BODH alignment ([AI Plan 06 §10](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#10-governance)) | Planned |
-| §3.7 No bottom-up AI cost model | [AI Plan 06 §8](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model) | Draft (illustrative numbers) |
-| §3.8 Doctor one-pager underweighted | Cited, verified brief as a first-class plan ([AI Plan 03](./docs/ai-ml/03-Clinician-Copilot-and-Pre-Consult-Brief.md)) | Planned |
-| §3.8 Hash verification hard for patients | Trust ladder + "Checks we ran" + comprehension tests ([Design Plan 04 §9](./docs/design/04-AI-Interaction-Patterns.md#9-trust-ladder--checks-we-ran)) | Planned |
-| §3.8 No i18n architecture | Hindi locale, Indic fonts, `en-IN` formatting ([Design Plan 02 §6](./docs/design/02-Design-System-v2-Implementation-Plan.md#6-internationalisation)) | Planned |
-| §3.2 Lab adoption unexplained — "why would a lab sign?" | Lab value proposition via pre-issuance QA, LIS mapping, ABDM FHIR ([AI Plan 07](./docs/ai-ml/07-Issuer-and-Lab-Intelligence.md)) — **still needs a real design-partner lab** | Hypothesis |
-| New: token contrast failures on paper (`muted`, `vermilion`) | [Design Research §8](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens); DESIGN.md v1.1 | Spec fixed; code pending |
+| §3.5 #10 `BackgroundTasks` reliability | Arq/Redis with idempotency + reconciler ([AI Plan 06 §11](../ai-ml/06-MLOps-Evaluation-and-Governance.md#11-infrastructure)) | Planned |
+| §3.5 #11 Untrusted PDF attack surface | Sandboxed parser worker with limits ([AI Plan 01 DI-3](../ai-ml/01-Document-Intelligence-v2.md#di-3--layout-ir-t0)) | Planned |
+| §3.5 #12 Gemma latency/cost unbenchmarked | Benchmark task + bottom-up cost model ([AI Plan 06 §8](../ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model)) | Planned |
+| §3.5 #13 50-report gold set too small | ≥ 200 stratified, double-annotated, with calibration split ([AI Plan 06 §4](../ai-ml/06-MLOps-Evaluation-and-Governance.md#4-evaluation-harness)) | Planned |
+| §3.5 #14 SQL tool ambiguity | Typed tools only — ADR-05 ([AI Plan 04 §2.2](../ai-ml/04-Patient-Assistant-Multilingual-Voice.md#22-typed-tool-catalogue-rule-r6--no-free-form-sql)) | Spec fixed |
+| §3.6 Clinical safety governance missing | Risk tiers, hazard log, clinical advisor, CDSCO MDSW / SAHI / BODH alignment ([AI Plan 06 §10](../ai-ml/06-MLOps-Evaluation-and-Governance.md#10-governance)) | Planned |
+| §3.7 No bottom-up AI cost model | [AI Plan 06 §8](../ai-ml/06-MLOps-Evaluation-and-Governance.md#8-bottom-up-cost-model) | Draft (illustrative numbers) |
+| §3.8 Doctor one-pager underweighted | Cited, verified brief as a first-class plan ([AI Plan 03](../ai-ml/03-Clinician-Copilot-and-Pre-Consult-Brief.md)) | Planned |
+| §3.8 Hash verification hard for patients | Trust ladder + "Checks we ran" + comprehension tests ([Design Plan 04 §9](../design/04-AI-Interaction-Patterns.md#9-trust-ladder--checks-we-ran)) | Planned |
+| §3.8 No i18n architecture | Hindi locale, Indic fonts, `en-IN` formatting ([Design Plan 02 §6](../design/02-Design-System-v2-Implementation-Plan.md#6-internationalisation)) | Planned |
+| §3.2 Lab adoption unexplained — "why would a lab sign?" | Lab value proposition via pre-issuance QA, LIS mapping, ABDM FHIR ([AI Plan 07](../ai-ml/07-Issuer-and-Lab-Intelligence.md)) — **still needs a real design-partner lab** | Hypothesis |
+| New: token contrast failures on paper (`muted`, `vermilion`) | [Design Research §8](../design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens); DESIGN.md v1.1 | Spec fixed; code pending |
 
 **Still open and not addressed by documentation:** customer evidence (interviews, design partners, LOIs), pricing and unit economics, CERT-In 6-hour reporting runbook, children's/family data design, legal opinions (e-signature, MDSW classification), VAPT. The final assessment in §10 stands: *the biggest missing asset is proof that someone will pay for the problem.*

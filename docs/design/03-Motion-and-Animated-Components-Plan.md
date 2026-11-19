@@ -53,7 +53,8 @@ Generated from `motion.tokens.json` (DTCG) alongside colour tokens ([Design 02 �
   /* Easing */
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);    /* state changes */
   --motion-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);    /* confident arrival */
-  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);        /* quick departure */
+  /* v1.1 (19 Nov 2026): no ease-in exit token. Exits use --motion-ease-enter at ~70% duration;
+     added --motion-ease-move (0.77,0,0.175,1) and --motion-ease-sheet (0.32,0.72,0,1). See Plan 06 §5. */
 
   /* Distances */
   --motion-distance-nudge: 4px;
@@ -131,7 +132,7 @@ Used in: receipt drawer "Verify now", doctor report view, public verifier page, 
 | Component | Trigger | Motion | Duration | Reduced motion |
 |:---|:---|:---|:---|:---|
 | **TrajectoryChart** — first render | Mount, **once per session** | Line draws left → right (`stroke-dashoffset`); range band fades in first | 700 ms (expressive allowance) | Static |
-| TrajectoryChart — select point | Click/arrow key | Halo moves with spring `layout`; headline value transitions with **NumberFlow** (digits roll, tabular) | standard | Instant value swap |
+| TrajectoryChart — select point | Click/arrow key | Halo glides (CSS transform, `ease-move`); headline value **swaps instantly** (v1.1: NumberFlow dropped, a rolling clinical number briefly shows wrong values; Plan 06 §5) | standard | Halo jumps |
 | TrajectoryChart — new report added | New observation | New segment draws from previous point; previous "latest" marker relaxes | deliberate | Static |
 | **RangeBar** | Mount / value change | Marker slides along bar; band static | standard | Static |
 | **SignificanceLine** | Data ready | Opacity in after the value settles (sequenced after NumberFlow) | quick | same |
@@ -182,7 +183,7 @@ Used in: receipt drawer "Verify now", doctor report view, public verifier page, 
 | Hover/focus/colour, simple enter/exit | CSS transitions + tokens | 0 KB, compositor-friendly |
 | Presence (mount/unmount), layout changes, springs, shared elements | **Motion for React** with `LazyMotion` + `domAnimation` and the `m` component | ≈ 4.6 KB initial `[FACT: secondary]`; interruptible springs |
 | Route/list → detail continuity | React `<ViewTransition>` behind Next's `experimental.viewTransition` flag, falling back to Motion `layoutId` | Native, but Next integration is still experimental `[FACT]` |
-| Animated numerals | **NumberFlow** | Accessible, tabular digits, small |
+| Animated numerals | *None* (v1.1) | Clinical values swap instantly; see §5.2 |
 | Toasts | **Sonner** | Accessible stack, pause-on-hover `[VERIFY maintenance]` |
 | Mobile sheet drag | Base UI/Radix Dialog + Motion drag (Vaul only if actively maintained `[VERIFY]`) | Avoid unmaintained deps |
 | Not used in app | GSAP, Lottie, Rive, AutoAnimate, any animated-collection "effects" | Weight or tone mismatch ([Research §6](./01-UI-Design-Systems-Research.md#6-motion--animated-component-libraries)) |

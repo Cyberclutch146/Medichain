@@ -2,8 +2,8 @@
 
 > **Status:** Design Research & Core UI Standards  
 > **Date:** 8 November 2026  
-> **Derived From:** Deep analysis of the [MediChain Blueprint](./MediChain_AI_Blueprint.pdf), user-first clinical psychology, and the [Hallmark Anti-Slop Design Engine](https://github.com/nutlope/hallmark).
-> **Continued in:** [Design Research (Nov 2026)](./docs/design/01-UI-Design-Systems-Research.md) · [Design System v2](./docs/design/02-Design-System-v2-Implementation-Plan.md) · [Motion](./docs/design/03-Motion-and-Animated-Components-Plan.md) · [AI Interaction Patterns](./docs/design/04-AI-Interaction-Patterns.md)
+> **Derived From:** Deep analysis of the [MediChain Blueprint](../reference/MediChain_AI_Blueprint.pdf), user-first clinical psychology, and the [Hallmark Anti-Slop Design Engine](https://github.com/nutlope/hallmark).
+> **Continued in:** [Design Research (Nov 2026)](../design/01-UI-Design-Systems-Research.md) · [Design System v2](../design/02-Design-System-v2-Implementation-Plan.md) · [Motion](../design/03-Motion-and-Animated-Components-Plan.md) · [AI Interaction Patterns](../design/04-AI-Interaction-Patterns.md)
 
 ---
 
@@ -162,7 +162,7 @@ The platform's underlying cryptographic architecture (AES-256-GCM envelope encry
 
 ## 8. 2026 Research Addendum
 
-The November 2026 survey of design systems ([full report](./docs/design/01-UI-Design-Systems-Research.md)) confirmed this philosophy and added three borrowings:
+The November 2026 survey of design systems ([full report](../design/01-UI-Design-Systems-Research.md)) confirmed this philosophy and added three borrowings:
 
 | Source | Borrowed idea | Where it lands |
 |:---|:---|:---|

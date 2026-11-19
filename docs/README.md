@@ -1,6 +1,6 @@
 # MediChain AI — Documentation Map
 
-> **Last updated:** 18 November 2026
+> **Last updated:** 19 November 2026
 > Start with the [project README](../README.md) for the overview. This page tells you which document answers which question, and in what order to read them.
 
 ---
@@ -9,31 +9,32 @@
 
 | If you are… | Read in this order |
 |:---|:---|
-| **New to the project** | [README](../README.md) → [Deep Analysis](../01-Deep-Analysis.md) → [Pros & Cons](../pros-and-cons.md) → [PRD](../02-PRD.md) |
-| **Building the backend / AI** | [Tech Spec](../03-Tech-Spec.md) → [Implementation Plans](../04-Implementation-Plans.md) → [AI/ML Strategy](./ai-ml/00-AI-ML-Strategy-and-Roadmap.md) → the relevant AI plan |
-| **Building the frontend** | [PRODUCT.md](../PRODUCT.md) → [DESIGN.md](../DESIGN.md) → [Design-context.md](../Design-context.md) → [Design Research](./design/01-UI-Design-Systems-Research.md) → Design Plans 02–04 |
+| **New to the project** | [README](../README.md) → [Deep Analysis](./foundation/01-Deep-Analysis.md) → [Pros & Cons](./foundation/pros-and-cons.md) → [PRD](./foundation/02-PRD.md) |
+| **Building the backend / AI** | [Tech Spec](./foundation/03-Tech-Spec.md) → [Implementation Plans](./foundation/04-Implementation-Plans.md) → [AI/ML Strategy](./ai-ml/00-AI-ML-Strategy-and-Roadmap.md) → the relevant AI plan |
+| **Building the frontend** | [PRODUCT.md](../PRODUCT.md) → [DESIGN.md](../DESIGN.md) → [Design-context.md](./foundation/Design-context.md) → [Design Research](./design/01-UI-Design-Systems-Research.md) → Design Plans 02–04 |
 | **An AI coding agent** | [AGENTS.md](../AGENTS.md) first, always |
-| **Reviewing compliance / safety** | [Tech Spec §5](../03-Tech-Spec.md#5-encryption--file-storage) → [Implementation Plans §9](../04-Implementation-Plans.md#9-subsystem-plan-5-security--compliance) → [AI Plan 06 §10](./ai-ml/06-MLOps-Evaluation-and-Governance.md#10-governance) |
+| **Reviewing compliance / safety** | [Tech Spec §5](./foundation/03-Tech-Spec.md#5-encryption--file-storage) → [Implementation Plans §9](./foundation/04-Implementation-Plans.md#9-subsystem-plan-5-security--compliance) → [AI Plan 06 §10](./ai-ml/06-MLOps-Evaluation-and-Governance.md#10-governance) |
 
 ---
 
 ## 2. Document Catalogue
 
-### 2.1 Foundation (repository root)
+### 2.1 Foundation (`docs/foundation/`, `docs/reference/`, and the four root files)
 
 | Document | Answers | Status |
 |:---|:---|:---|
 | [README.md](../README.md) | What is MediChain, how is it built, how do I run it? | Living |
-| [01-Deep-Analysis.md](../01-Deep-Analysis.md) | What did the 44-page blueprint conclude? | Reference (v1.0) |
-| [02-PRD.md](../02-PRD.md) | What are we building, for whom, and how do we measure it? | v1.1 |
-| [03-Tech-Spec.md](../03-Tech-Spec.md) | How does the system work technically? | v1.1 |
-| [04-Implementation-Plans.md](../04-Implementation-Plans.md) | In what order do we build it? | v1.1 |
-| [pros-and-cons.md](../pros-and-cons.md) | What is weak or missing in the plan? | Living critique |
+| [01-Deep-Analysis.md](./foundation/01-Deep-Analysis.md) | What did the 44-page blueprint conclude? | Reference (v1.0) |
+| [02-PRD.md](./foundation/02-PRD.md) | What are we building, for whom, and how do we measure it? | v1.1 |
+| [03-Tech-Spec.md](./foundation/03-Tech-Spec.md) | How does the system work technically? | v1.1 |
+| [04-Implementation-Plans.md](./foundation/04-Implementation-Plans.md) | In what order do we build it? | v1.1 |
+| [pros-and-cons.md](./foundation/pros-and-cons.md) | What is weak or missing in the plan? | Living critique |
 | [PRODUCT.md](../PRODUCT.md) | Product brief for design tooling (Impeccable schema) | Living |
-| [DESIGN.md](../DESIGN.md) | **Source of truth** for tokens, typography, gates | v1.1 |
-| [Design-context.md](../Design-context.md) | Why the UI is quiet and user-first | Reference |
+| [DESIGN.md](../DESIGN.md) | **Source of truth** for tokens, typography, gates | v1.4 |
+| [Design-context.md](./foundation/Design-context.md) | Why the UI is quiet and user-first | Reference |
 | [AGENTS.md](../AGENTS.md) | Rules for AI coding agents working in this repo | Living |
-| [MediChain_AI_Blueprint.pdf](../MediChain_AI_Blueprint.pdf) | Original 44-page research blueprint | Archived source |
+| [handoff.md](../handoff.md) | State of the work at the end of the last session, for the next agent | Living |
+| [MediChain_AI_Blueprint.pdf](./reference/MediChain_AI_Blueprint.pdf) | Original 44-page research blueprint | Archived source |
 
 ### 2.2 AI/ML expansion (`docs/ai-ml/`)
 
@@ -56,6 +57,8 @@
 | 02 | [Design System v2 Implementation Plan](./design/02-Design-System-v2-Implementation-Plan.md) | Current-state audit (11 findings), token architecture, Tailwind v4 migration, fonts, component inventory, SealBadge v2, i18n, quality gates |
 | 03 | [Motion & Animated Components Plan](./design/03-Motion-and-Animated-Components-Plan.md) | Motion thesis, tokens, "The Seal" focal storyboard, per-component specs, library choices, performance & reduced-motion testing |
 | 04 | [AI Interaction Patterns](./design/04-AI-Interaction-Patterns.md) | Provenance, citations, verbal confidence, significance line, streaming, refusals, urgency cards, trust ladder, anomaly alerts, consent drafting |
+| 05 | [Frontend Audit Remediation Plan](./design/05-Frontend-Audit-Remediation-Plan.md) | 12 commit-sized slices that close every finding from the 19 Nov 2026 Impeccable, taste-lens and Ponytail audits; decisions D-A–D-E; full traceability table |
+| 06 | [Motion Audit & Component Build Plan](./design/06-Motion-Audit-and-Component-Build-Plan.md) | As-built motion audit (Before/After), CSS-only dashboard motion components M0–M10 tied to Plan 05 slices, departures from Plan 03, deferred event-driven motion |
 
 ### 2.4 Design tooling (`.impeccable/`, `.agents/`)
 
@@ -80,6 +83,10 @@
 
 | Date | Change |
 |:---|:---|
+| 19 Nov 2026 | Repository tidy: foundation docs moved to `docs/foundation/`, the blueprint PDF to `docs/reference/`; all links rewritten and checked; README rewritten for the current state |
+| 19 Nov 2026 | Implemented Plan 05 Slices 0–10 and Plan 06 M0–M10 in `frontend/`; DESIGN.md → v1.3; Plan 03 → v1.1 (exit easing, no NumberFlow); README and AGENTS.md note the new Vitest suite |
+| 19 Nov 2026 | Added Design Plan 06, the Motion Audit & Component Build Plan: audit of current motion and a build order for the motion components the prototype can add now, departing from Plan 03 on exit easing, NumberFlow and `layoutId` |
+| 19 Nov 2026 | Added Design Plan 05, the Frontend Audit Remediation Plan, merging the Impeccable audit (11/20), the taste-lens review and the Ponytail audit (19 findings) into ordered slices |
 | 18 Nov 2026 | Landing page rebuilt (`frontend/src/app/(marketing)`, `frontend/src/components/marketing`); DESIGN.md → v1.2 (Marketing Surface); Design Plan 03 §6 updated to the as-built landing motion |
 | 18 Nov 2026 | Added `docs/ai-ml/` (8 documents) and `docs/design/` (4 documents); added `AGENTS.md`; PRD, Tech Spec and Implementation Plans → v1.1 with AI/ML expansion, schema fixes (`observed_at`, `observation_revisions`), new endpoints and design-system track; README updated with current-state vs planned structure, docs map, AI/ML and design sections; DESIGN.md → v1.1 with contrast-corrected tokens, motion tokens and AI content rules; fixed broken `file:///D:/…` blueprint links; fixed three pre-existing Mermaid syntax errors that broke the README architecture diagram and the Tech Spec registration sequence on GitHub; all 31 diagrams and every relative link/anchor validated |
 | 14 Nov 2026 | Impeccable critique snapshot for the patient dashboard |

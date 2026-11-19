@@ -2,7 +2,7 @@
 
 > **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed
 > **Capabilities:** DI-1 … DI-13 (see [Strategy §4.1](./00-AI-ML-Strategy-and-Roadmap.md#41-document-intelligence-v2--plan-01))
-> **Replaces/extends:** the 10-stage pipeline in [Tech Spec §8.1](../../03-Tech-Spec.md#81-document-intelligence-pipeline-10-stages) and Subsystem Plan 2 steps 2.4–2.11 in [04-Implementation-Plans.md](../../04-Implementation-Plans.md#6-subsystem-plan-2-records--ai-intelligence)
+> **Replaces/extends:** the 10-stage pipeline in [Tech Spec §8.1](../foundation/03-Tech-Spec.md#81-document-intelligence-pipeline-10-stages) and Subsystem Plan 2 steps 2.4–2.11 in [04-Implementation-Plans.md](../foundation/04-Implementation-Plans.md#6-subsystem-plan-2-records--ai-intelligence)
 > **Depends on:** [Plan 06](./06-MLOps-Evaluation-and-Governance.md) (gateway, registry, eval harness)
 
 ---
@@ -60,7 +60,7 @@ In v1 the LLM returns `{name, value, unit, bbox}` directly. That lets a model **
 3. Values are then **read deterministically** from the referenced cells and parsed by code.
 4. Any observation whose referenced cells don't exist, or whose parsed value is empty, is dropped.
 
-This structurally eliminates hallucinated values and bboxes (the "hallucinated analyte" failure mode in the [Error Handling Matrix](../../04-Implementation-Plans.md#error-handling-matrix)) and makes provenance exact by construction.
+This structurally eliminates hallucinated values and bboxes (the "hallucinated analyte" failure mode in the [Error Handling Matrix](../foundation/04-Implementation-Plans.md#error-handling-matrix)) and makes provenance exact by construction.
 
 ---
 
@@ -190,7 +190,7 @@ class LayoutDoc: pages: list[Page]; source: Literal["text_layer","ocr_vl"]; engi
 - **Digital PDFs:** `pdfplumber` words + table finder; fall back to `pypdfium2` for rendering. Text-layer sufficiency check: ≥ 200 printable chars/page *and* ≥ 1 numeric token per expected table row.
 - **Images/scans:** PaddleOCR-VL (0.9B) self-hosted → blocks/tables in reading order with bboxes; PP-OCRv5 recogniser kept as the second engine for DI-5.
 - **Bilingual headers:** keep Devanagari/other scripts verbatim in `Cell.text`; analyte matching handles transliteration (DI-7).
-- **Sandboxing:** parsers run in a separate worker container with no network, read-only FS, CPU/memory/time limits, max 20 pages, max 15 MB (fixes [pros-and-cons §3.5 #11](../../pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1)).
+- **Sandboxing:** parsers run in a separate worker container with no network, read-only FS, CPU/memory/time limits, max 20 pages, max 15 MB (fixes [pros-and-cons §3.5 #11](../foundation/pros-and-cons.md#35-technical-inconsistencies-and-defects-p0p1)).
 
 ### DI-4 — Pointer-based, schema-constrained extraction (T1)
 

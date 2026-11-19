@@ -1,7 +1,7 @@
 # MediChain AI — Deep Analysis Report
 
-> **Source:** [MediChain_AI_Blueprint.pdf](./MediChain_AI_Blueprint.pdf) (44 pages, v1.0, 7 Nov 2026)
-> **Follow-ups:** the AI/ML expansion that builds on findings 1, 3 and 4 below is in [docs/ai-ml/](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md); market facts were re-checked on 18 Nov 2026 (Gemma 4 released 2 Apr 2026; Aarogya Setu 2.0 uses Gemma 4 + Medical Data Toolkit with FHIR output; CDSCO finalised Medical Device Software guidance in July 2026; MoHFW launched SAHI and BODH in Feb 2026).
+> **Source:** [MediChain_AI_Blueprint.pdf](../reference/MediChain_AI_Blueprint.pdf) (44 pages, v1.0, 7 Nov 2026)
+> **Follow-ups:** the AI/ML expansion that builds on findings 1, 3 and 4 below is in [docs/ai-ml/](../ai-ml/00-AI-ML-Strategy-and-Roadmap.md); market facts were re-checked on 18 Nov 2026 (Gemma 4 released 2 Apr 2026; Aarogya Setu 2.0 uses Gemma 4 + Medical Data Toolkit with FHIR output; CDSCO finalised Medical Device Software guidance in July 2026; MoHFW launched SAHI and BODH in Feb 2026).
 > **Analysis Date:** 8 November 2026
 
 ---
