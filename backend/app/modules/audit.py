@@ -47,9 +47,14 @@ async def record(
     consent_id: uuid.UUID | None = None,
 ) -> AccessEvent:
     """Append one event to the patient's chain. The caller commits, in the same transaction as the read."""
-    if db.bind.dialect.name == "postgresql":
-        # Serialise appends per patient so two concurrent reads cannot fork the chain.
+    # Serialise appends until commit, so two concurrent reads cannot both chain onto the same head.
+    dialect = db.bind.dialect.name
+    if dialect == "postgresql":
         await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": patient_id.int & 0x7FFFFFFFFFFFFFFF})
+    elif dialect == "sqlite":
+        # No advisory locks in SQLite (local dev, tests): a no-op write takes the database write
+        # lock now, so a concurrent append waits for this transaction to commit before reading.
+        await db.execute(text("UPDATE access_events SET id = id WHERE 0"))
     head = await db.scalar(
         select(AccessEvent.event_hash).where(AccessEvent.patient_id == patient_id).order_by(AccessEvent.id.desc()).limit(1)
     )
