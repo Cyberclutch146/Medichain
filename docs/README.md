@@ -83,6 +83,7 @@
 
 | Date | Change |
 |:---|:---|
+| 21 Nov 2026 | Review, correct and confirm a report's values from the dashboard |
 | 21 Nov 2026 | Patient dashboard reads and writes the local API (mock data stays the default) |
 | 20 Nov 2026 | Local demo: dev sign-in, in-memory chain and a seed script |
 | 20 Nov 2026 | Backend slice 9: rules-only assistant with red flags, refusals and cited answers |

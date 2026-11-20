@@ -11,7 +11,7 @@ import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCar
 import { Toast, type ToastMessage } from '../../components/Toast';
 import { SealMark } from '../../components/marketing/marks';
 import { MOCK_REPORTS, HBA1C_TRAJECTORY, INITIAL_DOCTOR_ACCESS } from '../../data/mockData';
-import { BiomarkerPoint, LabReport, CryptographicReceipt, DoctorAccess } from '../../types';
+import { BiomarkerPoint, LabReport, CryptographicReceipt, DoctorAccess, ReviewItem } from '../../types';
 import * as api from '../../lib/api';
 import { formatDay, grantAccess, revokeAccess, shareReport } from '../../lib/consent';
 import { trendSummary } from '../../lib/trend';
@@ -61,6 +61,7 @@ export default function DashboardPage() {
     setFirstName(record.firstName);
     setConsents(record.consents);
     setDoctorAccess(record.access);
+    setSelectedReportDetail((open) => (open ? (record.reports.find((r) => r.id === open.id) ?? null) : null)); // an open report shows its new state
     setReady(true);
   }, []);
 
@@ -91,6 +92,18 @@ export default function DashboardPage() {
     await refresh();
     setFreshId(doc.id);
     showToast(`Added “${doc.title}”. Not yet sealed.`, 'notice');
+  };
+
+  /** Both throw to the dialog, which shows the API's reason beside the value or the button. */
+  const handleCorrect = async (item: ReviewItem, value: number) => {
+    await api.correctValue(item.id, value, item.expectedUnit);
+    await refresh();
+  };
+
+  const handleConfirm = async (report: LabReport) => {
+    const { status } = await api.confirmReport(report.id);
+    await refresh();
+    if (status !== 'registered') return 'Your values are confirmed, but the chain didn’t answer, so the seal is waiting. Press Confirm and seal again to retry.';
   };
 
   const handleRevokeDoctorAccess = () => {
@@ -323,6 +336,8 @@ export default function DashboardPage() {
         notice={shareNotice}
         doctorName={doctorAccess.doctorName}
         loadOriginal={live ? (report) => api.fetchOriginal(report.id) : undefined}
+        onCorrect={live ? handleCorrect : undefined}
+        onConfirm={live ? handleConfirm : undefined}
         onManageConsent={() => {
           setSelectedReportDetail(null);
           selectTab('doctor');

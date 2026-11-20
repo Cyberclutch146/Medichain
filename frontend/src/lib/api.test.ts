@@ -33,6 +33,9 @@ const obs = (over: Partial<ApiObservation> = {}): ApiObservation => ({
   flag: 'high',
   status: 'confirmed',
   needs_review: false,
+  review_reason: null,
+  expected_unit: '%',
+  user_corrected: false,
   ...over,
 });
 const extraction = (observations: ApiObservation[], extraction_status = 'proposed'): ApiExtraction => ({ extraction_status, observations });
@@ -73,6 +76,15 @@ describe('toLabReport', () => {
     const scan = toLabReport(doc({ status: 'uploaded', doc_date: null, created_at: '2026-11-20T19:00:00Z' }), extraction([], 'manual'));
     expect(scan.displayDate).toBe('21 Nov 2026'); // already the 21st in India
     expect(scan.summary).toBe('No values could be read from this file yet.');
+  });
+
+  it('lists every read value for review until the report is sealed', () => {
+    const misread = obs({ id: 'o9', value_num: 71, status: 'proposed', needs_review: true, review_reason: 'Not a plausible value for this test; check the decimal point', expected_unit: '%', user_corrected: false });
+    const waiting = toLabReport(doc({ status: 'uploaded' }), extraction([misread]));
+    expect(waiting.review).toEqual([
+      { id: 'o9', name: 'HbA1c', value: '71', unit: '%', expectedUnit: '%', referenceRange: '< 5.7', needsReview: true, reason: 'Not a plausible value for this test; check the decimal point', corrected: false },
+    ]);
+    expect(toLabReport(doc(), extraction([obs()]), verification).review).toBeUndefined(); // sealed: nothing to review
   });
 
   it('never invents a flag the lab did not print', () => {

@@ -190,6 +190,7 @@ class ObservationOut(BaseModel):
     analyte_code: str
     value_num: float
     unit: str
+    expected_unit: str = ""  # the test's catalogue unit: a correction must use it
     ref_low: float | None
     ref_high: float | None
     flag: str | None
@@ -215,6 +216,7 @@ async def _with_revisions(db: AsyncSession, obs: Observation) -> ObservationOut:
     revs = (await db.scalars(select(ObservationRevision).where(ObservationRevision.observation_id == obs.id).order_by(ObservationRevision.revision))).all()
     out = ObservationOut.model_validate(obs)
     out.observed_at = aware(obs.observed_at)
+    out.expected_unit = BY_CODE[obs.analyte_code].unit
     out.revisions = [RevisionOut.model_validate(r) for r in revs]
     return out
 

@@ -86,6 +86,7 @@ async def test_unexpected_unit_is_flagged_and_can_be_accepted_as_read(client):
     doc = await upload_report(client, asha, make_pdf(["Fasting Blood Sugar 7.7 mmol/L 3.9 - 5.5"]))
     obs = (await extracted(client, asha, doc["id"])).json()["observations"][0]
     assert obs["needs_review"] is True and "unit" in obs["review_reason"]
+    assert obs["unit"] == "mmol/L" and obs["expected_unit"] == "mg/dL"  # what a correction must use
     accepted = await client.patch(f"/api/v1/observations/{obs['id']}", headers=auth(asha), json={"unit": "mg/dL", "value_num": 139})
     assert accepted.status_code == 200 and accepted.json()["needs_review"] is False
 

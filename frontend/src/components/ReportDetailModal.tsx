@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { LabReport, LabResultItem } from '../types';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { LabReport, LabResultItem, ReviewItem } from '../types';
+import { ReviewValues } from './ReviewValues';
 import { AlertTriangle, Check, Minus, Stethoscope, X } from 'lucide-react';
 import { formatDay, shortName } from '../lib/consent';
 import { parseRange, rangeBar } from '../lib/range';
@@ -19,6 +20,10 @@ interface ReportDetailModalProps {
   doctorName?: string;
   /** Live data: fetches the stored file. Without it, the original view shows the mock header. */
   loadOriginal?: (report: LabReport) => Promise<{ url: string; type: string }>;
+  /** Live data: with these, an unsealed report opens on its values to check, with confirm as the action. */
+  onCorrect?: (item: ReviewItem, value: number) => Promise<void>;
+  /** Resolves with a note to show when the confirm went through but the seal is still waiting. */
+  onConfirm?: (report: LabReport) => Promise<string | void>;
 }
 
 /** The stored file itself, fetched when the original view opens; the object URL is freed after. */
@@ -97,12 +102,34 @@ export function ReportDetailModal({
   onManageConsent,
   doctorName,
   loadOriginal,
+  onCorrect,
+  onConfirm,
 }: ReportDetailModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const lastReport = useRef<LabReport | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   if (report) lastReport.current = report;
   const shown = report ?? lastReport.current; // keep content during the exit transition
+  const blockedId = useId();
+  const reviewing = Boolean(shown?.review && onConfirm && onCorrect);
+  const blocked = Boolean(shown?.review?.some((i) => i.needsReview));
+  useEffect(() => setConfirmError(null), [shown?.id]);
+
+  const confirm = async () => {
+    if (!shown || !onConfirm) return;
+    setConfirming(true);
+    setConfirmError(null);
+    try {
+      const note = await onConfirm(shown);
+      if (note) setConfirmError(note);
+    } catch (e) {
+      setConfirmError(e instanceof Error ? e.message : 'The report could not be sealed.');
+    } finally {
+      setConfirming(false);
+    }
+  };
 
   useEffect(() => {
     const dialog = ref.current;
@@ -165,6 +192,9 @@ export function ReportDetailModal({
                 <p className="mt-2 text-[1rem] leading-relaxed text-ink-950/90">{shown.summary}</p>
               </div>
 
+              {reviewing ? (
+                <ReviewValues items={shown.review ?? []} onCorrect={onCorrect!} />
+              ) : (
               <div className="mt-8">
                 <h3 className="mk-caption font-medium text-muted">Results</h3>
                 {shown.keyBiomarkers.length === 0 ? (
@@ -201,6 +231,7 @@ export function ReportDetailModal({
                   </ul>
                 )}
               </div>
+              )}
             </div>
           )}
 
@@ -226,6 +257,13 @@ export function ReportDetailModal({
             )}
           </div>
 
+          {confirmError && (
+            <p role="alert" className="mc-swap mt-5 flex items-start gap-2 text-[0.9375rem] text-amber-deep">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+              {confirmError}
+            </p>
+          )}
+
           {notice && (
             <div role="alert" className="mc-swap mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.9375rem] text-amber-deep">
               <span className="flex items-start gap-2">
@@ -244,10 +282,30 @@ export function ReportDetailModal({
             <button type="button" onClick={() => setShowOriginal(!showOriginal)} className="mk-btn mk-btn--ghost-light">
               {showOriginal ? 'Back to the summary' : 'See the original'}
             </button>
-            <button type="button" onClick={() => onShareWithDoctor(shown)} className="mk-btn mk-btn--dark">
-              Share with {shortName(doctorName ?? 'your doctor')}
-              <Arrow size={16} />
-            </button>
+            {reviewing ? (
+              <div className="flex flex-col items-stretch gap-1 sm:items-end">
+                <button
+                  type="button"
+                  onClick={confirm}
+                  disabled={blocked || confirming}
+                  aria-describedby={blocked ? blockedId : undefined}
+                  className="mk-btn mk-btn--dark disabled:opacity-60"
+                >
+                  {confirming ? 'Sealing…' : 'Confirm and seal'}
+                  <Arrow size={16} />
+                </button>
+                {blocked && (
+                  <span id={blockedId} className="mk-caption text-muted">
+                    Fix the marked value first.
+                  </span>
+                )}
+              </div>
+            ) : (
+              <button type="button" onClick={() => onShareWithDoctor(shown)} className="mk-btn mk-btn--dark">
+                Share with {shortName(doctorName ?? 'your doctor')}
+                <Arrow size={16} />
+              </button>
+            )}
           </div>
         </>
       )}

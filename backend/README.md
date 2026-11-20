@@ -79,7 +79,7 @@ Roles (`patient`, `doctor`, `lab`, `admin`) come only from the token's `app_meta
 ## Extraction
 
 - **What is read:** PDFs with a text layer, by rules in `app/modules/extraction.py` (no model). The catalogue covers HbA1c, fasting and post-prandial glucose, creatinine, eGFR, total, HDL and LDL cholesterol, and triglycerides. Each value keeps its unit, the lab's printed range and a flag against that range (`low`, `normal`, `high`; none when no range is printed).
-- **Held for review:** a value in an unexpected unit, or outside wide sanity limits (a likely misread), gets `needs_review` with a reason. The report can't be confirmed until each one is corrected or accepted.
+- **Held for review:** a value in an unexpected unit, or outside wide sanity limits (a likely misread), gets `needs_review` with a reason. Each value also carries `expected_unit`, the unit a correction must use. The report can't be confirmed until each one is corrected or accepted.
 - **Not read yet:** scans and photos (`extraction_status: manual`). OCR and a model fallback need the model gateway and `model_runs` (AI Plan 06).
 - **Only confirmed values** (`status: confirmed`) reach analytics. Series and compare do plain arithmetic on stored values (AI rule R1); they never say whether a change is better or worse.
 - **Assistant:** no LLM yet. Keyword rules route a question to one of a few answers built by code (AI rules R1, R2); red-flag phrases (English, Hindi, Hinglish) return an urgency card, and dosing, medicine changes, diagnosis and other people's records are refused with fixed wording. Anything else gets example questions. The LLM planner of AI Plan 04 needs the model gateway, `model_runs` and a gold set first (R5, R8); this rules path stays as its fallback (R10).

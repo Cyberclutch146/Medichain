@@ -837,7 +837,7 @@ The dashboard runs two ways. On its own, it uses synthetic mock data: no backend
 cd frontend
 npm install          # or: pnpm install (both lockfiles are kept in sync)
 npm run dev          # http://localhost:3000 and http://localhost:3000/dashboard
-npm test             # Vitest: 48 tests (logic, API mapping, components, axe-core)
+npm test             # Vitest: 56 tests (logic, API mapping, components, axe-core)
 npm run build        # production build
 ```
 
@@ -854,7 +854,7 @@ cd backend && uv run python scripts/seed_demo.py          # once, in a second te
 cd frontend && npm run dev                                # http://localhost:3000/dashboard
 ```
 
-The dashboard signs in as the demo patient, Asha. Uploads go to the API, granting and stopping Dr. Rao's access changes real consents, and receipts come from the local chain. Not built yet: sign-in, reviewing and confirming values, and the doctor's screens.
+The dashboard signs in as the demo patient, Asha. Uploads go to the API, granting and stopping Dr. Rao's access changes real consents, and receipts come from the local chain. Opening an unsealed report lists its values to check against the original: fix any misread, then confirm to seal it. Not built yet: sign-in, compare, the assistant and the doctor's screens.
 
 Sections 13.1–13.5 describe the planned full stack.
 

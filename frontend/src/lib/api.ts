@@ -1,4 +1,4 @@
-import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem } from '../types';
+import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem, ReviewItem } from '../types';
 import { formatDay, formatStamp } from './consent';
 import { sha256Hex } from './sha256';
 
@@ -45,6 +45,9 @@ export interface ApiObservation {
   flag: string | null;
   status: string;
   needs_review: boolean;
+  review_reason: string | null;
+  expected_unit: string;
+  user_corrected: boolean;
 }
 export interface ApiExtraction {
   extraction_status: string;
@@ -98,6 +101,20 @@ function toResult(o: ApiObservation): LabResultItem {
   };
 }
 
+function toReviewItem(o: ApiObservation): ReviewItem {
+  return {
+    id: o.id,
+    name: NAMES[o.analyte_code] ?? o.analyte_code,
+    value: String(o.value_num),
+    unit: o.unit,
+    expectedUnit: o.expected_unit,
+    referenceRange: rangeText(o.ref_low, o.ref_high),
+    needsReview: o.needs_review,
+    reason: o.review_reason,
+    corrected: o.user_corrected,
+  };
+}
+
 function summaryOf(sealed: boolean, ext: ApiExtraction, confirmed: ApiObservation[]): string {
   if (confirmed.length) {
     const out = confirmed.filter((o) => o.flag === 'high' || o.flag === 'low').length;
@@ -133,7 +150,8 @@ function toReceipt(id: string, v: ApiVerification): CryptographicReceipt | undef
 export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?: ApiVerification): LabReport {
   const date = doc.doc_date ?? doc.created_at; // an upload without a report date: when it was added, in India time
   const sealed = doc.status === 'registered';
-  const confirmed = ext.observations.filter((o) => o.status === 'confirmed').sort((a, b) => ORDER.indexOf(a.analyte_code) - ORDER.indexOf(b.analyte_code)); // AI rule R3
+  const byCatalogue = [...ext.observations].sort((a, b) => ORDER.indexOf(a.analyte_code) - ORDER.indexOf(b.analyte_code));
+  const confirmed = byCatalogue.filter((o) => o.status === 'confirmed'); // AI rule R3
   return {
     id: doc.id,
     title: doc.title,
@@ -144,6 +162,7 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
     keyBiomarkers: confirmed.map(toResult),
     verifiedAuthentic: sealed,
     receipt: sealed && verification ? toReceipt(doc.id, verification) : undefined,
+    review: sealed ? undefined : byCatalogue.map(toReviewItem),
   };
 }
 
@@ -292,6 +311,16 @@ export async function uploadReport(file: File): Promise<ApiDocument> {
   form.append('title', file.name.replace(/\.[^/.]+$/, '') || 'Lab report');
   const sha = await sha256Hex(new Uint8Array(await file.arrayBuffer()));
   return call<ApiDocument>('/documents', { method: 'POST', body: form, headers: { 'X-Content-SHA256': sha } });
+}
+
+/** A corrected value, saved in the test's expected unit; the API keeps the old one as a revision. */
+export function correctValue(observationId: string, value: number, unit: string): Promise<ApiObservation> {
+  return call<ApiObservation>(`/observations/${observationId}`, { method: 'PATCH', ...json({ value_num: value, unit }) });
+}
+
+/** Confirms the values and seals the report; `registration_pending` when the chain is unreachable. */
+export function confirmReport(documentId: string): Promise<{ status: string }> {
+  return call<{ status: string }>(`/documents/${documentId}/confirm`, { method: 'POST' });
 }
 
 export function grantAccess(doctorId: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
