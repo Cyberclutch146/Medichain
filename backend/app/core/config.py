@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     registry_address: str | None = None
     chain_network: str = "polygon-amoy"
 
+    # Local demo only (app/dev.py): POST /dev/token signs in the demo patient or doctor without
+    # Supabase. Refused at startup unless the database is SQLite. CHAIN_RPC_URL=memory runs the
+    # registry on an in-process EVM instead of a testnet.
+    dev_login: bool = False
+
 
 @lru_cache
 def get_settings() -> Settings:

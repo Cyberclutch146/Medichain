@@ -1,0 +1,127 @@
+"""Local demo only: sign in as the demo patient or doctor without Supabase, synthetic lab PDFs, and
+the in-memory chain's replay. Off unless DEV_LOGIN=true, and refused on anything but SQLite, so a
+deployed API can never mint its own tokens."""
+
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Literal
+
+import jwt
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from app.core import chain as chainlib
+from app.core import crypto
+from app.core.config import Settings, get_settings
+from app.db.models import ChainRegistration, Document
+from app.db.session import SessionLocal
+
+MEMORY_CHAIN = "memory"
+
+
+@dataclass(frozen=True)
+class DemoUser:
+    id: uuid.UUID
+    role: str
+    email: str
+    name: str
+
+
+# Fixed ids so the seed script, the frontend and a fresh token all mean the same people. Synthetic.
+DEMO = {
+    "patient": DemoUser(uuid.UUID("00000000-0000-4000-8000-0000000a5a01"), "patient", "asha.demo@example.com", "Asha Sharma (demo)"),
+    "doctor": DemoUser(uuid.UUID("00000000-0000-4000-8000-0000000d0c01"), "doctor", "rao.demo@example.com", "Dr. Meera Rao (demo)"),
+}
+
+
+def check_settings(s: Settings) -> None:
+    """Startup guard: the demo shortcuts only run against a local SQLite database."""
+    local = s.database_url.startswith("sqlite")
+    if s.dev_login and not local:
+        raise RuntimeError("DEV_LOGIN is for a local SQLite demo only; unset it for any shared database")
+    if s.dev_login and not s.supabase_jwt_secret:
+        raise RuntimeError("DEV_LOGIN needs SUPABASE_JWT_SECRET (any local string) to sign demo tokens")
+    if s.chain_rpc_url == MEMORY_CHAIN and not local:
+        raise RuntimeError("CHAIN_RPC_URL=memory is for a local SQLite demo only")
+
+
+def mint_token(who: str, hours: int = 8) -> str:
+    """A Supabase-shaped access token for a demo user, signed with the local secret."""
+    s, user, now = get_settings(), DEMO[who], int(time.time())
+    claims = {
+        "sub": str(user.id),
+        "aud": s.jwt_audience,
+        "role": "authenticated",
+        "email": user.email,
+        "iat": now,
+        "exp": now + hours * 3600,
+        "app_metadata": {"role": user.role},
+        "user_metadata": {"full_name": user.name},
+    }
+    return jwt.encode(claims, s.supabase_jwt_secret, algorithm="HS256")
+
+
+router = APIRouter(prefix="/dev", tags=["dev"])
+
+
+class TokenIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    who: Literal["patient", "doctor"] = Field(alias="as")
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user_id: uuid.UUID
+    role: str
+
+
+@router.post("/token", response_model=TokenOut)
+async def dev_token(body: TokenIn) -> TokenOut:
+    user = DEMO[body.who]
+    return TokenOut(access_token=mint_token(body.who), user_id=user.id, role=user.role)
+
+
+async def replay_memory_chain() -> int:
+    """The in-memory chain forgets everything on restart; put registered reports back on it so
+    verification still matches the database. Returns how many were re-registered."""
+    chain = chainlib.get_chain()
+    if chain is None or chain.network != chainlib.MEMORY_NETWORK:
+        return 0
+    n = 0
+    async with SessionLocal() as db:
+        rows = (await db.execute(select(ChainRegistration, Document).join(Document, Document.id == ChainRegistration.document_id))).all()
+        for reg, doc in rows:
+            c = doc.commitment or chainlib.commitment(doc.sha256, crypto.unwrap_key(crypto.master_kek(), doc.salt_enc))
+            if chain.verify(c)[0]:
+                continue
+            r = chain.register(c)
+            reg.tx_hash, reg.block, reg.block_time = r.tx_hash, r.block, datetime.fromtimestamp(r.block_time, UTC)
+            n += 1
+        await db.commit()
+    return n
+
+
+def make_pdf(lines: list[str]) -> bytes:
+    """A one-page synthetic lab report with a real text layer (Helvetica, one line per entry)."""
+    esc = lambda s: s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")  # noqa: E731
+    content = "BT /F1 11 Tf 16 TL 50 780 Td " + " ".join(f"({esc(line)}) Tj T*" for line in lines) + " ET"
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, obj in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{obj}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return out

@@ -14,6 +14,26 @@ uv run uvicorn app.main:app --reload --port 8000
 
 Interactive API docs: http://localhost:8000/docs. Every route lives under `/api/v1`.
 
+## Local demo (no Supabase, no testnet)
+
+In `.env`, set any local string as `SUPABASE_JWT_SECRET`, a generated `MASTER_KEK`, and:
+
+```bash
+DEV_LOGIN=true        # POST /api/v1/dev/token {"as": "patient"|"doctor"} returns a demo token
+CHAIN_RPC_URL=memory  # the registry runs on an in-process EVM instead of Polygon Amoy
+```
+
+Then, with the API running, seed it once:
+
+```bash
+uv run python scripts/seed_demo.py
+```
+
+The seed creates Asha Sharma (patient) and Dr. Meera Rao (doctor), both synthetic, and four lab reports for Asha. Three are confirmed and registered on chain; one is left with a misread value for the review step. Dr. Rao gets 30 days' access to every report. Everything goes through the API, so extraction, consent and chain registration run for real. Running the seed again changes nothing; to start over, delete `medichain-dev.db` and `storage/`, then run `alembic upgrade head`.
+
+- **Guarded:** the API refuses to start with `DEV_LOGIN` or `CHAIN_RPC_URL=memory` against anything but SQLite, so a deployed database can't mint its own tokens. `/dev/token` doesn't exist unless `DEV_LOGIN=true`.
+- **The in-memory chain forgets everything on restart.** At startup the API registers every already-registered report again, so verification still matches the database. Transaction hashes change after a restart.
+
 ## Test
 
 ```bash

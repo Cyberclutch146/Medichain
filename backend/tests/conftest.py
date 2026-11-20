@@ -15,6 +15,10 @@ os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="medichain-test-")
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from app.core.config import Settings  # noqa: E402
+
+Settings.model_config["env_file"] = None  # a developer's backend/.env (e.g. DEV_LOGIN) must not leak into tests
+
 from app.db.session import Base, engine  # noqa: E402
 from app.main import create_app  # noqa: E402
 

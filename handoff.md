@@ -61,6 +61,7 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 7. **Doctor summary (slice 7):** `GET /doctor/patients/{id}/summary`, deterministic facts per test (latest, previous, change, sources), lab-flagged first, consent-scoped and logged. No PDF export yet.
 8. **Significance (slice 8):** `GET /analytics/significance`, Reference Change Value per AI Plan 02 LB-1 (symmetric, or log-normal above 10 % CV_I), with fixed patient and clinician wording. CVs are demo values marked `[VERIFY]` in `extraction.CATALOG`; lab comparability is unknown (`same_lab: null`) until labs are stored.
 9. **Assistant, rules-only (slice 9):** `POST /assistant/query` (patients). Red flags, then refusal classes, then canned answers (latest value, change with RCV, "what changed since <month>") built from confirmed values with observation citations. No question text stored or logged. No LLM: the gateway, `model_runs` and gold set come first.
+10. **Local demo:** `DEV_LOGIN=true` adds `POST /dev/token` for the demo patient and doctor (`app/dev.py`, fixed ids); `CHAIN_RPC_URL=memory` runs the registry on an in-process EVM, replayed at startup; `scripts/seed_demo.py` fills a running API with four synthetic reports and a consent. Both settings are refused unless the database is SQLite. The frontend still reads mock data and doesn't call the API.
 
 **Not built yet:**
 - model gateway and `model_runs`, OCR and model extraction, the cited narrative brief, the LLM assistant;

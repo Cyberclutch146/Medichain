@@ -1,6 +1,7 @@
 """App factory: routers under /api/v1, CORS, request ids and the error envelope (Tech Spec §4.3)."""
 
 import uuid
+from contextlib import asynccontextmanager
 from http import HTTPStatus
 
 from fastapi import FastAPI, Request
@@ -9,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app import dev
 from app.core.config import get_settings
 from app.modules import analytics, assistant, auth, chain, consents, documents, extraction
 
@@ -18,8 +20,17 @@ def _error(request: Request, status: int, code: str, message: str) -> JSONRespon
     return JSONResponse({"error": {"code": code, "message": message, "request_id": rid}}, status_code=status, headers={"X-Request-ID": rid})
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if get_settings().chain_rpc_url == dev.MEMORY_CHAIN:
+        await dev.replay_memory_chain()
+    yield
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="MediChain API", version="0.1.0")
+    settings = get_settings()
+    dev.check_settings(settings)
+    app = FastAPI(title="MediChain API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_settings().cors_origins,
@@ -53,6 +64,8 @@ def create_app() -> FastAPI:
     app.include_router(extraction.router, prefix="/api/v1")
     app.include_router(analytics.router, prefix="/api/v1")
     app.include_router(assistant.router, prefix="/api/v1")
+    if settings.dev_login:
+        app.include_router(dev.router, prefix="/api/v1")
     return app
 
 

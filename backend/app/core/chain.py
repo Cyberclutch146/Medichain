@@ -15,6 +15,7 @@ from web3.contract import Contract
 
 from app.core.config import get_settings
 
+MEMORY_NETWORK = "local-evm"
 ARTIFACT = json.loads((Path(__file__).resolve().parents[3] / "contracts" / "DocumentRegistry.json").read_text(encoding="utf-8"))
 
 
@@ -76,6 +77,14 @@ def deploy(w3: Web3, owner: LocalAccount, network: str) -> Chain:
 def get_chain() -> Chain | None:
     """The configured chain, or None when RPC URL, relayer key or registry address is missing."""
     s = get_settings()
+    if s.chain_rpc_url == "memory":
+        # Local demo: an in-process EVM (eth-tester, a dev dependency) with the registry freshly
+        # deployed. It forgets everything on restart; app.dev.replay_memory_chain runs at startup.
+        from web3 import EthereumTesterProvider
+
+        w3 = Web3(EthereumTesterProvider())
+        key = w3.provider.ethereum_tester.backend.account_keys[0]
+        return deploy(w3, Account.from_key(key.to_bytes()), network=MEMORY_NETWORK)
     if not (s.chain_rpc_url and s.relayer_private_key and s.registry_address):
         return None
     w3 = Web3(Web3.HTTPProvider(s.chain_rpc_url, request_kwargs={"timeout": 30}))
