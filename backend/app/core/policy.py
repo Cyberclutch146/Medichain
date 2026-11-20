@@ -58,3 +58,18 @@ async def readable_document(db: AsyncSession, actor: User, document_id: uuid.UUI
     if not allowed:
         raise HTTPException(404, NOT_FOUND)
     return document, consent_id
+
+
+async def readable_scope(db: AsyncSession, actor: User, patient_id: uuid.UUID) -> tuple[set[uuid.UUID] | None, uuid.UUID | None]:
+    """For reads across a patient's records (series): (document ids the actor may read, or None for
+    all of them; consent_id). Same rules as can_read; 404 when the actor may read nothing."""
+    if patient_id == actor.id:
+        return None, None
+    consents = await active_consents(db, patient_id, actor.id) if actor.role == "doctor" else []
+    if not consents:
+        raise HTTPException(404, "Patient not found")
+    for c in consents:
+        if c.all_documents:
+            return None, c.id
+    ids = await db.scalars(select(ConsentDocument.document_id).where(ConsentDocument.consent_id.in_([c.id for c in consents])))
+    return set(ids), consents[0].id

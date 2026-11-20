@@ -42,6 +42,8 @@ Tests use an in-memory SQLite database and self-signed test tokens; no Supabase 
 
 | `GET` | `/documents/{id}/extraction` | owner, doctor with active consent | Values read from the report, each with page, box, lab flag, review state and correction history (logged) |
 | `PATCH` | `/observations/{id}` | owner (patient) | Correct or accept a value; the previous value is kept as a revision; must use the test's unit and be plausible |
+| `GET` | `/analytics/series?analyte=&from=&to=&patient_id=` | owner, doctor with active consent (`patient_id` required) | One test's confirmed values in date order, each with range, flag and source; a doctor sees only shared reports (logged) |
+| `GET` | `/analytics/compare?a=&b=` | owner, doctor with consent for both | Tests both reports share, with `delta` (b − a) and direction; tests in only one report listed apart (logged per report) |
 | `POST` | `/documents/{id}/confirm` | owner (patient) | Refused (`409`) while any value needs checking; confirms the values (AI rule R3), then writes `keccak256(sha256 ‖ salt)` on chain once; an outage leaves `registration_pending`, and confirming again retries |
 | `GET` | `/documents/{id}/verification` | owner, doctor with active consent | Salt, commitment, transaction, and a live read of the contract (logged) |
 
@@ -56,7 +58,7 @@ Roles (`patient`, `doctor`, `lab`, `admin`) come only from the token's `app_meta
 - **What is read:** PDFs with a text layer, by rules in `app/modules/extraction.py` (no model). The catalogue covers HbA1c, fasting and post-prandial glucose, creatinine, eGFR, total, HDL and LDL cholesterol, and triglycerides. Each value keeps its unit, the lab's printed range and a flag against that range (`low`, `normal`, `high`; none when no range is printed).
 - **Held for review:** a value in an unexpected unit, or outside wide sanity limits (a likely misread), gets `needs_review` with a reason. The report can't be confirmed until each one is corrected or accepted.
 - **Not read yet:** scans and photos (`extraction_status: manual`). OCR and a model fallback need the model gateway and `model_runs` (AI Plan 06).
-- **Only confirmed values** (`status: confirmed`) are for analytics.
+- **Only confirmed values** (`status: confirmed`) reach analytics. Series and compare do plain arithmetic on stored values (AI rule R1); they never say whether a change is better or worse.
 
 ## Chain (web3)
 

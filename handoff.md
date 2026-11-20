@@ -57,9 +57,10 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 - A long bash heredoc broke the shell tool. Write files with the Write tool.
 
 5. **Extraction (slice 5):** rule-based reading of text PDFs into `observations`, with page, box, lab flag, `needs_review` (unexpected unit or implausible value), `PATCH /observations/{id}` keeping `observation_revisions`, and confirm blocked until everything is reviewed. Also fixed: `documents.status` was `VARCHAR(16)`, too short for `registration_pending` on Postgres, and pdfminer's DEBUG log leaked report text.
+6. **Analytics (slice 6):** `GET /analytics/series` (one test's confirmed values over time; a doctor sees only shared reports via `policy.readable_scope`) and `GET /analytics/compare` (shared tests with exact decimal deltas). Both logged.
 
 **Not built yet:**
-- OCR and model extraction, analytics, assistant;
+- OCR and model extraction, significance (RCV), doctor summary, assistant;
 - background workers and registration retry (only a manual re-confirm);
 - rate limiting, `Idempotency-Key`, lab issuance;
 - frontend wiring (the dashboard is still mock data).
