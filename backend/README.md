@@ -30,12 +30,19 @@ Tests use an in-memory SQLite database and self-signed test tokens; no Supabase 
 | `GET` / `PATCH` | `/me` | any signed-in user | Read or edit `full_name` and `phone` (role and id are never editable) |
 | `POST` | `/documents` | patient | Multipart upload (PDF, PNG, JPEG by content, ≤ 15 MB); optional `X-Content-SHA256` check; encrypted before storage |
 | `GET` | `/documents` | patient | Own documents, newest first |
-| `GET` | `/documents/{id}` | owner (consented doctors in slice 3) | Metadata |
-| `GET` | `/documents/{id}/file` | owner (consented doctors in slice 3) | The exact original bytes, decrypted on the way out, `Cache-Control: no-store` |
+| `GET` | `/documents/{id}` | owner, doctor with active consent | Metadata |
+| `GET` | `/documents/{id}/file` | owner, doctor with active consent | The exact original bytes, decrypted on the way out, `Cache-Control: no-store` |
+
+| `POST` | `/consents` | patient | Grant a doctor access until `expires_at` (≤ 90 days): every report, or only `document_ids` |
+| `DELETE` | `/consents/{id}` | patient | Revoke at once (idempotent) |
+| `GET` | `/consents` | patient, doctor | Grants made (patient) or received (doctor), with `status`: active, expired, revoked |
+| `GET` | `/access-log` | patient | Every access to their records, newest first, with `chain_intact` |
+| `GET` | `/doctor/patients` | doctor | Patients with an active grant |
+| `GET` | `/doctor/patients/{id}/documents` | doctor | The reports that patient shared |
 
 **Encryption:** each file gets its own AES-256-GCM key, wrapped with `MASTER_KEK`; the commitment salt is wrapped the same way. Storage only ever sees ciphertext (Supabase Storage when `SUPABASE_SERVICE_KEY` is set, else the local `storage/` folder).
 
-**Access control and audit:** every document read goes through `app/core/policy.py` and writes an `access_events` row in the same transaction, before any data leaves. Events are hash-chained per patient (`event_hash = sha256(prev_hash ‖ canonical(event))`; Postgres serialises appends with an advisory lock). A missing document and someone else's document get the same `404`, so existence is never revealed.
+**Access control and audit:** every document read goes through `app/core/policy.py` and writes an `access_events` row in the same transaction, before any data leaves. Events are hash-chained per patient (`event_hash = sha256(prev_hash ‖ canonical(event))`; Postgres serialises appends with an advisory lock). A missing document and someone else's document get the same `404`, so existence is never revealed. Doctors read only what an active, unrevoked, unexpired consent covers; admins have no document access.
 
 Roles (`patient`, `doctor`, `lab`, `admin`) come only from the token's `app_metadata.role`, which Supabase lets the server set and the user cannot. Anything else maps to `patient`.
 

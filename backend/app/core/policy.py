@@ -1,18 +1,53 @@
 """The single authorization point (AGENTS.md §3.1): every read of a document goes through here."""
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Document, User
+from app.db.models import Consent, ConsentDocument, Document, User
 
 NOT_FOUND = "Document not found"  # same answer for "missing" and "not yours": existence is never revealed
 
 
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def aware(ts: datetime) -> datetime:
+    """SQLite returns timestamps without a zone; everything is stored in UTC."""
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
+
+
+def consent_status(c: Consent) -> str:
+    if c.revoked_at is not None:
+        return "revoked"
+    t = now()
+    if aware(c.expires_at) <= t:
+        return "expired"
+    return "active" if aware(c.starts_at) <= t else "scheduled"
+
+
+async def active_consents(db: AsyncSession, patient_id: uuid.UUID, grantee_id: uuid.UUID) -> list[Consent]:
+    rows = await db.scalars(
+        select(Consent).where(Consent.patient_id == patient_id, Consent.grantee_id == grantee_id, Consent.revoked_at.is_(None))
+    )
+    return [c for c in rows if consent_status(c) == "active"]
+
+
 async def can_read(db: AsyncSession, actor: User, document: Document) -> tuple[bool, uuid.UUID | None]:
-    """(allowed, consent_id). The patient reads their own records; consent-based access arrives in slice 3."""
-    return document.patient_id == actor.id, None
+    """(allowed, consent_id). The patient reads their own records; a doctor reads what an active,
+    unrevoked, unexpired consent covers. Nobody else, admins included."""
+    if document.patient_id == actor.id:
+        return True, None
+    if actor.role != "doctor":
+        return False, None
+    for c in await active_consents(db, document.patient_id, actor.id):
+        if c.all_documents or await db.get(ConsentDocument, (c.id, document.id)):
+            return True, c.id
+    return False, None
 
 
 async def readable_document(db: AsyncSession, actor: User, document_id: uuid.UUID) -> tuple[Document, uuid.UUID | None]:
