@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.core.config import get_settings
-from app.modules import auth
+from app.modules import auth, documents
 
 
 def _error(request: Request, status: int, code: str, message: str) -> JSONResponse:
@@ -47,6 +47,7 @@ def create_app() -> FastAPI:
         return _error(request, 422, "validation_error", f"Invalid fields: {fields}")
 
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(documents.router, prefix="/api/v1")
     return app
 
 

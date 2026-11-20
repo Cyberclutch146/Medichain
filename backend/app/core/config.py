@@ -16,6 +16,14 @@ class Settings(BaseSettings):
     jwt_audience: str = "authenticated"
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # Envelope encryption: a 32-byte key-encryption key, base64. Production moves it to a KMS.
+    master_kek: str | None = None
+    # File storage: Supabase Storage when a service key is set, else a local folder (dev, tests).
+    supabase_service_key: str | None = None
+    storage_bucket: str = "documents"
+    storage_dir: str = "storage"
+    max_upload_bytes: int = 15 * 1024 * 1024
+
 
 @lru_cache
 def get_settings() -> Settings:

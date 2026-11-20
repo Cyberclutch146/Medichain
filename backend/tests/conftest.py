@@ -1,4 +1,6 @@
+import base64
 import os
+import tempfile
 import time
 import uuid
 
@@ -8,6 +10,8 @@ import pytest
 # Test configuration is set before the app is imported; nothing here is a real secret.
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["SUPABASE_JWT_SECRET"] = "test-secret-not-real-0123456789abcdef"
+os.environ["MASTER_KEK"] = base64.b64encode(b"k" * 32).decode()  # test-only key
+os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="medichain-test-")
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
