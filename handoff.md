@@ -27,6 +27,42 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 
 ---
 
+## 1d. Backend slices 1–4 (20 Nov, branch `claude/backend`)
+
+`backend/` now exists: FastAPI + SQLAlchemy 2 async + Alembic, 47 pytest tests. Read [backend/README.md](./backend/README.md) first.
+
+1. **Auth and users:**
+   - Supabase token verification (HS256 secret or JWKS).
+   - The role comes only from `app_metadata.role`.
+   - `POST /auth/session/exchange`, `GET/PATCH /me`.
+2. **Documents:**
+   - AES-256-GCM per file, with the key wrapped by `MASTER_KEK`.
+   - Type checked by magic bytes.
+   - `core/policy.py` is the single gate.
+   - `access_events` are hash-chained per patient.
+   - No PHI in logs: SQLAlchemy `hide_parameters`, and the aiosqlite DEBUG log is silenced.
+3. **Consent:**
+   - grant (all reports, or a list, ≤ 90 days), revoke, and lists;
+   - the access log with `chain_intact`;
+   - the doctor's patient and document views.
+4. **Chain:**
+   - `contracts/DocumentRegistry.sol` (registrar-only `register`, stored roots).
+   - `POST /documents/{id}/confirm` registers once; an outage leaves `registration_pending`.
+   - `GET /documents/{id}/verification` returns the salt, commitment, transaction and a live contract read.
+   - Tested on eth-tester and py-evm. `safe-pysha3` is overridden away because it needs a C compiler.
+
+**Gotchas:**
+- Tests use in-memory SQLite (`StaticPool`), so timestamps come back without a zone. Use `policy.aware()`.
+- Make every commit conditional on `uv run pytest` passing, without piping it through `tail`. A failing test slipped through once that way.
+- A long bash heredoc broke the shell tool. Write files with the Write tool.
+
+**Not built yet:**
+- extraction and observations, analytics, assistant;
+- background workers and registration retry (only a manual re-confirm);
+- rate limiting, `Idempotency-Key`, lab issuance;
+- frontend wiring (the dashboard is still mock data).
+- The Supabase Storage path and the Amoy deployment are untested against real services.
+
 ## 1c. Privacy helix on the landing page (19 Nov, branch `claude/privacy-helix`)
 
 - **Source:** a design handoff ("DNA strand landing page animation"), adapted rather than dropped in. The original element, its prompt and its thumbnail are archived in `docs/reference/design-handoffs/dna-helix/`. Its foreign "Classical" design system, preview page and runtime were not committed.

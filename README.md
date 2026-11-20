@@ -22,8 +22,8 @@
 | Product, technical & implementation docs | ✅ v1.1 | [`docs/foundation/`](./docs/foundation/02-PRD.md), [docs map](./docs/README.md) |
 | AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
 | Design research, system, motion & AI UX plans (6 docs) | ✅ Plans 05 and 06 implemented; 01–04 proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
-| FastAPI backend, Postgres schema, workers | ⏳ Planned | [§12](#12-repository--project-directory-structure) |
-| `DocumentRegistry.sol` + relayer | ⏳ Planned | [§5.3](#53-web3-cryptographic-trust--verification) |
+| FastAPI backend: auth, users, encrypted documents, consent, hash-chained audit log, chain registration | ✅ First four slices, 47 tests (SQLite in tests; Supabase Postgres in production); extraction, analytics and workers still planned | [`backend/`](./backend/README.md) |
+| `DocumentRegistry.sol` + relayer | ✅ Contract, relayer and verification route, tested on an in-process EVM; not yet deployed to Amoy | [`contracts/`](./contracts/DocumentRegistry.sol) |
 | AI coding agent rules | ✅ | [`AGENTS.md`](./AGENTS.md) |
 
 **New here?** Read the [documentation map](./docs/README.md) for the recommended reading order. **Want to see it running?**
@@ -189,7 +189,7 @@ graph TB
 | Layer | Current (prototype) | Target |
 |:---|:---|:---|
 | Frontend | Next.js 15.5 (App Router; `postcss` pinned to the patched 8.5 line via `overrides`), React 19, Tailwind CSS 3.4, `next/font` (Source Serif 4, IBM Plex Sans & Mono), Motion with LazyMotion (landing page only; the dashboard's motion is CSS), lucide-react; Vitest, Testing Library, axe-core | + Tailwind v4 and the DTCG token pipeline, shadcn/ui on Base UI — [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md) |
-| Backend | — | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, Arq/Redis jobs |
+| Backend | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, PyJWT (Supabase tokens), `cryptography` (AES-256-GCM), web3.py; pytest with eth-tester | + Arq/Redis jobs, extraction and AI pipelines |
 | Data | Mock data in `frontend/src/data` | Supabase Postgres 16 + pgvector (`halfvec`), private encrypted storage |
 | AI/ML | Not built; uploads are added unverified and values are never invented | Model gateway with PHI routing; self-hosted Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3 (India region) — [AI Strategy §7](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#7-model-strategy-november-2026) |
 | Web3 | Mock receipts in the dashboard; the landing tamper test hashes for real in the browser | Solidity `DocumentRegistry` on Polygon Amoy, viem browser verifier |
@@ -729,6 +729,8 @@ medichain/
 │   ├── design/                       # Design research; system, motion, AI UX plans;
 │   │                                 #   05 audit remediation & 06 motion (implemented)
 │   └── reference/                    # Original 44-page blueprint (PDF)
+├── backend/                          # FastAPI API: auth, users, documents, consent, audit, chain (see backend/README.md)
+├── contracts/                        # DocumentRegistry.sol + compiled ABI/bytecode JSON
 ├── frontend/                         # Next.js 15.5 prototype (synthetic data)
 │   ├── src/app/
 │   │   ├── (marketing)/              # / — landing page; marketing.css is the shared editorial layer

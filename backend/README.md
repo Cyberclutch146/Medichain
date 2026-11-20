@@ -40,11 +40,22 @@ Tests use an in-memory SQLite database and self-signed test tokens; no Supabase 
 | `GET` | `/doctor/patients` | doctor | Patients with an active grant |
 | `GET` | `/doctor/patients/{id}/documents` | doctor | The reports that patient shared |
 
+| `POST` | `/documents/{id}/confirm` | owner (patient) | Confirms the report and writes `keccak256(sha256 ‖ salt)` on chain once; an outage leaves `registration_pending`, and confirming again retries |
+| `GET` | `/documents/{id}/verification` | owner, doctor with active consent | Salt, commitment, transaction, and a live read of the contract (logged) |
+
 **Encryption:** each file gets its own AES-256-GCM key, wrapped with `MASTER_KEK`; the commitment salt is wrapped the same way. Storage only ever sees ciphertext (Supabase Storage when `SUPABASE_SERVICE_KEY` is set, else the local `storage/` folder).
 
 **Access control and audit:** every document read goes through `app/core/policy.py` and writes an `access_events` row in the same transaction, before any data leaves. Events are hash-chained per patient (`event_hash = sha256(prev_hash ‖ canonical(event))`; Postgres serialises appends with an advisory lock). A missing document and someone else's document get the same `404`, so existence is never revealed. Doctors read only what an active, unrevoked, unexpired consent covers; admins have no document access.
 
 Roles (`patient`, `doctor`, `lab`, `admin`) come only from the token's `app_metadata.role`, which Supabase lets the server set and the user cannot. Anything else maps to `patient`.
+
+## Chain (web3)
+
+- **Contract:** [`contracts/DocumentRegistry.sol`](../contracts/DocumentRegistry.sol), compiled to `contracts/DocumentRegistry.json` (ABI + bytecode), which the API loads at runtime. Only allowed registrars (the API's relayer) can register; zero and duplicate commitments revert; the owner can anchor audit-log roots. No PHI, identities or consent on chain.
+- **Tests** run the contract on an in-process EVM (`eth-tester` + `py-evm`), so no node or testnet is needed: `tests/test_contract.py`, `tests/test_chain.py`.
+- **After editing the contract:** `uv run python scripts/compile_contract.py` (a test fails if the JSON is stale).
+- **Deploy to Polygon Amoy:** fund a testnet-only key from a faucet, then `CHAIN_RPC_URL=… RELAYER_PRIVATE_KEY=… uv run python scripts/deploy_contract.py` and put the printed `REGISTRY_ADDRESS` in `.env`.
+- **Checking a file** (what the browser verifier will do): download the file and `GET /verification`, compute `keccak256(sha256(file) ‖ salt)`, and call `verify(commitment)` on the contract directly, without trusting this API.
 
 ## Changing the schema
 

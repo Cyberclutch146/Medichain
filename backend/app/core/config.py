@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     storage_dir: str = "storage"
     max_upload_bytes: int = 15 * 1024 * 1024
 
+    # Chain registration (Polygon Amoy, chain 80002). All three must be set, else documents stay
+    # "registration_pending". The relayer key is a hot wallet: fund it with testnet MATIC only.
+    chain_rpc_url: str | None = None
+    relayer_private_key: str | None = None
+    registry_address: str | None = None
+    chain_network: str = "polygon-amoy"
+
 
 @lru_cache
 def get_settings() -> Settings:

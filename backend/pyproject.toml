@@ -15,10 +15,15 @@ dependencies = [
   "cryptography>=44",
   "python-multipart>=0.0.18",
   "httpx>=0.28",
+  "web3>=7.6",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.3"]
+dev = [
+    "eth-tester[py-evm]>=0.14.0b1",
+    "py-solc-x>=2.0",
+    "pytest>=8.3",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -26,3 +31,5 @@ addopts = "-q"
 
 [tool.uv]
 package = false
+# safe-pysha3 needs a C compiler; eth-hash falls back to pycryptodome (installed with web3).
+override-dependencies = ["safe-pysha3; sys_platform == 'never'"]

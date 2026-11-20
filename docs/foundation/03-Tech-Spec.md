@@ -510,6 +510,8 @@ contract DocumentRegistry is Ownable {
 ```
 
 > [!WARNING]
+> **As built (20 Nov 2026):** [`contracts/DocumentRegistry.sol`](../../contracts/DocumentRegistry.sol) differs from this sketch. `register()` is limited to allowed `registrars` (the relayer); zero and duplicate commitments revert with custom errors; `anchorRoot()` stores roots; there's no OpenZeppelin dependency. It is compiled with py-solc-x and tested from the backend's pytest suite on an in-process EVM (eth-tester), not Hardhat. Still open: pause switch, ownership transfer, EIP-712 `registerSigned`.
+>
 > This is a design sketch, not audited code. Add: pause switch, tests for duplicate/zero commitments, and `registerSigned(commitment, issuedAt, signature)` EIP-712 variant for lab/doctor signing. Also: `register()` does not enforce `issuers[msg.sender]`, and `anchorRoot()` should store roots, not only emit events (pros-and-cons #4–6). Until signed issuance exists, the UI uses the [trust ladder](../ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui) and never claims origin for unsigned uploads.
 
 ### 9.3 Registration & Verification Flow

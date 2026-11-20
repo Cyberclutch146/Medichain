@@ -83,3 +83,18 @@ class ConsentDocument(Base):
 
     consent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("consents.id"), primary_key=True)
     document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), primary_key=True)
+
+
+class ChainRegistration(Base):
+    """Where and when a document's commitment was written on chain (one per document)."""
+
+    __tablename__ = "chain_registrations"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), unique=True)
+    network: Mapped[str] = mapped_column(String(32))
+    contract: Mapped[str] = mapped_column(String(42))
+    tx_hash: Mapped[str | None] = mapped_column(String(66))  # None when found already registered on chain
+    block: Mapped[int | None] = mapped_column(Integer)
+    block_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
