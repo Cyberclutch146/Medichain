@@ -1,0 +1,170 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { Header } from '../../components/Header';
+import { TrendSheet } from '../../components/doctor/TrendSheet';
+import { SourceDialog } from '../../components/doctor/SourceDialog';
+import { SealMark } from '../../components/marketing/marks';
+import { formatDay } from '../../lib/consent';
+import * as api from '../../lib/api';
+
+type DoctorTab = 'summary' | 'reports';
+
+const live = Boolean(api.API_URL);
+const { plural, errorMessage } = api;
+const loadAsDoctor: (documentId: string) => ReturnType<typeof api.fetchOriginal> = (id) => api.fetchOriginal(id, 'doctor');
+
+/**
+ * The doctor's workspace (Implementation Plans slice 7): patients who shared their record, and
+ * for one of them the one-page summary and the shared reports. Live data only; every read here
+ * lands in the patient's access log.
+ */
+export default function DoctorPage() {
+  const [tab, setTab] = useState<DoctorTab>('summary');
+  const [doctor, setDoctor] = useState<{ name: string; patients: api.DoctorPatient[] } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [file, setFile] = useState<api.PatientFile | null>(null);
+  const [error, setError] = useState<string | null>(live ? null : 'The doctor’s view needs the local API. Set NEXT_PUBLIC_API_URL in frontend/.env.local.');
+  const [source, setSource] = useState<api.SheetSource | null>(null);
+
+  useEffect(() => {
+    if (!live) return;
+    api
+      .loadDoctor()
+      .then((d) => {
+        setDoctor(d);
+        setSelected(d.patients[0]?.id ?? null);
+      })
+      .catch((e) => setError(errorMessage(e)));
+  }, []);
+
+  useEffect(() => {
+    if (!selected) return;
+    let gone = false; // a slower answer for the previous patient must not replace this one
+    setFile(null);
+    api
+      .loadPatientFile(selected)
+      .then((f) => !gone && setFile(f))
+      .catch((e) => !gone && setError(errorMessage(e)));
+    return () => {
+      gone = true;
+    };
+  }, [selected]);
+
+  const firstName = file?.name.split(' ')[0] ?? 'the patient';
+  const title = file?.name ?? 'Your patients';
+  const line = error
+    ? error
+    : file
+      ? `Shared with you until ${formatDay(file.accessUntil)}: ${plural(file.reports.length, 'report')}. Every view is logged in ${firstName}’s access log.`
+      : doctor && doctor.patients.length === 0
+        ? 'No patient has shared their record with you yet.'
+        : 'Loading…';
+
+  return (
+    <>
+      <a href="#main" className="mk-skip">
+        Skip to content
+      </a>
+
+      <Header
+        tabs={[
+          { id: 'summary', label: 'Summary' },
+          { id: 'reports', label: 'Reports', badge: file?.reports.length },
+        ]}
+        currentTab={tab}
+        onSelectTab={setTab}
+        userName={doctor?.name ?? ''}
+      >
+        <div className="pb-12 pt-10">
+          <h1 className="mk-display text-[clamp(2.25rem,4.6vw,3.75rem)] font-[360] leading-[0.98] tracking-[-0.03em] text-paper">{title}</h1>
+          <p className="mk-lede mt-5 max-w-[40rem] text-mist">{line}</p>
+        </div>
+      </Header>
+
+      <main id="main" className="mk-paper-grain bg-paper">
+        <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-12 py-14 lg:py-20">
+          {doctor && doctor.patients.length > 0 && (
+            // One patient: on a phone the list would only push the summary below the fold.
+            <nav aria-labelledby="patients-title" className={`col-span-12 lg:col-span-3 ${doctor.patients.length === 1 ? 'hidden lg:block' : ''}`}>
+              <h2 id="patients-title" className="mk-caption font-medium text-muted">
+                Patients
+              </h2>
+              <ul className="mt-2 border-t border-rule-warm">
+                {doctor.patients.map((p) => (
+                  <li key={p.id} className="border-b border-rule-warm">
+                    <button
+                      type="button"
+                      onClick={() => setSelected(p.id)}
+                      aria-current={p.id === selected ? 'true' : undefined}
+                      className={`flex min-h-[56px] w-full flex-col items-start justify-center py-3 text-left transition-colors ${
+                        p.id === selected ? 'text-ink' : 'text-ink-950/70 hover:text-ink'
+                      }`}
+                    >
+                      <span className={`text-[0.9375rem] ${p.id === selected ? 'font-medium' : ''}`}>{p.name}</span>
+                      <span className="mk-caption mk-num text-muted">Until {formatDay(p.accessUntil)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+
+          {file && (
+            <section aria-labelledby="workspace-title" key={tab} className="mc-swap col-span-12 lg:col-span-8 lg:col-start-5">
+              {tab === 'summary' ? (
+                <>
+                  <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+                    Summary
+                  </h2>
+                  <p className="mb-6 mt-2 max-w-[36rem] text-[0.9375rem] leading-relaxed text-ink-950/75">
+                    The latest confirmed value of each test, with the lab’s flag and the change since the one before. Each value links to the report and page it was read from.
+                  </p>
+                  <TrendSheet rows={file.rows} onOpenSource={setSource} />
+                </>
+              ) : (
+                <>
+                  <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+                    Shared reports
+                  </h2>
+                  <ul className="mt-6 border-t border-rule-warm">
+                    {file.reports.map((r) => (
+                      <li key={r.id} className="border-b border-rule-warm">
+                        <button
+                          type="button"
+                          onClick={() => setSource({ documentId: r.id, title: r.title, page: 1 })}
+                          aria-label={`Open ${r.title}, issued ${r.displayDate}, ${r.sealed ? 'sealed' : 'not yet confirmed by the patient'}`}
+                          className="grid min-h-[64px] w-full grid-cols-12 items-center gap-x-4 py-4 text-left transition-colors hover:bg-paper-2"
+                        >
+                          <span className="mk-caption mk-num col-span-4 font-code text-muted sm:col-span-3">{r.displayDate}</span>
+                          <span className="col-span-8 text-[0.9375rem] text-ink sm:col-span-6">{r.title}</span>
+                          <span className={`col-span-12 mt-1 flex items-center gap-1.5 text-[0.8125rem] font-medium sm:col-span-3 sm:mt-0 sm:justify-end ${r.sealed ? 'text-verdigris-deep' : 'text-muted'}`}>
+                            {r.sealed ? <SealMark size={20} animate={false} /> : null}
+                            {r.sealed ? 'Sealed' : 'Not confirmed yet'}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+
+      <SourceDialog source={source} load={loadAsDoctor} onClose={() => setSource(null)} />
+
+      <footer className="mk-on-dark bg-ink-950 text-mist">
+        <div className="mk-container mk-caption py-8">
+          <p>
+            MediChain prototype with synthetic patient data.{' '}
+            <a href="/dashboard" className="underline decoration-mist/50 underline-offset-4 hover:text-paper">
+              See the patient’s view (demo)
+            </a>
+          </p>
+        </div>
+      </footer>
+    </>
+  );
+}

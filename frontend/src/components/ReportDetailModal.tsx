@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { LabReport, LabResultItem } from '../types';
-import { AlertTriangle, Check, Stethoscope, X } from 'lucide-react';
-import { formatDay } from '../lib/consent';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { LabReport, LabResultItem, ReviewItem } from '../types';
+import { ReviewValues } from './ReviewValues';
+import { AlertTriangle, Check, Minus, Stethoscope, X } from 'lucide-react';
+import { formatDay, shortName } from '../lib/consent';
 import { parseRange, rangeBar } from '../lib/range';
 import { Arrow, SealMark } from './marketing/marks';
 
@@ -16,11 +17,55 @@ interface ReportDetailModalProps {
   /** Why the last action was refused (e.g. sharing while consent is paused). */
   notice?: string | null;
   onManageConsent?: () => void;
+  doctorName?: string;
+  /** Live data: fetches the stored file. Without it, the original view shows the mock header. */
+  loadOriginal?: LoadFile;
+  /** Live data: with these, an unsealed report opens on its values to check, with confirm as the action. */
+  onCorrect?: (item: ReviewItem, value: number) => Promise<void>;
+  /** Resolves with a note to show when the confirm went through but the seal is still waiting. */
+  onConfirm?: (report: LabReport) => Promise<string | void>;
 }
 
-const STATUS: Record<LabResultItem['status'], { text: string; marker: string; Icon: typeof Check }> = {
+export type LoadFile = (documentId: string) => Promise<{ url: string; type: string }>;
+
+/**
+ * The stored file itself, fetched once per document (each fetch is a logged download); the
+ * object URL is freed after. `page` opens a PDF at the cited page.
+ */
+export function OriginalFile({ documentId, title, load, page }: { documentId: string; title: string; load: LoadFile; page?: number }) {
+  const [file, setFile] = useState<{ url: string; type: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let url: string | null = null;
+    let gone = false;
+    load(documentId)
+      .then((f) => {
+        url = f.url;
+        if (gone) URL.revokeObjectURL(f.url);
+        else setFile(f);
+      })
+      .catch((e) => !gone && setError(e instanceof Error ? e.message : 'The file could not be opened.'));
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+    // Not on `load`: it is often an inline arrow, and each refetch would log another download.
+  }, [documentId]);
+
+  if (error) return <p role="alert" className="mt-6 text-[0.9375rem] text-vermilion">{error}</p>;
+  if (!file) return <p className="mt-6 text-[0.9375rem] text-muted">Opening the original…</p>;
+  return file.type.startsWith('image/') ? (
+    <img src={file.url} alt={`Original of ${title}`} className="mc-swap mt-6 w-full rounded-[3px] bg-white" />
+  ) : (
+    <iframe src={page ? `${file.url}#page=${page}` : file.url} title={`Original of ${title}`} className="mc-swap mt-6 h-[60vh] w-full rounded-[3px] bg-white" />
+  );
+}
+
+export const STATUS: Record<LabResultItem['status'], { text: string; marker: string; Icon: typeof Check }> = {
   Normal: { text: 'text-verdigris-deep', marker: 'bg-verdigris', Icon: Check },
   High: { text: 'text-vermilion', marker: 'bg-vermilion', Icon: AlertTriangle },
+  Low: { text: 'text-vermilion', marker: 'bg-vermilion', Icon: AlertTriangle },
+  'Not flagged': { text: 'text-muted', marker: 'bg-muted', Icon: Minus },
   'Doctor Review': { text: 'text-amber-deep', marker: 'bg-amber', Icon: Stethoscope },
 };
 
@@ -61,12 +106,36 @@ export function ReportDetailModal({
   onShareWithDoctor,
   notice,
   onManageConsent,
+  doctorName,
+  loadOriginal,
+  onCorrect,
+  onConfirm,
 }: ReportDetailModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const lastReport = useRef<LabReport | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   if (report) lastReport.current = report;
   const shown = report ?? lastReport.current; // keep content during the exit transition
+  const blockedId = useId();
+  const reviewing = Boolean(shown?.review && onConfirm && onCorrect);
+  const blocked = Boolean(shown?.review?.some((i) => i.needsReview));
+  useEffect(() => setConfirmError(null), [shown?.id]);
+
+  const confirm = async () => {
+    if (!shown || !onConfirm) return;
+    setConfirming(true);
+    setConfirmError(null);
+    try {
+      const note = await onConfirm(shown);
+      if (note) setConfirmError(note);
+    } catch (e) {
+      setConfirmError(e instanceof Error ? e.message : 'The report could not be sealed.');
+    } finally {
+      setConfirming(false);
+    }
+  };
 
   useEffect(() => {
     const dialog = ref.current;
@@ -113,7 +182,9 @@ export function ReportDetailModal({
             </button>
           </div>
 
-          {showOriginal ? (
+          {showOriginal && loadOriginal ? (
+            <OriginalFile documentId={shown.id} title={shown.title} load={loadOriginal} />
+          ) : showOriginal ? (
             <div className="mc-swap mt-6 rounded-[3px] bg-white p-5 tabular-nums">
               <p className="mk-caption text-muted">Original document</p>
               <p className="mk-display mt-2 text-[1.125rem]">{shown.labName}</p>
@@ -127,6 +198,9 @@ export function ReportDetailModal({
                 <p className="mt-2 text-[1rem] leading-relaxed text-ink-950/90">{shown.summary}</p>
               </div>
 
+              {reviewing ? (
+                <ReviewValues items={shown.review ?? []} onCorrect={onCorrect!} />
+              ) : (
               <div className="mt-8">
                 <h3 className="mk-caption font-medium text-muted">Results</h3>
                 {shown.keyBiomarkers.length === 0 ? (
@@ -143,7 +217,7 @@ export function ReportDetailModal({
                             <div>
                               <p className="text-[0.9375rem] text-ink">{item.name}</p>
                               <p className="mk-caption mk-num text-muted">
-                                Lab range {item.referenceRange} {item.unit}
+                                {item.referenceRange ? `Lab range ${item.referenceRange} ${item.unit}` : 'No range printed'}
                               </p>
                             </div>
                             <div className="text-right">
@@ -163,6 +237,7 @@ export function ReportDetailModal({
                   </ul>
                 )}
               </div>
+              )}
             </div>
           )}
 
@@ -170,7 +245,7 @@ export function ReportDetailModal({
             {shown.verifiedAuthentic && shown.receipt ? (
               <p className="mk-caption flex items-center gap-2 font-medium text-verdigris-deep">
                 <SealMark size={22} animate={false} />
-                Sealed on Polygon Amoy, block <span className="mk-num font-code">{shown.receipt.blockNumber.toLocaleString('en-IN')}</span>
+                Sealed on {shown.receipt.networkName}, block <span className="mk-num font-code">{shown.receipt.blockNumber.toLocaleString('en-IN')}</span>
               </p>
             ) : (
               <p className="mk-caption flex items-center gap-2 font-medium text-muted">
@@ -187,6 +262,13 @@ export function ReportDetailModal({
               </button>
             )}
           </div>
+
+          {confirmError && (
+            <p role="alert" className="mc-swap mt-5 flex items-start gap-2 text-[0.9375rem] text-amber-deep">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+              {confirmError}
+            </p>
+          )}
 
           {notice && (
             <div role="alert" className="mc-swap mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.9375rem] text-amber-deep">
@@ -206,10 +288,30 @@ export function ReportDetailModal({
             <button type="button" onClick={() => setShowOriginal(!showOriginal)} className="mk-btn mk-btn--ghost-light">
               {showOriginal ? 'Back to the summary' : 'See the original'}
             </button>
-            <button type="button" onClick={() => onShareWithDoctor(shown)} className="mk-btn mk-btn--dark">
-              Share with Dr. Rao
-              <Arrow size={16} />
-            </button>
+            {reviewing ? (
+              <div className="flex flex-col items-stretch gap-1 sm:items-end">
+                <button
+                  type="button"
+                  onClick={confirm}
+                  disabled={blocked || confirming}
+                  aria-describedby={blocked ? blockedId : undefined}
+                  className="mk-btn mk-btn--dark disabled:opacity-60"
+                >
+                  {confirming ? 'Sealing…' : 'Confirm and seal'}
+                  <Arrow size={16} />
+                </button>
+                {blocked && (
+                  <span id={blockedId} className="mk-caption text-muted">
+                    Fix the marked value first.
+                  </span>
+                )}
+              </div>
+            ) : (
+              <button type="button" onClick={() => onShareWithDoctor(shown)} className="mk-btn mk-btn--dark">
+                Share with {shortName(doctorName ?? 'your doctor')}
+                <Arrow size={16} />
+              </button>
+            )}
           </div>
         </>
       )}

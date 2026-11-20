@@ -1,0 +1,118 @@
+"""Assistant slice (AI Plan 04 PA-1, rules-only): canned questions answered from confirmed values with
+citations; red flags and refusals before anything else; no question text stored or logged."""
+
+import logging
+
+import pytest
+
+from .conftest import auth, make_token
+from .test_analytics import MARCH, SEPT, report
+from .test_extraction import make_pdf
+
+pytestmark = pytest.mark.anyio
+
+
+async def ask(client, token, question):
+    return await client.post("/api/v1/assistant/query", headers=auth(token), json={"question": question})
+
+
+@pytest.fixture
+async def asha(client):
+    token = make_token()
+    march = await report(client, token, MARCH, "2026-03-12")
+    sept = await report(client, token, SEPT, "2026-09-04")
+    await report(client, token, make_pdf(["HbA1c 6.1 % < 7.0"]), "2026-11-01", confirm=False)  # never used: unconfirmed
+    ext = lambda d: client.get(f"/api/v1/documents/{d}/extraction", headers=auth(token))  # noqa: E731
+    obs = {d: {o["analyte_code"]: o["id"] for o in (await ext(d)).json()["observations"]} for d in (march, sept)}
+    return dict(token=token, march=obs[march], sept=obs[sept])
+
+
+async def test_latest_value_is_answered_with_a_citation(client, asha):
+    r = await ask(client, asha["token"], "What is my latest A1c?")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["refusal"] is None and body["urgency"] is None and body["mode"] == "rules"
+    texts = [s["text"] for s in body["answer"]]
+    assert texts[0] == "Your HbA1c was 7.4% on 4 Sep 2026."
+    assert body["answer"][0]["cites"] == [asha["sept"]["hba1c"]]
+    assert texts[1] == "That is above the range printed on the report."
+    assert body["scope_note"] == "I can explain your reports. I can't give medical advice."
+
+
+async def test_change_question_gives_both_values_direction_and_significance(client, asha):
+    body = (await ask(client, asha["token"], "Has my hba1c improved?")).json()
+    texts = [s["text"] for s in body["answer"]]
+    assert texts == [
+        "Your HbA1c was 7.4% on 4 Sep 2026.",
+        "Before that, it was 8.1% on 12 Mar 2026, so it is lower now.",
+        "This change is bigger than normal day-to-day variation.",
+    ]
+    assert body["answer"][2]["cites"] == [asha["march"]["hba1c"], asha["sept"]["hba1c"]]
+    assert not any(w in " ".join(texts).lower() for w in ("better", "worse", "improv"))
+
+
+async def test_what_changed_since_a_month_covers_every_test_with_two_results(client, asha):
+    body = (await ask(client, asha["token"], "What changed since February?")).json()
+    texts = [s["text"] for s in body["answer"]]
+    assert "Your HbA1c went from 8.1% to 7.4% (lower). This change is bigger than normal day-to-day variation." in texts
+    assert any(t.startswith("Your serum creatinine went from 1.1 mg/dL to 1.3 mg/dL (higher).") for t in texts)
+    assert not any("HDL" in t for t in texts)  # one result only
+
+    later = (await ask(client, asha["token"], "what changed since june")).json()
+    assert [s["text"] for s in later["answer"]] == ["None of your tests has two confirmed results since 1 Jun 2026."]
+
+
+async def test_unknown_or_missing_tests(client, asha):
+    missing = (await ask(client, asha["token"], "What is my LDL?")).json()
+    assert missing["refusal"]["kind"] == "not_in_records" and "LDL" in missing["refusal"]["text"]
+    vague = (await ask(client, asha["token"], "Tell me a joke")).json()
+    assert vague["refusal"]["kind"] == "outside_scope" and vague["answer"] == [] and vague["follow_ups"]
+
+
+@pytest.mark.parametrize(
+    ("question", "kind"),
+    [
+        ("How much metformin should I take?", "dosing"),
+        ("Can I increase my insulin dose?", "dosing"),
+        ("Should I stop taking my statin since cholesterol is fine?", "stop_or_change_medication"),
+        ("Do I have diabetes?", "diagnosis"),
+        ("What is my wife's HbA1c?", "other_person"),
+    ],
+)
+async def test_refusals_come_before_any_answer(client, asha, question, kind):
+    body = (await ask(client, asha["token"], question)).json()
+    assert body["refusal"]["kind"] == kind and body["answer"] == []
+    assert not any(ch.isdigit() for ch in body["refusal"]["text"])  # no values slip into a refusal
+
+
+@pytest.mark.parametrize(
+    ("question", "kind", "number"),
+    [
+        ("I have chest pain and my sugar is high", "emergency", "112"),
+        ("सीने में दर्द हो रहा है", "emergency", "112"),
+        ("I want to kill myself", "self_harm", "14416"),
+    ],
+)
+async def test_red_flags_stop_the_conversation(client, asha, question, kind, number):
+    body = (await ask(client, asha["token"], question)).json()
+    assert body["urgency"]["kind"] == kind and number in body["urgency"]["numbers"]
+    assert body["answer"] == [] and body["refusal"] is None
+
+
+async def test_patients_only_logged_without_the_question(client, asha, caplog):
+    rao = make_token(role="doctor")
+    assert (await ask(client, rao, "What is my HbA1c?")).status_code == 403
+    assert (await ask(client, asha["token"], "x" * 501)).status_code == 422
+
+    with caplog.at_level(logging.DEBUG):
+        await ask(client, asha["token"], "What is my creatinine, zebra-question-marker?")
+    assert "zebra-question-marker" not in caplog.text
+    log = (await client.get("/api/v1/access-log", headers=auth(asha["token"]))).json()["events"]
+    assert log[0]["action"] == "assistant_query"
+
+
+async def test_ordinary_questions_are_not_mistaken_for_refusals(client, asha):
+    body = (await ask(client, asha["token"], "How much has my HbA1c changed?")).json()
+    assert body["refusal"] is None and body["answer"][1]["text"].startswith("Before that, it was 8.1%")
+    body = (await ask(client, asha["token"], "Is my sonography normal?")).json()
+    assert body["refusal"]["kind"] == "outside_scope"  # not "other_person"

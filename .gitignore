@@ -35,3 +35,10 @@ yarn-error.log*
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Python (backend)
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+/backend/storage/

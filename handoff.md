@@ -27,6 +27,52 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 
 ---
 
+## 1d. Backend slices 1–4 (20 Nov, branch `claude/backend`)
+
+`backend/` now exists: FastAPI + SQLAlchemy 2 async + Alembic, 47 pytest tests. Read [backend/README.md](./backend/README.md) first.
+
+1. **Auth and users:**
+   - Supabase token verification (HS256 secret or JWKS).
+   - The role comes only from `app_metadata.role`.
+   - `POST /auth/session/exchange`, `GET/PATCH /me`.
+2. **Documents:**
+   - AES-256-GCM per file, with the key wrapped by `MASTER_KEK`.
+   - Type checked by magic bytes.
+   - `core/policy.py` is the single gate.
+   - `access_events` are hash-chained per patient.
+   - No PHI in logs: SQLAlchemy `hide_parameters`, and the aiosqlite DEBUG log is silenced.
+3. **Consent:**
+   - grant (all reports, or a list, ≤ 90 days), revoke, and lists;
+   - the access log with `chain_intact`;
+   - the doctor's patient and document views.
+4. **Chain:**
+   - `contracts/DocumentRegistry.sol` (registrar-only `register`, stored roots).
+   - `POST /documents/{id}/confirm` registers once; an outage leaves `registration_pending`.
+   - `GET /documents/{id}/verification` returns the salt, commitment, transaction and a live contract read.
+   - Tested on eth-tester and py-evm. `safe-pysha3` is overridden away because it needs a C compiler.
+
+**Gotchas:**
+- Tests use in-memory SQLite (`StaticPool`), so timestamps come back without a zone. Use `policy.aware()`.
+- Make every commit conditional on `uv run pytest` passing, without piping it through `tail`. A failing test slipped through once that way.
+- A long bash heredoc broke the shell tool. Write files with the Write tool.
+
+5. **Extraction (slice 5):** rule-based reading of text PDFs into `observations`, with page, box, lab flag, `needs_review` (unexpected unit or implausible value), `PATCH /observations/{id}` keeping `observation_revisions`, and confirm blocked until everything is reviewed. Also fixed: `documents.status` was `VARCHAR(16)`, too short for `registration_pending` on Postgres, and pdfminer's DEBUG log leaked report text.
+6. **Analytics (slice 6):** `GET /analytics/series` (one test's confirmed values over time; a doctor sees only shared reports via `policy.readable_scope`) and `GET /analytics/compare` (shared tests with exact decimal deltas). Both logged.
+7. **Doctor summary (slice 7):** `GET /doctor/patients/{id}/summary`, deterministic facts per test (latest, previous, change, sources), lab-flagged first, consent-scoped and logged. No PDF export yet.
+8. **Significance (slice 8):** `GET /analytics/significance`, Reference Change Value per AI Plan 02 LB-1 (symmetric, or log-normal above 10 % CV_I), with fixed patient and clinician wording. CVs are demo values marked `[VERIFY]` in `extraction.CATALOG`; lab comparability is unknown (`same_lab: null`) until labs are stored.
+9. **Assistant, rules-only (slice 9):** `POST /assistant/query` (patients). Red flags, then refusal classes, then canned answers (latest value, change with RCV, "what changed since <month>") built from confirmed values with observation citations. No question text stored or logged. No LLM: the gateway, `model_runs` and gold set come first.
+10. **Local demo:** `DEV_LOGIN=true` adds `POST /dev/token` for the demo patient and doctor (`app/dev.py`, fixed ids); `CHAIN_RPC_URL=memory` runs the registry on an in-process EVM, replayed at startup; `scripts/seed_demo.py` fills a running API with four synthetic reports and a consent. Both settings are refused unless the database is SQLite. The frontend still reads mock data and doesn't call the API.
+11. **Dashboard on the API:** with `NEXT_PUBLIC_API_URL` set, `/dashboard` signs in as the demo patient (`lib/api.ts`) and shows the API's reports (confirmed values only), HbA1c series, receipts, original files, consents and access log; upload, grant, stop and share call the API. Unset, it stays on mock data. Consents now carry `grantee_name`; document timestamps are returned in UTC.
+12. **Review and confirm:** an unsealed report opens on its values (`ReviewValues.tsx`): marked ones open a correction field with the API's reason, any can be fixed (`PATCH /observations/{id}` in the expected unit, which extraction now returns as `expected_unit`), and "Confirm and seal" stays disabled until nothing is marked. A pending chain shows a retry note.
+13. **Doctor's view:** `/doctor` signs in as the demo doctor: patient list, access banner, a Summary tab (`TrendSheet.tsx`: latest value, lab flag, change, every value opening its source PDF at the cited page via `SourceDialog.tsx`) and a Reports tab. `Header` now takes its tabs and user name. Also fixed: concurrent appends forked the access-log hash chain on SQLite (only Postgres had a lock); `audit.record` now takes the SQLite write lock first (`tests/test_audit.py`). The original file is fetched once per document, not on every render.
+
+**Not built yet:**
+- model gateway and `model_runs`, OCR and model extraction, the cited narrative brief, the LLM assistant;
+- background workers and registration retry (only a manual re-confirm);
+- rate limiting, `Idempotency-Key`, lab issuance;
+- frontend: sign-in, compare (patient and doctor), the assistant, significance lines on the doctor's sheet.
+- The Supabase Storage path and the Amoy deployment are untested against real services.
+
 ## 1c. Privacy helix on the landing page (19 Nov, branch `claude/privacy-helix`)
 
 - **Source:** a design handoff ("DNA strand landing page animation"), adapted rather than dropped in. The original element, its prompt and its thumbnail are archived in `docs/reference/design-handoffs/dna-helix/`. Its foreign "Classical" design system, preview page and runtime were not committed.

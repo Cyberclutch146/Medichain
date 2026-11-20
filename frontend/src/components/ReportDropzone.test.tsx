@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ReportDropzone, checkReportFile } from './ReportDropzone';
+import { ReportDropzone, checkReportFile, toUnverifiedReport } from './ReportDropzone';
 import { axeViolations } from '../test/axe';
 
 const file = (name: string, type: string, size = 1024) => new File([new Uint8Array(size)], name, { type });
@@ -12,31 +12,41 @@ function dropOn(files: File[]) {
 
 describe('ReportDropzone', () => {
   it('rejects a dropped non-report file and adds nothing', () => {
-    const onReportAdded = vi.fn();
-    render(<ReportDropzone onReportAdded={onReportAdded} />);
+    const onAddFile = vi.fn();
+    render(<ReportDropzone onAddFile={onAddFile} />);
     dropOn([file('setup.exe', 'application/x-msdownload')]);
     expect(screen.getByRole('alert').textContent).toContain('setup.exe');
-    expect(onReportAdded).not.toHaveBeenCalled();
+    expect(onAddFile).not.toHaveBeenCalled();
   });
 
-  it('adds a dropped PDF as unverified, with no receipt and no values', () => {
-    const onReportAdded = vi.fn();
-    render(<ReportDropzone onReportAdded={onReportAdded} />);
+  it('hands a dropped PDF over and confirms it once added', async () => {
+    const onAddFile = vi.fn();
+    render(<ReportDropzone onAddFile={onAddFile} />);
     dropOn([file('panel.pdf', 'application/pdf')]);
-    expect(onReportAdded).toHaveBeenCalledTimes(1);
-    const report = onReportAdded.mock.calls[0][0];
+    expect(onAddFile).toHaveBeenCalledTimes(1);
+    expect(onAddFile.mock.calls[0][0].name).toBe('panel.pdf');
+    expect(await screen.findByText(/not verified yet/)).toBeTruthy();
+  });
+
+  it('shows why an upload failed', async () => {
+    render(<ReportDropzone onAddFile={() => Promise.reject(new Error('The file is larger than the upload limit'))} />);
+    dropOn([file('panel.pdf', 'application/pdf')]);
+    expect((await screen.findByRole('alert')).textContent).toContain('upload limit');
+  });
+
+  it('builds an unverified mock report with no receipt and no values', () => {
+    const report = toUnverifiedReport(file('panel.pdf', 'application/pdf'));
     expect(report).toMatchObject({ title: 'panel', verifiedAuthentic: false, keyBiomarkers: [] });
     expect(report.receipt).toBeUndefined();
-    expect(screen.getByText(/not verified yet/)).toBeTruthy();
   });
 
   it('checks size and falls back to the extension when the browser gives no type', () => {
     expect(checkReportFile(file('scan.jpg', ''))).toBeNull();
-    expect(checkReportFile(file('huge.pdf', 'application/pdf', 21 * 1024 * 1024))).toMatch(/larger than 20 MB/);
+    expect(checkReportFile(file('big.pdf', 'application/pdf', 16 * 1024 * 1024))).toMatch(/larger than 15 MB/); // the API's limit
   });
 
   it('has no axe violations (no nested interactive controls)', async () => {
-    const { container } = render(<ReportDropzone onReportAdded={() => {}} />);
+    const { container } = render(<ReportDropzone onAddFile={() => {}} />);
     expect(await axeViolations(container)).toEqual([]);
   });
 });

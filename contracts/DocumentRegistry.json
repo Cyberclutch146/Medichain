@@ -1,0 +1,243 @@
+{
+  "contractName": "DocumentRegistry",
+  "solc": "0.8.24",
+  "abi": [
+    {
+      "inputs": [],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "AlreadyRegistered",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotOwner",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotRegistrar",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroCommitment",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "registrar",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        }
+      ],
+      "name": "Registered",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "registrar",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "bool",
+          "name": "allowed",
+          "type": "bool"
+        }
+      ],
+      "name": "RegistrarSet",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        }
+      ],
+      "name": "RootAnchored",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "root",
+          "type": "bytes32"
+        }
+      ],
+      "name": "anchorRoot",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "name": "entries",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "registrar",
+          "type": "address"
+        },
+        {
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        }
+      ],
+      "name": "register",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "registrars",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "name": "roots",
+      "outputs": [
+        {
+          "internalType": "uint64",
+          "name": "",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "registrar",
+          "type": "address"
+        },
+        {
+          "internalType": "bool",
+          "name": "allowed",
+          "type": "bool"
+        }
+      ],
+      "name": "setRegistrar",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "commitment",
+          "type": "bytes32"
+        }
+      ],
+      "name": "verify",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "registered",
+          "type": "bool"
+        },
+        {
+          "internalType": "address",
+          "name": "registrar",
+          "type": "address"
+        },
+        {
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x60a060405234801561000f575f80fd5b503360805260805161059561003a5f395f81816101ae01528181610270015261031501526105955ff3fe608060405234801561000f575f80fd5b5060043610610085575f3560e01c8063ae6dead711610058578063ae6dead7146101e8578063c1bf1dcf1461022a578063c50b037b1461023f578063e1fa8e8414610252575f80fd5b8063267b69221461008957806375e36616146100f157806389aeca76146101775780638da5cb5b146101a9575b5f80fd5b6100c46100973660046104d4565b60016020525f90815260409020546001600160a01b03811690600160a01b900467ffffffffffffffff1682565b604080516001600160a01b03909316835267ffffffffffffffff9091166020830152015b60405180910390f35b6101486100ff3660046104d4565b5f908152600160209081526040918290208251808401909352546001600160a01b038116808452600160a01b90910467ffffffffffffffff169290910182905281151592909190565b6040805193151584526001600160a01b03909216602084015267ffffffffffffffff16908201526060016100e8565b610199610185366004610506565b5f6020819052908152604090205460ff1681565b60405190151581526020016100e8565b6101d07f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b0390911681526020016100e8565b6102116101f63660046104d4565b60026020525f908152604090205467ffffffffffffffff1681565b60405167ffffffffffffffff90911681526020016100e8565b61023d610238366004610526565b610265565b005b61023d61024d3660046104d4565b61030a565b61023d6102603660046104d4565b6103b7565b336001600160a01b037f000000000000000000000000000000000000000000000000000000000000000016146102ae576040516330cd747160e01b815260040160405180910390fd5b6001600160a01b0382165f8181526020818152604091829020805460ff191685151590811790915591519182527fb5e93f625be9cf4b25a2f505df040e38bd35ed584b62730dd64b7eaf145e8c6e910160405180910390a25050565b336001600160a01b037f00000000000000000000000000000000000000000000000000000000000000001614610353576040516330cd747160e01b815260040160405180910390fd5b5f81815260026020908152604091829020805467ffffffffffffffff19164267ffffffffffffffff16908117909155915191825282917fa3d8eabe76baf0e57734818e21fc5f9df5c62422b941e0fbb058d1f2655677a6910160405180910390a250565b335f9081526020819052604090205460ff166103e657604051632ad9535160e01b815260040160405180910390fd5b80610404576040516351bda03d60e01b815260040160405180910390fd5b5f81815260016020526040902054600160a01b900467ffffffffffffffff161561044157604051630ea075bf60e21b815260040160405180910390fd5b6040805180820182523380825267ffffffffffffffff42811660208085018281525f88815260018352879020955186549151909416600160a01b026001600160e01b03199091166001600160a01b03909416939093179290921790935592519182529183917ffd0286aa0a22335699ff2d2a488b4592f04464077944d9b804e7f7cd61dcb538910160405180910390a350565b5f602082840312156104e4575f80fd5b5035919050565b80356001600160a01b0381168114610501575f80fd5b919050565b5f60208284031215610516575f80fd5b61051f826104eb565b9392505050565b5f8060408385031215610537575f80fd5b610540836104eb565b915060208301358015158114610554575f80fd5b80915050925092905056fea2646970667358221220dbddfe950a83f449db50f7466b6f7930bea520270601945a7179d04a6cb6470a64736f6c63430008180033"
+}

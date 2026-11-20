@@ -6,53 +6,61 @@ import { LabReport } from '../types';
 import { Arrow } from './marketing/marks';
 
 interface ReportDropzoneProps {
-  onReportAdded: (newReport: LabReport) => void;
+  /** Called with a checked file; a rejected promise shows its message on the panel. */
+  onAddFile: (file: File) => void | Promise<void>;
 }
 
 const ACCEPTED_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 const ACCEPTED_EXT = /\.(pdf|png|jpe?g)$/i;
-const MAX_BYTES = 20 * 1024 * 1024; // [ASSUMPTION] 20 MB per report
+const MAX_BYTES = 15 * 1024 * 1024; // the API's limit (backend MAX_UPLOAD_BYTES)
 
 /** Returns a reason the file can't be added, or null. `accept` only filters the picker, never a drop. */
 export function checkReportFile(file: File): string | null {
   const typeOk = ACCEPTED_TYPES.includes(file.type) || (file.type === '' && ACCEPTED_EXT.test(file.name));
   if (!typeOk) return `“${file.name}” isn’t a PDF or image. Add a PDF, PNG or JPEG of the report.`;
-  if (file.size > MAX_BYTES) return `“${file.name}” is larger than 20 MB. Add a smaller scan or the lab’s PDF.`;
+  if (file.size > MAX_BYTES) return `“${file.name}” is larger than 15 MB. Add a smaller scan or the lab’s PDF.`;
   return null;
 }
 
 /**
- * Prototype: the report is added to the vault immediately and marked unverified. There is no
- * simulated encryption or anchoring step; real pipeline stages arrive with the backend
- * (Design Plan 03 §5.2 "Upload stages", driven by server events).
+ * Mock data only: the report is added to the vault immediately and marked unverified. With the
+ * API, the file is uploaded and the dashboard reloads the record instead.
  */
-function toUnverifiedReport(file: File): LabReport {
+export function toUnverifiedReport(file: File): LabReport {
   return {
     id: `rep-${Date.now()}`,
     title: file.name.replace(/\.[^/.]+$/, '') || 'Lab report',
     date: new Date().toISOString().split('T')[0],
     displayDate: 'Today',
     labName: 'Lab not identified yet',
-    summary: 'Values have not been read yet, and the lab’s signature has not been checked.',
+    summary: 'Values have not been read yet, and the report is not sealed.',
     verifiedAuthentic: false,
     keyBiomarkers: [],
   };
 }
 
 /** A dashed slip: the screen's one primary action. Drop anywhere on it, or choose a file. */
-export function ReportDropzone({ onReportAdded }: ReportDropzoneProps) {
+export function ReportDropzone({ onAddFile }: ReportDropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
 
-  const addFile = (file: File) => {
+  const addFile = async (file: File) => {
     const problem = checkReportFile(file);
     setError(problem);
-    if (problem) return;
-    setLastAdded(file.name);
-    onReportAdded(toUnverifiedReport(file));
+    if (problem || busy) return;
+    setBusy(true);
+    try {
+      await onAddFile(file);
+      setLastAdded(file.name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `“${file.name}” could not be added.`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -77,7 +85,7 @@ export function ReportDropzone({ onReportAdded }: ReportDropzoneProps) {
         Add a report
       </h2>
       <p id={hintId} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-950/75 [text-wrap:pretty]">
-        PDF, PNG or JPEG up to 20 MB. A new report stays unverified until the lab’s signature is checked.
+        PDF, PNG or JPEG up to 15 MB. A new report isn’t sealed until its values are confirmed.
       </p>
 
       <input
@@ -95,8 +103,15 @@ export function ReportDropzone({ onReportAdded }: ReportDropzoneProps) {
       />
 
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <button type="button" onClick={() => fileInputRef.current?.click()} aria-describedby={hintId} className="mk-btn mk-btn--dark">
-          Choose a file
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          aria-describedby={hintId}
+          disabled={busy}
+          aria-busy={busy}
+          className="mk-btn mk-btn--dark disabled:opacity-60"
+        >
+          {busy ? 'Adding…' : 'Choose a file'}
           <Arrow size={16} />
         </button>
         <span className="mk-caption text-muted">or drop it on this panel</span>

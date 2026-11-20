@@ -8,24 +8,27 @@ import { Wordmark } from './marketing/marks';
 
 export type DashboardTab = 'overview' | 'reports' | 'doctor';
 
-interface HeaderProps {
-  currentTab: DashboardTab;
-  onSelectTab: (tab: DashboardTab) => void;
-  reportCount: number;
+export interface HeaderTab<T extends string> {
+  id: T;
+  label: string;
+  /** A count shown beside the label, e.g. the number of reports. */
+  badge?: number;
+}
+
+interface HeaderProps<T extends string> {
+  tabs: HeaderTab<T>[];
+  currentTab: T;
+  onSelectTab: (tab: T) => void;
+  /** Who is signed in, shown at the top right. */
+  userName: string;
   /** Tab-specific headline content shown under the nav. */
   children: ReactNode;
 }
 
-const TABS: { id: DashboardTab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'reports', label: 'Reports' },
-  { id: 'doctor', label: 'Doctor access' },
-];
-
 /** Ink masthead: the landing page's photograph world, nav, and each tab's headline. */
-export function Header({ currentTab, onSelectTab, reportCount, children }: HeaderProps) {
+export function Header<T extends string>({ tabs, currentTab, onSelectTab, userName, children }: HeaderProps<T>) {
   const navRef = useRef<HTMLDivElement>(null);
-  const tabRefs = useRef<Partial<Record<DashboardTab, HTMLButtonElement | null>>>({});
+  const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
   const barRef = useRef<HTMLSpanElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -74,12 +77,12 @@ export function Header({ currentTab, onSelectTab, reportCount, children }: Heade
           <Link href="/" aria-label="MediChain home" className="-m-1 flex min-h-[44px] items-center p-1">
             <Wordmark />
           </Link>
-          <span className="mk-caption text-mist">Asha Sharma</span>
+          <span className="mk-caption text-mist">{userName}</span>
         </div>
 
         <nav aria-label="Dashboard sections" className="relative border-b border-paper/15">
           <div ref={navRef} className="flex gap-0 sm:gap-8">
-            {TABS.map((tab) => {
+            {tabs.map((tab) => {
               const active = tab.id === currentTab;
               return (
                 <button
@@ -95,7 +98,7 @@ export function Header({ currentTab, onSelectTab, reportCount, children }: Heade
                   }`}
                 >
                   {tab.label}
-                  {tab.id === 'reports' && <span className="mk-num font-code text-[0.8125rem] text-mist">{reportCount}</span>}
+                  {tab.badge !== undefined && <span className="mk-num font-code text-[0.8125rem] text-mist">{tab.badge}</span>}
                 </button>
               );
             })}

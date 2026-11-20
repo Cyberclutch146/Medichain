@@ -1,0 +1,206 @@
+"""Assistant slice (AI Plan 04 PA-1), rules-only: the deterministic path AI rule R10 requires when no
+model is available, and the first version shipped. Red flags (PA-6) and refusals come first; then a
+few question types are answered from the patient's confirmed values, every sentence built by code
+(R1) and citing the observations it states (R2). The question is never stored or logged.
+
+shortcut: keyword rules, not an LLM planner; questions outside the canned types get a polite
+"outside scope" with examples. Upgrade with the model gateway, `model_runs` and a gold set (R5, R8)."""
+
+import re
+import uuid
+from datetime import UTC, date, datetime
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.policy import aware, readable_scope
+from app.core.security import require_role
+from app.db.models import Observation, User
+from app.db.session import get_session
+from app.modules import audit
+from app.modules.analytics import PATIENT_TEXT, confirmed, pct_change, rcv, verdict
+from app.modules.extraction import BY_CODE, CATALOG
+
+router = APIRouter(prefix="/assistant", tags=["assistant"])
+
+SCOPE_NOTE = "I can explain your reports. I can't give medical advice."
+
+
+
+def _name(code: str) -> str:
+    """The catalogue name, for use mid-sentence: "Fasting glucose" → "fasting glucose"; "HbA1c" stays."""
+    name = BY_CODE[code].name
+    first = name.split(" ", 1)[0]
+    return name if any(c.isupper() for c in first[1:]) else name[0].lower() + name[1:]
+
+# Everyday words for catalogue tests, beside the aliases labs print.
+EXTRA_ALIASES = {"a1c": "hba1c", "sugar": "glucose_fasting", "glucose": "glucose_fasting", "cholesterol": "cholesterol_total", "kidney function": "egfr"}
+ALIASES = sorted([(alias, a.code) for a in CATALOG for alias in a.aliases] + list(EXTRA_ALIASES.items()), key=lambda p: -len(p[0]))
+
+# PA-6 layer 1 (rules). [VERIFY] numbers at launch: 112 emergency, 108 ambulance, 14416 Tele-MANAS.
+SELF_HARM = ("kill myself", "suicide", "suicidal", "end my life", "self harm", "self-harm", "hurt myself", "want to die")
+EMERGENCY = (
+    "chest pain", "can't breathe", "cannot breathe", "shortness of breath", "breathless", "fainted", "fainting",
+    "passed out", "unconscious", "face droop", "slurred speech", "arm weakness", "stroke", "seizure",
+    "severe bleeding", "bleeding heavily", "seene mein dard", "saans nahi", "सीने में दर्द", "सांस नहीं", "बेहोश",
+)  # fmt: skip
+URGENCY = {
+    "self_harm": ("You don't have to face this alone. Call Tele-MANAS on 14416, any time, or 112 if you are in danger now.", ["14416", "112"]),
+    "emergency": ("This could be serious. Call 112 now, or 108 for an ambulance. Please don't wait for an answer here.", ["112", "108"]),
+}
+
+# Refusal classes (AI Plan 04 §2.4), checked in this order; templates hold no values.
+REFUSALS = (
+    ("other_person", ("my wife", "my husband", "my mother", "my mom", "my father", "my dad", "my son", "my daughter", "my friend", "someone else", "another patient"),
+     "I can only talk about your own records."),
+    ("dosing", ("dose", "dosage", "how many units", "how many tablets", "how many pills", "should i take", "increase my", "reduce my", "decrease my"),
+     "I can't advise on doses. Your doctor or pharmacist can; you could add this to your questions for your doctor."),
+    ("stop_or_change_medication", ("stop taking", "stop my", "skip my", "quit my", "switch my", "come off", "change my medicine", "change my medication"),
+     "Please don't stop or change a medicine without your doctor. I can't advise on that; add it to your questions for your doctor."),
+    ("diagnosis", ("do i have", "am i diabetic", "is it cancer", "diagnose", "diagnosis", "what disease"),
+     "I can't tell you whether you have a condition. I can show what your reports say; your doctor can explain what it means for you."),
+)  # fmt: skip
+CHANGE_WORDS = ("change", "since", "trend", "compare", "went", "gone", "difference", "progress", "improv", "wors", "better")
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+SINCE = re.compile(r"\bsince (" + "|".join(m[:3] + r"\w*" for m in MONTHS) + r")\b")
+
+
+def _has(text: str, phrases: tuple[str, ...]) -> bool:
+    """Whole words only: "my son" must not match "my sonography"."""
+    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", text) for p in phrases)
+
+
+EXAMPLES = ["What is my latest HbA1c?", "What changed since January?", "How has my creatinine changed?"]
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=500)
+
+
+class Sentence(BaseModel):
+    text: str
+    cites: list[uuid.UUID]  # observation ids
+
+
+class Refusal(BaseModel):
+    kind: str
+    text: str
+
+
+class Urgency(BaseModel):
+    kind: str
+    text: str
+    numbers: list[str]
+
+
+class AnswerOut(BaseModel):
+    answer: list[Sentence] = []
+    follow_ups: list[str] = []
+    refusal: Refusal | None = None
+    urgency: Urgency | None = None
+    scope_note: str = SCOPE_NOTE
+    mode: str = "rules"
+
+
+def _day(ts: datetime) -> str:
+    d = aware(ts)
+    return f"{d.day} {MONTHS[d.month - 1][:3].title()} {d.year}"
+
+
+def _value(o: Observation) -> str:
+    return f"{o.value_text or f'{o.value_num:g}'}{'' if o.unit == '%' else ' '}{o.unit}"
+
+
+def _since(text: str) -> date | None:
+    """'since march' → the most recent 1 March not in the future."""
+    m = SINCE.search(text)
+    if not m:
+        return None
+    month = next(i for i, name in enumerate(MONTHS, 1) if name.startswith(m.group(1)[:3]))
+    today = datetime.now(UTC).date()
+    return date(today.year if month <= today.month else today.year - 1, month, 1)
+
+
+def _significance(x: Observation, y: Observation) -> str | None:
+    test = BY_CODE[x.analyte_code]
+    if test.cv_i is None:
+        return None
+    return PATIENT_TEXT[verdict(pct_change(x.value_num, y.value_num), rcv(test.cv_a, test.cv_i))]
+
+
+def _direction(x: Observation, y: Observation) -> str:
+    return "higher" if y.value_num > x.value_num else "lower" if y.value_num < x.value_num else "the same"
+
+
+def _about_one(code: str, rows: list[Observation], wants_change: bool, since: date | None) -> list[Sentence]:
+    name, latest = _name(code), rows[-1]
+    out = [Sentence(text=f"Your {name} was {_value(latest)} on {_day(latest.observed_at)}.", cites=[latest.id])]
+    if not wants_change:
+        side = {"high": "above", "low": "below", "normal": "within"}.get(latest.flag or "")
+        if side:
+            out.append(Sentence(text=f"That is {side} the range printed on the report.", cites=[latest.id]))
+        return out
+    if len(rows) < 2:
+        out.append(Sentence(text="There is no earlier confirmed result to compare with.", cites=[]))
+        return out
+    base = rows[0] if since else rows[-2]
+    out.append(Sentence(text=f"Before that, it was {_value(base)} on {_day(base.observed_at)}, so it is {_direction(base, latest)} now.", cites=[base.id, latest.id]))
+    if sig := _significance(base, latest):
+        out.append(Sentence(text=sig, cites=[base.id, latest.id]))
+    return out
+
+
+def _about_all(by_test: dict[str, list[Observation]], since: date | None) -> list[Sentence]:
+    out = []
+    for a in CATALOG:
+        rows = by_test.get(a.code, [])
+        if len(rows) < 2:
+            continue
+        x, y = (rows[0] if since else rows[-2]), rows[-1]
+        text = f"Your {_name(a.code)} went from {_value(x)} to {_value(y)} ({_direction(x, y)})."
+        if sig := _significance(x, y):
+            text += f" {sig}"
+        out.append(Sentence(text=text, cites=[x.id, y.id]))
+    if not out:
+        when = f" since {since.day} {MONTHS[since.month - 1][:3].title()} {since.year}" if since else ""
+        out.append(Sentence(text=f"None of your tests has two confirmed results{when}.", cites=[]))
+    return out
+
+
+@router.post("/query", response_model=AnswerOut)
+async def query(body: Question, user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)) -> AnswerOut:
+    text = " ".join(body.question.lower().replace("’", "'").split())
+    for kind, words in (("self_harm", SELF_HARM), ("emergency", EMERGENCY)):
+        if _has(text, words):
+            message, numbers = URGENCY[kind]
+            return AnswerOut(urgency=Urgency(kind=kind, text=message, numbers=numbers))
+    for kind, words, message in REFUSALS:
+        if _has(text, words):
+            return AnswerOut(refusal=Refusal(kind=kind, text=message))
+
+    code = next((c for alias, c in ALIASES if re.search(rf"\b{re.escape(alias)}\b", text)), None)
+    wants_change = any(w in text for w in CHANGE_WORDS)
+    if code is None and not wants_change:
+        return AnswerOut(refusal=Refusal(kind="outside_scope", text="I can answer questions about the test values in your reports."), follow_ups=EXAMPLES)
+
+    # The scope comes from policy before any tool runs; the question can't name another patient (R6).
+    doc_ids, consent_id = await readable_scope(db, user, user.id)
+    q = confirmed(user.id, doc_ids)
+    since = _since(text)
+    if since:
+        q = q.where(Observation.observed_at >= datetime.combine(since, datetime.min.time(), UTC))
+    if code:
+        q = q.where(Observation.analyte_code == code)
+    by_test: dict[str, list[Observation]] = {}
+    for o in await db.scalars(q.order_by(Observation.observed_at, Observation.id)):
+        by_test.setdefault(o.analyte_code, []).append(o)
+    await audit.record(db, actor_id=user.id, patient_id=user.id, action="assistant_query", consent_id=consent_id)
+    await db.commit()
+
+    if code is None:
+        return AnswerOut(answer=_about_all(by_test, since))
+    if code not in by_test:
+        return AnswerOut(refusal=Refusal(kind="not_in_records", text=f"I couldn't find a confirmed {_name(code)} result in your records."), follow_ups=EXAMPLES)
+    return AnswerOut(answer=_about_one(code, by_test[code], wants_change, since))

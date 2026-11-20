@@ -12,7 +12,7 @@
 
 ## Project Status
 
-> **19 November 2026.** The **frontend prototype** (Next.js landing page + patient dashboard on synthetic mock data) is in [`frontend/`](./frontend). The backend, smart contract and AI pipeline are **designed but not yet built**. Everything below marked *planned* describes the target system.
+> **21 November 2026.** The **frontend prototype** (Next.js landing page + patient dashboard) is in [`frontend/`](./frontend); the **FastAPI backend** and the registry contract are in [`backend/`](./backend/README.md) and [`contracts/`](./contracts). The dashboard runs on synthetic mock data, or on the local API. The model-based AI pipeline is **designed but not yet built**. Everything below marked *planned* describes the target system.
 
 | Area | State | Where |
 |:---|:---|:---|
@@ -22,8 +22,8 @@
 | Product, technical & implementation docs | ✅ v1.1 | [`docs/foundation/`](./docs/foundation/02-PRD.md), [docs map](./docs/README.md) |
 | AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
 | Design research, system, motion & AI UX plans (6 docs) | ✅ Plans 05 and 06 implemented; 01–04 proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
-| FastAPI backend, Postgres schema, workers | ⏳ Planned | [§12](#12-repository--project-directory-structure) |
-| `DocumentRegistry.sol` + relayer | ⏳ Planned | [§5.3](#53-web3-cryptographic-trust--verification) |
+| FastAPI backend: auth, users, encrypted documents, consent, hash-chained audit log, chain registration | ✅ Nine slices (incl. rule-based extraction of text PDFs, series, compare, RCV significance, the doctor summary and a rules-only assistant), 94 tests (SQLite in tests; Supabase Postgres in production); local demo with seed data; OCR, LLM features and workers still planned | [`backend/`](./backend/README.md) |
+| `DocumentRegistry.sol` + relayer | ✅ Contract, relayer and verification route, tested on an in-process EVM; not yet deployed to Amoy | [`contracts/`](./contracts/DocumentRegistry.sol) |
 | AI coding agent rules | ✅ | [`AGENTS.md`](./AGENTS.md) |
 
 **New here?** Read the [documentation map](./docs/README.md) for the recommended reading order. **Want to see it running?**
@@ -189,7 +189,7 @@ graph TB
 | Layer | Current (prototype) | Target |
 |:---|:---|:---|
 | Frontend | Next.js 15.5 (App Router; `postcss` pinned to the patched 8.5 line via `overrides`), React 19, Tailwind CSS 3.4, `next/font` (Source Serif 4, IBM Plex Sans & Mono), Motion with LazyMotion (landing page only; the dashboard's motion is CSS), lucide-react; Vitest, Testing Library, axe-core | + Tailwind v4 and the DTCG token pipeline, shadcn/ui on Base UI — [Design Plan 02](./docs/design/02-Design-System-v2-Implementation-Plan.md) |
-| Backend | — | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, Arq/Redis jobs |
+| Backend | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, PyJWT (Supabase tokens), `cryptography` (AES-256-GCM), web3.py; pytest with eth-tester | + Arq/Redis jobs, extraction and AI pipelines |
 | Data | Mock data in `frontend/src/data` | Supabase Postgres 16 + pgvector (`halfvec`), private encrypted storage |
 | AI/ML | Not built; uploads are added unverified and values are never invented | Model gateway with PHI routing; self-hosted Gemma 4 / MedGemma 1.5 / PaddleOCR-VL / BGE-M3 (India region) — [AI Strategy §7](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#7-model-strategy-november-2026) |
 | Web3 | Mock receipts in the dashboard; the landing tamper test hashes for real in the browser | Solidity `DocumentRegistry` on Polygon Amoy, viem browser verifier |
@@ -729,6 +729,8 @@ medichain/
 │   ├── design/                       # Design research; system, motion, AI UX plans;
 │   │                                 #   05 audit remediation & 06 motion (implemented)
 │   └── reference/                    # Original 44-page blueprint (PDF)
+├── backend/                          # FastAPI API: auth, users, documents, consent, audit, chain (see backend/README.md)
+├── contracts/                        # DocumentRegistry.sol + compiled ABI/bytecode JSON
 ├── frontend/                         # Next.js 15.5 prototype (synthetic data)
 │   ├── src/app/
 │   │   ├── (marketing)/              # / — landing page; marketing.css is the shared editorial layer
@@ -826,7 +828,7 @@ medichain/
 
 ### 13.0 Run the prototype today
 
-Only the frontend exists. It runs entirely on synthetic mock data — no backend, keys or wallet needed.
+The dashboard runs two ways. On its own, it uses synthetic mock data: no backend, keys or wallet needed. With the local backend, it shows the API's record: real uploads, extraction, consent, the access log and on-chain receipts, all on synthetic data.
 
 > [!IMPORTANT]
 > Run every command from `frontend/`. The repository root has **no `package.json`**: `npm run dev` there fails with `ENOENT`, and `npm install` there only creates a stray, empty `package-lock.json`.
@@ -835,12 +837,24 @@ Only the frontend exists. It runs entirely on synthetic mock data — no backend
 cd frontend
 npm install          # or: pnpm install (both lockfiles are kept in sync)
 npm run dev          # http://localhost:3000 and http://localhost:3000/dashboard
-npm test             # Vitest: 32 tests (logic, components, axe-core)
+npm test             # Vitest: 65 tests (logic, API mapping, components, axe-core)
 npm run build        # production build
 ```
 
 - **Landing page** (`/`): the tamper test hashes the report in your browser for real.
-- **Patient dashboard** (`/dashboard`): HbA1c trend, reports, upload, report sheet, receipt and doctor access. Registry anchoring and receipts are **mock fixtures**; a new upload is added as *not yet verified*; nothing is sent anywhere.
+- **Patient dashboard** (`/dashboard`): HbA1c trend, reports, upload, report sheet, the original file, receipt and doctor access.
+
+**Local walkthrough with the API** (no Supabase or testnet; see [backend/README](./backend/README.md#local-demo-no-supabase-no-testnet)):
+
+```bash
+# backend/.env: DEV_LOGIN=true, CHAIN_RPC_URL=memory, any SUPABASE_JWT_SECRET, a generated MASTER_KEK
+cd backend && uv run alembic upgrade head && uv run uvicorn app.main:app --port 8000
+cd backend && uv run python scripts/seed_demo.py          # once, in a second terminal
+# frontend/.env.local: NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+cd frontend && npm run dev                                # http://localhost:3000/dashboard
+```
+
+The dashboard signs in as the demo patient, Asha. Uploads go to the API, granting and stopping Dr. Rao's access changes real consents, and receipts come from the local chain. Opening an unsealed report lists its values to check against the original: fix any misread, then confirm to seal it. Dr. Rao's view is at http://localhost:3000/doctor: the patients who shared with her, a one-page summary where every value opens its source report at the cited page, and the shared reports. Not built yet: sign-in, compare and the assistant.
 
 Sections 13.1–13.5 describe the planned full stack.
 

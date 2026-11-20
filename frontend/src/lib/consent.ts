@@ -17,7 +17,10 @@ export const formatDay = (iso: string) => {
   return `${p.day} ${p.month} ${p.year}`;
 };
 
-const formatStamp = (now: Date) =>
+/** "Dr. Arvind Rao, MD" or "Dr. Meera Rao (demo)" → "Dr. Arvind Rao" / "Dr. Meera Rao", for buttons and prompts. */
+export const shortName = (name: string) => name.replace(/\s*\(.*?\)|,.*$/g, '').trim();
+
+export const formatStamp = (now: Date) =>
   now.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: TZ });
 
 function withLog(access: DoctorAccess, action: string, now: Date): DoctorAccess {

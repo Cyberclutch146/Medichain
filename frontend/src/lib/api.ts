@@ -1,0 +1,457 @@
+import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem, ReviewItem } from '../types';
+import { formatDay, formatStamp } from './consent';
+import { sha256Hex } from './sha256';
+
+/**
+ * The MediChain API client and the mapping from its JSON to the dashboard's view types.
+ * Set NEXT_PUBLIC_API_URL (e.g. http://localhost:8000/api/v1) to use it; unset, the dashboard
+ * stays on mock data. Every number shown comes from the API unchanged (AI rule R1).
+ */
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+export const LAB_UNKNOWN = 'Lab not recorded';
+// Mirrors backend app/dev.py DEMO: the doctor a fresh demo grants access to.
+export const DEMO_DOCTOR = { id: '00000000-0000-4000-8000-0000000d0c01', name: 'Dr. Meera Rao (demo)' };
+
+const DAY_MS = 86_400_000;
+const NETWORKS: Record<string, string> = { 'polygon-amoy': 'Polygon Amoy testnet', 'local-evm': 'Local test chain' };
+
+// API shapes: only the fields the dashboard reads.
+export interface ApiDocument {
+  id: string;
+  title: string;
+  doc_date: string | null;
+  status: string;
+  created_at: string;
+}
+export interface ApiObservation {
+  id: string;
+  analyte_code: string;
+  name: string;
+  value_num: number;
+  value_text: string | null;
+  unit: string;
+  ref_text: string | null;
+  ref_low: number | null;
+  ref_high: number | null;
+  flag: string | null;
+  status: string;
+  needs_review: boolean;
+  review_reason: string | null;
+  expected_unit: string;
+  user_corrected: boolean;
+}
+export interface ApiExtraction {
+  extraction_status: string;
+  observations: ApiObservation[];
+}
+export interface ApiVerification {
+  sha256: string;
+  salt: string;
+  commitment: string;
+  registration: { network: string; contract: string; tx_hash: string | null; block: number | null; block_time: string } | null;
+}
+export interface ApiSeries {
+  unit: string;
+  points: { document_id: string; observed_at: string; value_num: number; flag: string | null }[];
+}
+export interface ApiConsent {
+  id: string;
+  grantee_id: string;
+  grantee_name: string | null;
+  all_documents: boolean;
+  document_ids: string[];
+  expires_at: string;
+  status: string;
+}
+export interface ApiEvent {
+  ts: string;
+  action: string;
+  actor_id: string;
+  actor_name: string | null;
+  actor_role: string | null;
+  document_id: string | null;
+}
+
+export function rangeText(low: number | null, high: number | null): string {
+  if (low !== null && high !== null) return `${low} – ${high}`;
+  if (high !== null) return `< ${high}`;
+  if (low !== null) return `> ${low}`;
+  return '';
+}
+
+/** The value and range as the report printed them ("7.0", "70 – 99"), else rebuilt from the numbers. */
+const printed = (p: { value_num: number; value_text: string | null; ref_text: string | null; ref_low: number | null; ref_high: number | null }) => ({
+  value: p.value_text ?? String(p.value_num),
+  referenceRange: p.ref_text ? p.ref_text.replace(/\s-\s/, ' – ') : rangeText(p.ref_low, p.ref_high),
+});
+
+const STATUS: Record<string, LabResultItem['status']> = { high: 'High', low: 'Low', normal: 'Normal' };
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** A failed API call as one sentence for the screen. */
+export const errorMessage = (e: unknown) =>
+  e instanceof TypeError
+    ? `Couldn’t reach the MediChain API at ${API_URL}. Start the backend, then reload this page.`
+    : e instanceof Error
+      ? e.message
+      : 'Something went wrong.';
+
+/** Whether an active consent already lets the doctor open this report. */
+export const isShared = (consents: ApiConsent[], reportId: string) =>
+  consents.some((c) => c.status === 'active' && (c.all_documents || c.document_ids.includes(reportId)));
+
+function toResult(o: ApiObservation): LabResultItem {
+  return {
+    name: o.name,
+    ...printed(o),
+    unit: o.unit,
+    status: (o.flag && STATUS[o.flag]) || 'Not flagged', // no printed range: no flag invented
+  };
+}
+
+function toReviewItem(o: ApiObservation): ReviewItem {
+  return {
+    id: o.id,
+    name: o.name,
+    ...printed(o),
+    unit: o.unit,
+    expectedUnit: o.expected_unit,
+    needsReview: o.needs_review,
+    reason: o.review_reason,
+    corrected: o.user_corrected,
+  };
+}
+
+function summaryOf(sealed: boolean, ext: ApiExtraction, confirmed: ApiObservation[]): string {
+  if (confirmed.length) {
+    const out = confirmed.filter((o) => o.flag === 'high' || o.flag === 'low').length;
+    return out
+      ? `${out} of ${plural(confirmed.length, 'value')} ${out === 1 ? 'is' : 'are'} outside the lab’s range.`
+      : `${plural(confirmed.length, 'value')}, none outside the lab’s range.`;
+  }
+  if (sealed) return 'Sealed. No values were read from this file.';
+  const needs = ext.observations.filter((o) => o.needs_review).length;
+  if (needs) return `${plural(needs, 'value')} ${needs === 1 ? 'needs' : 'need'} checking before you confirm this report.`;
+  if (ext.observations.length) return `${plural(ext.observations.length, 'value')} read from the report, waiting for you to confirm them.`;
+  return 'No values could be read from this file yet.';
+}
+
+function toReceipt(id: string, v: ApiVerification): CryptographicReceipt | undefined {
+  const reg = v.registration;
+  if (!reg) return undefined;
+  return {
+    reportId: id,
+    fileHashSha256: `0x${v.sha256}`,
+    saltHex: `0x${v.salt}`,
+    saltedCommitmentKeccak256: v.commitment,
+    smartContractAddress: reg.contract,
+    transactionHash: reg.tx_hash ?? '',
+    blockNumber: reg.block ?? 0,
+    blockTimestamp: formatStamp(new Date(reg.block_time)),
+    labSignerAddress: '',
+    networkName: NETWORKS[reg.network] ?? reg.network,
+    verifiedInBrowser: false,
+  };
+}
+
+export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?: ApiVerification): LabReport {
+  const date = doc.doc_date ?? doc.created_at; // an upload without a report date: when it was added, in India time
+  const sealed = doc.status === 'registered';
+  const confirmed = ext.observations.filter((o) => o.status === 'confirmed'); // AI rule R3; the API sends them in catalogue order
+  return {
+    id: doc.id,
+    title: doc.title,
+    date,
+    displayDate: formatDay(date),
+    labName: LAB_UNKNOWN,
+    summary: summaryOf(sealed, ext, confirmed),
+    keyBiomarkers: confirmed.map(toResult),
+    verifiedAuthentic: sealed,
+    receipt: sealed && verification ? toReceipt(doc.id, verification) : undefined,
+    review: sealed ? undefined : ext.observations.map(toReviewItem),
+  };
+}
+
+export function toTrajectory(series: ApiSeries, titles: Map<string, string>): BiomarkerPoint[] {
+  return series.points.map((p) => {
+    const date = p.observed_at.slice(0, 10);
+    return {
+      date,
+      displayDate: formatDay(date).split(' ').slice(1).join(' '),
+      value: p.value_num,
+      unit: series.unit,
+      lab: titles.get(p.document_id) ?? LAB_UNKNOWN,
+      status: p.flag === 'high' ? 'high' : p.flag === 'low' ? 'review' : 'normal',
+    };
+  });
+}
+
+// The patient's own reads are logged too, but the card shows who else looked and what changed.
+const OWN_READS = new Set(['list', 'view', 'download', 'view_extraction', 'verify', 'view_series', 'compare', 'view_significance', 'assistant_query']);
+const ACTIONS: Record<string, (title?: string) => string> = {
+  upload: (t) => (t ? `Added “${t}”` : 'Added a report'),
+  confirm: (t) => (t ? `Confirmed and sealed “${t}”` : 'Confirmed and sealed a report'),
+  consent_grant: () => 'Granted access',
+  consent_revoke: () => 'Stopped access',
+  correct_observation: (t) => (t ? `Corrected a value in “${t}”` : 'Corrected a value'),
+  list: () => 'Listed your reports',
+  view: (t) => (t ? `Opened “${t}”` : 'Opened a report'),
+  download: (t) => (t ? `Downloaded the file of “${t}”` : 'Downloaded a report file'),
+  view_extraction: (t) => (t ? `Read the values in “${t}”` : 'Read a report’s values'),
+  verify: (t) => (t ? `Checked the seal of “${t}”` : 'Checked a report’s seal'),
+  view_series: () => 'Looked at a test over time',
+  compare: (t) => (t ? `Compared “${t}” with another report` : 'Compared two reports'),
+  view_significance: () => 'Checked whether a change is significant',
+  view_summary: () => 'Opened your summary',
+};
+
+export function toAuditLog(events: ApiEvent[], titles: Map<string, string>, patientId: string, limit = 12): AuditEntry[] {
+  return events
+    .filter((e) => !(e.actor_id === patientId && OWN_READS.has(e.action)))
+    .slice(0, limit)
+    .map((e, i) => ({
+      id: `${e.ts}-${i}`,
+      timestamp: formatStamp(new Date(e.ts)),
+      action: (ACTIONS[e.action] ?? (() => e.action))(e.document_id ? titles.get(e.document_id) : undefined),
+      actor: e.actor_name ?? (e.actor_role === 'doctor' ? 'A doctor' : 'Someone'),
+    }));
+}
+
+export function toDoctorAccess(consents: ApiConsent[], events: ApiEvent[], titles: Map<string, string>, patientId: string, now: Date): DoctorAccess {
+  const active = consents.filter((c) => c.status === 'active');
+  const shown = active[0] ?? consents[0];
+  const expiresAt = active.length ? active.map((c) => c.expires_at).sort().at(-1)! : null;
+  return {
+    doctorName: shown?.grantee_name ?? DEMO_DOCTOR.name,
+    title: 'Consulting doctor',
+    institution: '',
+    specialty: '',
+    expiresAt,
+    daysRemaining: expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / DAY_MS)) : 0,
+    active: active.length > 0,
+    auditLog: toAuditLog(events, titles, patientId),
+  };
+}
+
+// ---- Doctor view ----
+
+interface ApiPoint {
+  document_id: string;
+  observed_at: string;
+  value_num: number;
+  value_text: string | null;
+  ref_text: string | null;
+  user_corrected: boolean;
+  ref_low: number | null;
+  ref_high: number | null;
+  flag: string | null;
+  source_page: number;
+}
+export interface ApiSummary {
+  patient_id: string;
+  full_name: string | null;
+  access_until: string;
+  tests: { analyte_code: string; name: string; unit: string; latest: ApiPoint; previous: ApiPoint | null; delta: number | null; direction: string | null; values_count: number }[];
+}
+
+export interface SheetSource {
+  documentId: string;
+  title: string;
+  page: number;
+}
+export interface SheetValue {
+  value: string;
+  status: LabResultItem['status'];
+  referenceRange: string;
+  date: string;
+  /** The patient changed this value from what the cited page shows. */
+  corrected: boolean;
+  source: SheetSource;
+}
+export interface SheetRow {
+  code: string;
+  name: string;
+  unit: string;
+  count: number;
+  latest: SheetValue;
+  previous: SheetValue | null;
+  /** latest − previous, signed, with the unit; null with one result. */
+  change: string | null;
+}
+
+/** The doctor's one-page sheet: every value cites its report and page (AI rule R2). */
+export function toSheet(summary: ApiSummary, titles: Map<string, string>): SheetRow[] {
+  const value = (p: ApiPoint): SheetValue => ({
+    ...printed(p),
+    status: (p.flag && STATUS[p.flag]) || 'Not flagged',
+    date: formatDay(p.observed_at),
+    corrected: p.user_corrected,
+    source: { documentId: p.document_id, title: titles.get(p.document_id) ?? 'A shared report', page: p.source_page },
+  });
+  return summary.tests.map((t) => ({
+    code: t.analyte_code,
+    name: t.name,
+    unit: t.unit,
+    count: t.values_count,
+    latest: value(t.latest),
+    previous: t.previous ? value(t.previous) : null,
+    change: t.delta === null ? null : `${t.delta > 0 ? '+' : t.delta < 0 ? '−' : ''}${Math.abs(t.delta)} ${t.unit}`,
+  }));
+}
+
+// ---- Network ----
+
+export type Role = 'patient' | 'doctor';
+// shortcut: demo dev tokens, kept in memory per role; real Supabase sign-in replaces signIn().
+const tokens: Record<Role, string | null> = { patient: null, doctor: null };
+
+async function errorText(r: Response): Promise<string> {
+  try {
+    return (await r.json()).error?.message ?? `Request failed (${r.status})`;
+  } catch {
+    return `Request failed (${r.status})`;
+  }
+}
+
+async function signIn(as: Role): Promise<string> {
+  const r = await fetch(`${API_URL}/dev/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ as }) });
+  if (!r.ok) throw new Error(r.status === 404 ? 'The API has no demo sign-in. Set DEV_LOGIN=true in backend/.env.' : await errorText(r));
+  const token = (await r.json()).access_token as string;
+  tokens[as] = token;
+  return token;
+}
+
+async function call<T>(path: string, init: RequestInit = {}, as: Role = 'patient'): Promise<T> {
+  const t = tokens[as] ?? (await signIn(as));
+  const r = await fetch(`${API_URL}${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${t}` } });
+  if (r.status === 401 && tokens[as]) {
+    tokens[as] = null; // expired demo token: sign in once more
+    return call(path, init, as);
+  }
+  if (!r.ok) throw new Error(await errorText(r));
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+export interface LiveRecord {
+  patientId: string;
+  name: string;
+  firstName: string;
+  reports: LabReport[];
+  trajectory: BiomarkerPoint[];
+  consents: ApiConsent[];
+  access: DoctorAccess;
+}
+
+export async function loadRecord(now = new Date()): Promise<LiveRecord> {
+  const me = await call<{ id: string; full_name: string | null }>('/me');
+  const docs = await call<ApiDocument[]>('/documents');
+  const reports = await Promise.all(
+    docs.map(async (d) =>
+      toLabReport(
+        d,
+        await call<ApiExtraction>(`/documents/${d.id}/extraction`),
+        d.status === 'registered' ? await call<ApiVerification>(`/documents/${d.id}/verification`) : undefined
+      )
+    )
+  );
+  reports.sort((a, b) => b.date.localeCompare(a.date)); // newest report first, as the mock list reads
+  const titles = new Map(docs.map((d) => [d.id, d.title]));
+  const series = await call<ApiSeries>('/analytics/series?analyte=hba1c');
+  const consents = await call<ApiConsent[]>('/consents');
+  const log = await call<{ events: ApiEvent[] }>('/access-log?limit=50'); // last, so it includes the reads above
+  return {
+    patientId: me.id,
+    name: me.full_name ?? '',
+    firstName: me.full_name?.split(' ')[0] ?? '',
+    reports,
+    trajectory: toTrajectory(series, titles),
+    consents,
+    access: toDoctorAccess(consents, log.events, titles, me.id, now),
+  };
+}
+
+/** The original file, as an object URL the caller revokes when done. */
+export async function fetchOriginal(documentId: string, as: Role = 'patient'): Promise<{ url: string; type: string }> {
+  const t = tokens[as] ?? (await signIn(as));
+  const r = await fetch(`${API_URL}/documents/${documentId}/file`, { headers: { Authorization: `Bearer ${t}` } });
+  if (!r.ok) throw new Error(await errorText(r));
+  const blob = await r.blob();
+  return { url: URL.createObjectURL(blob), type: blob.type };
+}
+
+export async function uploadReport(file: File): Promise<ApiDocument> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('title', file.name.replace(/\.[^/.]+$/, '') || 'Lab report');
+  const sha = await sha256Hex(new Uint8Array(await file.arrayBuffer()));
+  return call<ApiDocument>('/documents', { method: 'POST', body: form, headers: { 'X-Content-SHA256': sha } });
+}
+
+/** A corrected value, saved in the test's expected unit; the API keeps the old one as a revision. */
+export function correctValue(observationId: string, value: number, unit: string): Promise<ApiObservation> {
+  return call<ApiObservation>(`/observations/${observationId}`, { method: 'PATCH', ...json({ value_num: value, unit }) });
+}
+
+/** Confirms the values and seals the report; `registration_pending` when the chain is unreachable. */
+export function confirmReport(documentId: string): Promise<{ status: string }> {
+  return call<{ status: string }>(`/documents/${documentId}/confirm`, { method: 'POST' });
+}
+
+export function grantAccess(doctorId: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
+  const expires_at = new Date(Date.now() + days * DAY_MS).toISOString();
+  return call<ApiConsent>('/consents', { method: 'POST', ...json({ grantee_id: doctorId, expires_at, ...(documentIds ? { document_ids: documentIds } : {}) }) });
+}
+
+export async function revokeAccess(consentIds: string[]): Promise<void> {
+  for (const id of consentIds) await call(`/consents/${id}`, { method: 'DELETE' });
+}
+
+export interface DoctorPatient {
+  id: string;
+  name: string;
+  accessUntil: string;
+}
+
+export async function loadDoctor(): Promise<{ name: string; patients: DoctorPatient[] }> {
+  const me = await call<{ full_name: string | null }>('/me', {}, 'doctor');
+  const patients = await call<{ id: string; full_name: string | null; access_until: string }[]>('/doctor/patients', {}, 'doctor');
+  return {
+    name: me.full_name ?? 'Doctor',
+    patients: patients.map((p) => ({ id: p.id, name: p.full_name ?? 'Unnamed patient', accessUntil: p.access_until })),
+  };
+}
+
+export interface SharedReport {
+  id: string;
+  title: string;
+  date: string;
+  displayDate: string;
+  sealed: boolean;
+}
+
+export interface PatientFile {
+  name: string;
+  accessUntil: string;
+  rows: SheetRow[];
+  reports: SharedReport[];
+}
+
+/** What a doctor may see of one patient: the shared reports and the summary built from them. */
+export async function loadPatientFile(patientId: string): Promise<PatientFile> {
+  const docs = await call<ApiDocument[]>(`/doctor/patients/${patientId}/documents`, {}, 'doctor');
+  const summary = await call<ApiSummary>(`/doctor/patients/${patientId}/summary`, {}, 'doctor');
+  const reports = docs
+    .map((d) => {
+      const date = d.doc_date ?? d.created_at;
+      return { id: d.id, title: d.title, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return {
+    name: summary.full_name ?? 'Patient',
+    accessUntil: summary.access_until,
+    rows: toSheet(summary, new Map(docs.map((d) => [d.id, d.title]))),
+    reports,
+  };
+}

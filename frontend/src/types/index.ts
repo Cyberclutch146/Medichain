@@ -13,7 +13,7 @@ export interface LabResultItem {
   unit: string;
   referenceRange: string;
   /** As flagged by the issuing lab; the app never derives it. */
-  status: 'Normal' | 'High' | 'Doctor Review';
+  status: 'Normal' | 'High' | 'Low' | 'Not flagged' | 'Doctor Review';
 }
 
 export interface CryptographicReceipt {
@@ -30,6 +30,20 @@ export interface CryptographicReceipt {
   verifiedInBrowser: boolean;
 }
 
+/** A value read from an unsealed report, waiting for the patient to check it (AI rule R3). */
+export interface ReviewItem {
+  id: string;
+  name: string;
+  value: string;
+  unit: string;
+  /** The unit a correction must use. */
+  expectedUnit: string;
+  referenceRange: string;
+  needsReview: boolean;
+  reason: string | null;
+  corrected: boolean;
+}
+
 export interface LabReport {
   id: string;
   title: string;
@@ -43,6 +57,8 @@ export interface LabReport {
   verifiedAuthentic: boolean;
   /** Absent until the report has been anchored. */
   receipt?: CryptographicReceipt;
+  /** Live data only: values waiting to be checked and confirmed; absent once sealed. */
+  review?: ReviewItem[];
 }
 
 export interface AuditEntry {

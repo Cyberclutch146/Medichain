@@ -40,4 +40,27 @@ describe('ReportDetailModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Manage access' }));
     expect(onManageConsent).toHaveBeenCalled();
   });
+
+  describe('reviewing an unsealed report', () => {
+    const item = { id: 'o1', name: 'HbA1c', value: '71', unit: '%', expectedUnit: '%', referenceRange: '< 7', needsReview: true, reason: 'Check the decimal point', corrected: false };
+    const unsealed: LabReport = { ...first, id: 'rep-r', verifiedAuthentic: false, keyBiomarkers: [], receipt: undefined, review: [item] };
+
+    it('holds the seal until every marked value is fixed', () => {
+      const onConfirm = vi.fn();
+      render(<ReportDetailModal report={unsealed} isOpen {...props} onConfirm={onConfirm} onCorrect={vi.fn()} />);
+      const confirm = screen.getByRole('button', { name: 'Confirm and seal' });
+      expect(confirm).toHaveProperty('disabled', true);
+      expect(screen.getByText('Fix the marked value first.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Share with/ })).toBeNull(); // one primary action
+    });
+
+    it('confirms once nothing needs checking, and shows a refusal from the API', async () => {
+      const onConfirm = vi.fn().mockRejectedValue(new Error('Some values need checking before this report can be confirmed'));
+      const ready = { ...unsealed, review: [{ ...item, needsReview: false, reason: null, value: '7.1', corrected: true }] };
+      render(<ReportDetailModal report={ready} isOpen {...props} onConfirm={onConfirm} onCorrect={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm and seal' }));
+      expect(onConfirm).toHaveBeenCalledWith(ready);
+      expect((await screen.findByRole('alert')).textContent).toContain('need checking');
+    });
+  });
 });

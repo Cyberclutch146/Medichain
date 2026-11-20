@@ -83,6 +83,16 @@
 
 | Date | Change |
 |:---|:---|
+| 21 Nov 2026 | Doctor's view: patients, cited one-page summary, shared reports; access-log chain fix for SQLite |
+| 21 Nov 2026 | Review, correct and confirm a report's values from the dashboard |
+| 21 Nov 2026 | Patient dashboard reads and writes the local API (mock data stays the default) |
+| 20 Nov 2026 | Local demo: dev sign-in, in-memory chain and a seed script |
+| 20 Nov 2026 | Backend slice 9: rules-only assistant with red flags, refusals and cited answers |
+| 20 Nov 2026 | Backend slice 8: RCV significance of a change (demo CVs) |
+| 20 Nov 2026 | Backend slice 7: doctor one-page summary of confirmed values with sources |
+| 20 Nov 2026 | Backend slice 6: analytics series and compare over confirmed values |
+| 20 Nov 2026 | Backend slice 5: rule-based extraction of text PDFs into reviewed, revisable observations |
+| 20 Nov 2026 | Backend slices 1–4 built in `backend/` (auth and users, encrypted documents with policy gate and audit chain, consent, chain registration) and `contracts/DocumentRegistry.sol`; README, AGENTS.md and Tech Spec §9.2 note the as-built contract and tooling |
 | 19 Nov 2026 | Repository tidy: foundation docs moved to `docs/foundation/`, the blueprint PDF to `docs/reference/`; all links rewritten and checked; README rewritten for the current state |
 | 19 Nov 2026 | Implemented Plan 05 Slices 0–10 and Plan 06 M0–M10 in `frontend/`; DESIGN.md → v1.3; Plan 03 → v1.1 (exit easing, no NumberFlow); README and AGENTS.md note the new Vitest suite |
 | 19 Nov 2026 | Added Design Plan 06, the Motion Audit & Component Build Plan: audit of current motion and a build order for the motion components the prototype can add now, departing from Plan 03 on exit easing, NumberFlow and `layoutId` |
