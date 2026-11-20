@@ -83,6 +83,7 @@
 
 | Date | Change |
 |:---|:---|
+| 20 Nov 2026 | Backend slice 9: rules-only assistant with red flags, refusals and cited answers |
 | 20 Nov 2026 | Backend slice 8: RCV significance of a change (demo CVs) |
 | 20 Nov 2026 | Backend slice 7: doctor one-page summary of confirmed values with sources |
 | 20 Nov 2026 | Backend slice 6: analytics series and compare over confirmed values |

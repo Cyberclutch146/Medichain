@@ -49,6 +49,16 @@ def _point(o: Observation) -> Point:
     )
 
 
+def confirmed(patient_id: uuid.UUID, doc_ids: set[uuid.UUID] | None):
+    """The patient's confirmed values (AI rule R3) within a scope from policy.readable_scope."""
+    q = select(Observation).where(Observation.patient_id == patient_id, Observation.status == "confirmed")
+    return q if doc_ids is None else q.where(Observation.document_id.in_(doc_ids))
+
+
+def pct_change(a: float, b: float) -> float:
+    return float(round((Decimal(str(b)) - Decimal(str(a))) / Decimal(str(a)) * 100, 1))
+
+
 def change(a: float, b: float) -> tuple[float, str]:
     """(b − a, direction). Decimal so 7.4 − 8.1 is −0.7, not −0.6999…; better or worse is not ours to say."""
     delta = float(Decimal(str(b)) - Decimal(str(a)))
@@ -79,9 +89,7 @@ async def read_series(
         patient_id = user.id
     doc_ids, consent_id = await readable_scope(db, user, patient_id)
 
-    q = select(Observation).where(Observation.patient_id == patient_id, Observation.analyte_code == analyte, Observation.status == "confirmed")
-    if doc_ids is not None:
-        q = q.where(Observation.document_id.in_(doc_ids))
+    q = confirmed(patient_id, doc_ids).where(Observation.analyte_code == analyte)
     if from_:
         q = q.where(Observation.observed_at >= datetime.combine(from_, time.min, UTC))
     if to:
@@ -173,9 +181,7 @@ async def doctor_summary(patient_id: uuid.UUID, user: User = Depends(require_rol
     Deterministic facts only; the cited narrative brief (AI Plan 03) builds on this later.
     shortcut: JSON only, no PDF export yet; add it when the doctor screen needs printing."""
     doc_ids, consent_id = await readable_scope(db, user, patient_id)
-    q = select(Observation).where(Observation.patient_id == patient_id, Observation.status == "confirmed")
-    if doc_ids is not None:
-        q = q.where(Observation.document_id.in_(doc_ids))
+    q = confirmed(patient_id, doc_ids)
     by_test: dict[str, list[Observation]] = {}
     for o in await db.scalars(q.order_by(Observation.observed_at, Observation.id)):
         by_test.setdefault(o.analyte_code, []).append(o)
@@ -300,9 +306,7 @@ async def read_significance(
         patient_id = user.id
     doc_ids, consent_id = await readable_scope(db, user, patient_id)
 
-    q = select(Observation).where(Observation.patient_id == patient_id, Observation.status == "confirmed")
-    if doc_ids is not None:
-        q = q.where(Observation.document_id.in_(doc_ids))
+    q = confirmed(patient_id, doc_ids)
     if a is None:
         q = q.where(Observation.analyte_code == analyte)
         last_two = (await db.scalars(q.order_by(Observation.observed_at.desc(), Observation.id.desc()).limit(2))).all()
@@ -317,7 +321,7 @@ async def read_significance(
         if x.analyte_code != analyte or y.analyte_code != analyte:
             raise HTTPException(422, "Both results must be of the chosen test")
 
-    pct = float(round((Decimal(str(y.value_num)) - Decimal(str(x.value_num))) / Decimal(str(x.value_num)) * 100, 1))
+    pct = pct_change(x.value_num, y.value_num)
     r = rcv(test.cv_a, test.cv_i)
     v = verdict(pct, r)
     await audit.record(db, actor_id=user.id, patient_id=patient_id, action="view_significance", consent_id=consent_id)

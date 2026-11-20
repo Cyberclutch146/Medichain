@@ -60,9 +60,10 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 6. **Analytics (slice 6):** `GET /analytics/series` (one test's confirmed values over time; a doctor sees only shared reports via `policy.readable_scope`) and `GET /analytics/compare` (shared tests with exact decimal deltas). Both logged.
 7. **Doctor summary (slice 7):** `GET /doctor/patients/{id}/summary`, deterministic facts per test (latest, previous, change, sources), lab-flagged first, consent-scoped and logged. No PDF export yet.
 8. **Significance (slice 8):** `GET /analytics/significance`, Reference Change Value per AI Plan 02 LB-1 (symmetric, or log-normal above 10 % CV_I), with fixed patient and clinician wording. CVs are demo values marked `[VERIFY]` in `extraction.CATALOG`; lab comparability is unknown (`same_lab: null`) until labs are stored.
+9. **Assistant, rules-only (slice 9):** `POST /assistant/query` (patients). Red flags, then refusal classes, then canned answers (latest value, change with RCV, "what changed since <month>") built from confirmed values with observation citations. No question text stored or logged. No LLM: the gateway, `model_runs` and gold set come first.
 
 **Not built yet:**
-- OCR and model extraction, the cited narrative brief, assistant;
+- model gateway and `model_runs`, OCR and model extraction, the cited narrative brief, the LLM assistant;
 - background workers and registration retry (only a manual re-confirm);
 - rate limiting, `Idempotency-Key`, lab issuance;
 - frontend wiring (the dashboard is still mock data).

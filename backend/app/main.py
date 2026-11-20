@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.core.config import get_settings
-from app.modules import analytics, auth, chain, consents, documents, extraction
+from app.modules import analytics, assistant, auth, chain, consents, documents, extraction
 
 
 def _error(request: Request, status: int, code: str, message: str) -> JSONResponse:
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(chain.router, prefix="/api/v1")
     app.include_router(extraction.router, prefix="/api/v1")
     app.include_router(analytics.router, prefix="/api/v1")
+    app.include_router(assistant.router, prefix="/api/v1")
     return app
 
 
