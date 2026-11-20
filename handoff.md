@@ -59,9 +59,10 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 5. **Extraction (slice 5):** rule-based reading of text PDFs into `observations`, with page, box, lab flag, `needs_review` (unexpected unit or implausible value), `PATCH /observations/{id}` keeping `observation_revisions`, and confirm blocked until everything is reviewed. Also fixed: `documents.status` was `VARCHAR(16)`, too short for `registration_pending` on Postgres, and pdfminer's DEBUG log leaked report text.
 6. **Analytics (slice 6):** `GET /analytics/series` (one test's confirmed values over time; a doctor sees only shared reports via `policy.readable_scope`) and `GET /analytics/compare` (shared tests with exact decimal deltas). Both logged.
 7. **Doctor summary (slice 7):** `GET /doctor/patients/{id}/summary`, deterministic facts per test (latest, previous, change, sources), lab-flagged first, consent-scoped and logged. No PDF export yet.
+8. **Significance (slice 8):** `GET /analytics/significance`, Reference Change Value per AI Plan 02 LB-1 (symmetric, or log-normal above 10 % CV_I), with fixed patient and clinician wording. CVs are demo values marked `[VERIFY]` in `extraction.CATALOG`; lab comparability is unknown (`same_lab: null`) until labs are stored.
 
 **Not built yet:**
-- OCR and model extraction, significance (RCV), the cited narrative brief, assistant;
+- OCR and model extraction, the cited narrative brief, assistant;
 - background workers and registration retry (only a manual re-confirm);
 - rate limiting, `Idempotency-Key`, lab issuance;
 - frontend wiring (the dashboard is still mock data).

@@ -38,19 +38,25 @@ class Analyte:
     aliases: tuple[str, ...]  # lower case, as labs print the test name
     unit: str  # the one unit stored; anything else is held for review
     plausible: tuple[float, float]  # outside this, the read is more likely wrong than the patient
+    cv_a: float | None = None  # analytical imprecision, %; None: no significance check for this test
+    cv_i: float | None = None  # within-person biological variation, %
+
+
+# [VERIFY] cv_a/cv_i are demo values for synthetic data, not yet checked against the EFLM Biological
+# Variation Database or a lab's stated imprecision (AI Plan 02 LB-1). Responses label them "demo".
 
 
 # [ASSUMPTION] bounds are wide sanity limits for catching misreads, not reference ranges.
 CATALOG = (
-    Analyte("hba1c", ("hba1c", "glycated haemoglobin", "glycated hemoglobin", "hemoglobin a1c"), "%", (3, 20)),
-    Analyte("glucose_fasting", ("fasting blood sugar", "fasting glucose", "fasting plasma glucose", "fbs"), "mg/dL", (20, 1000)),
+    Analyte("hba1c", ("hba1c", "glycated haemoglobin", "glycated hemoglobin", "hemoglobin a1c"), "%", (3, 20), 2.0, 1.5),
+    Analyte("glucose_fasting", ("fasting blood sugar", "fasting glucose", "fasting plasma glucose", "fbs"), "mg/dL", (20, 1000), 2.5, 5.0),
     Analyte("glucose_pp", ("post-prandial sugar", "post prandial sugar", "post-prandial glucose", "ppbs"), "mg/dL", (20, 1000)),
-    Analyte("creatinine", ("serum creatinine", "creatinine"), "mg/dL", (0.1, 20)),
-    Analyte("egfr", ("egfr",), "mL/min/1.73m2", (1, 200)),
-    Analyte("cholesterol_total", ("total cholesterol",), "mg/dL", (50, 600)),
-    Analyte("triglycerides", ("triglycerides",), "mg/dL", (10, 5000)),
-    Analyte("hdl", ("hdl cholesterol", "hdl"), "mg/dL", (5, 200)),
-    Analyte("ldl", ("ldl cholesterol", "ldl"), "mg/dL", (5, 500)),
+    Analyte("creatinine", ("serum creatinine", "creatinine"), "mg/dL", (0.1, 20), 3.0, 4.5),
+    Analyte("egfr", ("egfr",), "mL/min/1.73m2", (1, 200), 4.0, 5.0),
+    Analyte("cholesterol_total", ("total cholesterol",), "mg/dL", (50, 600), 2.5, 5.0),
+    Analyte("triglycerides", ("triglycerides",), "mg/dL", (10, 5000), 3.0, 20.0),
+    Analyte("hdl", ("hdl cholesterol", "hdl"), "mg/dL", (5, 200), 3.0, 6.0),
+    Analyte("ldl", ("ldl cholesterol", "ldl"), "mg/dL", (5, 500), 3.0, 7.0),
 )
 BY_ALIAS = {alias: a for a in CATALOG for alias in a.aliases}
 BY_CODE = {a.code: a for a in CATALOG}
