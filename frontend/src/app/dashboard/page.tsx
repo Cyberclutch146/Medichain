@@ -37,6 +37,7 @@ export default function DashboardPage() {
   const [reports, setReports] = useState<LabReport[]>(live ? [] : MOCK_REPORTS);
   const [trajectory, setTrajectory] = useState<BiomarkerPoint[]>(live ? [] : HBA1C_TRAJECTORY);
   const [firstName, setFirstName] = useState(live ? '' : 'Asha');
+  const [userName, setUserName] = useState(live ? '' : 'Asha Sharma');
   const [consents, setConsents] = useState<api.ApiConsent[]>([]);
   const [ready, setReady] = useState(!live);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export default function DashboardPage() {
     setReports(record.reports);
     setTrajectory(record.trajectory);
     setFirstName(record.firstName);
+    setUserName(record.name);
     setConsents(record.consents);
     setDoctorAccess(record.access);
     setSelectedReportDetail((open) => (open ? (record.reports.find((r) => r.id === open.id) ?? null) : null)); // an open report shows its new state
@@ -208,7 +210,16 @@ export default function DashboardPage() {
         Skip to content
       </a>
 
-      <Header currentTab={currentTab} onSelectTab={selectTab} reportCount={reports.length}>
+      <Header
+        tabs={[
+          { id: 'overview', label: 'Overview' },
+          { id: 'reports', label: 'Reports', badge: reports.length },
+          { id: 'doctor', label: 'Doctor access' },
+        ]}
+        currentTab={currentTab}
+        onSelectTab={selectTab}
+        userName={userName}
+      >
         <div className={`grid grid-cols-12 items-end gap-x-6 gap-y-10 ${currentTab === 'overview' ? 'pb-14 pt-12 lg:pb-20 lg:pt-16' : 'pb-12 pt-10'}`}>
           <div key={currentTab} className={`col-span-12 lg:col-span-7 ${enter ? '' : 'mc-swap'}`}>
             <h1 className="mk-display text-[clamp(2.5rem,5.4vw,4.5rem)] font-[360] leading-[0.98] tracking-[-0.03em] text-paper">
@@ -335,7 +346,7 @@ export default function DashboardPage() {
         onShareWithDoctor={handleShareWithDoctor}
         notice={shareNotice}
         doctorName={doctorAccess.doctorName}
-        loadOriginal={live ? (report) => api.fetchOriginal(report.id) : undefined}
+        loadOriginal={live ? api.fetchOriginal : undefined}
         onCorrect={live ? handleCorrect : undefined}
         onConfirm={live ? handleConfirm : undefined}
         onManageConsent={() => {
@@ -350,7 +361,17 @@ export default function DashboardPage() {
 
       <footer className="mk-on-dark bg-ink-950 text-mist">
         <div className="mk-container mk-caption flex flex-col gap-2 py-8 sm:flex-row sm:items-center sm:justify-between">
-          <p>MediChain prototype with synthetic patient data on a test blockchain network.</p>
+          <p>
+            MediChain prototype with synthetic patient data on a test blockchain network.
+            {live && (
+              <>
+                {' '}
+                <a href="/doctor" className="underline decoration-mist/50 underline-offset-4 hover:text-paper">
+                  See the doctor’s view (demo)
+                </a>
+              </>
+            )}
+          </p>
           <p>
             Photograph via{' '}
             <a href="https://unsplash.com/license" className="underline decoration-mist/50 underline-offset-4 hover:text-paper" rel="noopener noreferrer" target="_blank">

@@ -19,21 +19,26 @@ interface ReportDetailModalProps {
   onManageConsent?: () => void;
   doctorName?: string;
   /** Live data: fetches the stored file. Without it, the original view shows the mock header. */
-  loadOriginal?: (report: LabReport) => Promise<{ url: string; type: string }>;
+  loadOriginal?: LoadFile;
   /** Live data: with these, an unsealed report opens on its values to check, with confirm as the action. */
   onCorrect?: (item: ReviewItem, value: number) => Promise<void>;
   /** Resolves with a note to show when the confirm went through but the seal is still waiting. */
   onConfirm?: (report: LabReport) => Promise<string | void>;
 }
 
-/** The stored file itself, fetched when the original view opens; the object URL is freed after. */
-function OriginalFile({ report, load }: { report: LabReport; load: NonNullable<ReportDetailModalProps['loadOriginal']> }) {
+export type LoadFile = (documentId: string) => Promise<{ url: string; type: string }>;
+
+/**
+ * The stored file itself, fetched once per document (each fetch is a logged download); the
+ * object URL is freed after. `page` opens a PDF at the cited page.
+ */
+export function OriginalFile({ documentId, title, load, page }: { documentId: string; title: string; load: LoadFile; page?: number }) {
   const [file, setFile] = useState<{ url: string; type: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let url: string | null = null;
     let gone = false;
-    load(report)
+    load(documentId)
       .then((f) => {
         url = f.url;
         if (gone) URL.revokeObjectURL(f.url);
@@ -44,18 +49,19 @@ function OriginalFile({ report, load }: { report: LabReport; load: NonNullable<R
       gone = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [report, load]);
+    // Not on `load`: it is often an inline arrow, and each refetch would log another download.
+  }, [documentId]);
 
   if (error) return <p role="alert" className="mt-6 text-[0.9375rem] text-vermilion">{error}</p>;
   if (!file) return <p className="mt-6 text-[0.9375rem] text-muted">Opening the original…</p>;
   return file.type.startsWith('image/') ? (
-    <img src={file.url} alt={`Original of ${report.title}`} className="mc-swap mt-6 w-full rounded-[3px] bg-white" />
+    <img src={file.url} alt={`Original of ${title}`} className="mc-swap mt-6 w-full rounded-[3px] bg-white" />
   ) : (
-    <iframe src={file.url} title={`Original of ${report.title}`} className="mc-swap mt-6 h-[60vh] w-full rounded-[3px] bg-white" />
+    <iframe src={page ? `${file.url}#page=${page}` : file.url} title={`Original of ${title}`} className="mc-swap mt-6 h-[60vh] w-full rounded-[3px] bg-white" />
   );
 }
 
-const STATUS: Record<LabResultItem['status'], { text: string; marker: string; Icon: typeof Check }> = {
+export const STATUS: Record<LabResultItem['status'], { text: string; marker: string; Icon: typeof Check }> = {
   Normal: { text: 'text-verdigris-deep', marker: 'bg-verdigris', Icon: Check },
   High: { text: 'text-vermilion', marker: 'bg-vermilion', Icon: AlertTriangle },
   Low: { text: 'text-vermilion', marker: 'bg-vermilion', Icon: AlertTriangle },
@@ -177,7 +183,7 @@ export function ReportDetailModal({
           </div>
 
           {showOriginal && loadOriginal ? (
-            <OriginalFile report={shown} load={loadOriginal} />
+            <OriginalFile documentId={shown.id} title={shown.title} load={loadOriginal} />
           ) : showOriginal ? (
             <div className="mc-swap mt-6 rounded-[3px] bg-white p-5 tabular-nums">
               <p className="mk-caption text-muted">Original document</p>

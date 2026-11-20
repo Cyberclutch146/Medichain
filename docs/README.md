@@ -83,6 +83,7 @@
 
 | Date | Change |
 |:---|:---|
+| 21 Nov 2026 | Doctor's view: patients, cited one-page summary, shared reports; access-log chain fix for SQLite |
 | 21 Nov 2026 | Review, correct and confirm a report's values from the dashboard |
 | 21 Nov 2026 | Patient dashboard reads and writes the local API (mock data stays the default) |
 | 20 Nov 2026 | Local demo: dev sign-in, in-memory chain and a seed script |

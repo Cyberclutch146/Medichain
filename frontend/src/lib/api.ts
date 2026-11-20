@@ -227,10 +227,72 @@ export function toDoctorAccess(consents: ApiConsent[], events: ApiEvent[], title
   };
 }
 
+// ---- Doctor view ----
+
+interface ApiPoint {
+  document_id: string;
+  observed_at: string;
+  value_num: number;
+  ref_low: number | null;
+  ref_high: number | null;
+  flag: string | null;
+  source_page: number;
+}
+export interface ApiSummary {
+  patient_id: string;
+  full_name: string | null;
+  access_until: string;
+  tests: { analyte_code: string; unit: string; latest: ApiPoint; previous: ApiPoint | null; delta: number | null; direction: string | null; values_count: number }[];
+}
+
+export interface SheetSource {
+  documentId: string;
+  title: string;
+  page: number;
+}
+export interface SheetValue {
+  value: string;
+  status: LabResultItem['status'];
+  referenceRange: string;
+  date: string;
+  source: SheetSource;
+}
+export interface SheetRow {
+  code: string;
+  name: string;
+  unit: string;
+  count: number;
+  latest: SheetValue;
+  previous: SheetValue | null;
+  /** latest − previous, signed, with the unit; null with one result. */
+  change: string | null;
+}
+
+/** The doctor's one-page sheet: every value cites its report and page (AI rule R2). */
+export function toSheet(summary: ApiSummary, titles: Map<string, string>): SheetRow[] {
+  const value = (p: ApiPoint): SheetValue => ({
+    value: String(p.value_num),
+    status: (p.flag && STATUS[p.flag]) || 'Not flagged',
+    referenceRange: rangeText(p.ref_low, p.ref_high),
+    date: formatDay(p.observed_at),
+    source: { documentId: p.document_id, title: titles.get(p.document_id) ?? 'A shared report', page: p.source_page },
+  });
+  return summary.tests.map((t) => ({
+    code: t.analyte_code,
+    name: NAMES[t.analyte_code] ?? t.analyte_code,
+    unit: t.unit,
+    count: t.values_count,
+    latest: value(t.latest),
+    previous: t.previous ? value(t.previous) : null,
+    change: t.delta === null ? null : `${t.delta > 0 ? '+' : t.delta < 0 ? '−' : ''}${Math.abs(t.delta)} ${t.unit}`,
+  }));
+}
+
 // ---- Network ----
 
-// shortcut: the demo patient's dev token, kept in memory; real Supabase sign-in replaces signIn().
-let token: string | null = null;
+export type Role = 'patient' | 'doctor';
+// shortcut: demo dev tokens, kept in memory per role; real Supabase sign-in replaces signIn().
+const tokens: Record<Role, string | null> = { patient: null, doctor: null };
 
 async function errorText(r: Response): Promise<string> {
   try {
@@ -240,19 +302,20 @@ async function errorText(r: Response): Promise<string> {
   }
 }
 
-async function signIn(): Promise<string> {
-  const r = await fetch(`${API_URL}/dev/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ as: 'patient' }) });
+async function signIn(as: Role): Promise<string> {
+  const r = await fetch(`${API_URL}/dev/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ as }) });
   if (!r.ok) throw new Error(r.status === 404 ? 'The API has no demo sign-in. Set DEV_LOGIN=true in backend/.env.' : await errorText(r));
-  token = (await r.json()).access_token as string;
+  const token = (await r.json()).access_token as string;
+  tokens[as] = token;
   return token;
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const t = token ?? (await signIn());
+async function call<T>(path: string, init: RequestInit = {}, as: Role = 'patient'): Promise<T> {
+  const t = tokens[as] ?? (await signIn(as));
   const r = await fetch(`${API_URL}${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${t}` } });
-  if (r.status === 401 && token) {
-    token = null; // expired demo token: sign in once more
-    return call(path, init);
+  if (r.status === 401 && tokens[as]) {
+    tokens[as] = null; // expired demo token: sign in once more
+    return call(path, init, as);
   }
   if (!r.ok) throw new Error(await errorText(r));
   return (r.status === 204 ? undefined : await r.json()) as T;
@@ -262,6 +325,7 @@ const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'appl
 
 export interface LiveRecord {
   patientId: string;
+  name: string;
   firstName: string;
   reports: LabReport[];
   trajectory: BiomarkerPoint[];
@@ -288,6 +352,7 @@ export async function loadRecord(now = new Date()): Promise<LiveRecord> {
   const log = await call<{ events: ApiEvent[] }>('/access-log'); // last, so it includes the reads above
   return {
     patientId: me.id,
+    name: me.full_name ?? '',
     firstName: me.full_name?.split(' ')[0] ?? '',
     reports,
     trajectory: toTrajectory(series, titles),
@@ -297,8 +362,8 @@ export async function loadRecord(now = new Date()): Promise<LiveRecord> {
 }
 
 /** The original file, as an object URL the caller revokes when done. */
-export async function fetchOriginal(documentId: string): Promise<{ url: string; type: string }> {
-  const t = token ?? (await signIn());
+export async function fetchOriginal(documentId: string, as: Role = 'patient'): Promise<{ url: string; type: string }> {
+  const t = tokens[as] ?? (await signIn(as));
   const r = await fetch(`${API_URL}/documents/${documentId}/file`, { headers: { Authorization: `Bearer ${t}` } });
   if (!r.ok) throw new Error(await errorText(r));
   const blob = await r.blob();
@@ -330,4 +395,52 @@ export function grantAccess(doctorId: string, days = 7, documentIds?: string[]):
 
 export async function revokeAccess(consentIds: string[]): Promise<void> {
   for (const id of consentIds) await call(`/consents/${id}`, { method: 'DELETE' });
+}
+
+export interface DoctorPatient {
+  id: string;
+  name: string;
+  accessUntil: string;
+}
+
+export async function loadDoctor(): Promise<{ name: string; patients: DoctorPatient[] }> {
+  const me = await call<{ full_name: string | null }>('/me', {}, 'doctor');
+  const patients = await call<{ id: string; full_name: string | null; access_until: string }[]>('/doctor/patients', {}, 'doctor');
+  return {
+    name: me.full_name ?? 'Doctor',
+    patients: patients.map((p) => ({ id: p.id, name: p.full_name ?? 'Unnamed patient', accessUntil: p.access_until })),
+  };
+}
+
+export interface SharedReport {
+  id: string;
+  title: string;
+  date: string;
+  displayDate: string;
+  sealed: boolean;
+}
+
+export interface PatientFile {
+  name: string;
+  accessUntil: string;
+  rows: SheetRow[];
+  reports: SharedReport[];
+}
+
+/** What a doctor may see of one patient: the shared reports and the summary built from them. */
+export async function loadPatientFile(patientId: string): Promise<PatientFile> {
+  const docs = await call<ApiDocument[]>(`/doctor/patients/${patientId}/documents`, {}, 'doctor');
+  const summary = await call<ApiSummary>(`/doctor/patients/${patientId}/summary`, {}, 'doctor');
+  const reports = docs
+    .map((d) => {
+      const date = d.doc_date ?? d.created_at;
+      return { id: d.id, title: d.title, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return {
+    name: summary.full_name ?? 'Patient',
+    accessUntil: summary.access_until,
+    rows: toSheet(summary, new Map(docs.map((d) => [d.id, d.title]))),
+    reports,
+  };
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEMO_DOCTOR,
+  toSheet,
+  type ApiSummary,
   LAB_UNKNOWN,
   rangeText,
   toAuditLog,
@@ -145,5 +147,39 @@ describe('toAuditLog', () => {
       ['Dr. Meera Rao (demo)', 'Opened your summary'],
       ['Asha', 'Confirmed and sealed “Diabetes panel, September”'],
     ]);
+  });
+});
+
+describe('toSheet', () => {
+  const point = (over: Record<string, unknown>) => ({ observation_id: 'o', document_id: 'd2', observed_at: '2026-09-04T00:00:00Z', value_num: 7.4, ref_low: null, ref_high: 7, flag: 'high', source_page: 1, ...over });
+  const summary: ApiSummary = {
+    patient_id: 'pat-1',
+    full_name: 'Asha Sharma (demo)',
+    access_until: '2026-11-28T12:00:00Z',
+    tests: [
+      { analyte_code: 'hba1c', unit: '%', latest: point({}), previous: point({ document_id: 'd1', observed_at: '2026-03-12T00:00:00Z', value_num: 8.1, source_page: 2 }), delta: -0.7, direction: 'down', values_count: 2 },
+      { analyte_code: 'hdl', unit: 'mg/dL', latest: point({ value_num: 44, ref_low: 40, ref_high: null, flag: 'normal' }), previous: null, delta: null, direction: null, values_count: 1 },
+    ],
+  };
+  const titles = new Map([['d1', 'Diabetes panel, March'], ['d2', 'Diabetes panel, September']]);
+
+  it('gives each test its latest value, flag, previous value and change, each with its source', () => {
+    const [hba1c, hdl] = toSheet(summary, titles);
+    expect(hba1c).toEqual({
+      code: 'hba1c',
+      name: 'HbA1c',
+      unit: '%',
+      count: 2,
+      latest: { value: '7.4', status: 'High', referenceRange: '< 7', date: '4 Sep 2026', source: { documentId: 'd2', title: 'Diabetes panel, September', page: 1 } },
+      previous: { value: '8.1', status: 'High', referenceRange: '< 7', date: '12 Mar 2026', source: { documentId: 'd1', title: 'Diabetes panel, March', page: 2 } },
+      change: '−0.7 %',
+    });
+    expect(hdl.previous).toBeNull();
+    expect(hdl.change).toBeNull();
+  });
+
+  it('writes rises with a plus sign and no change as zero', () => {
+    const rows = toSheet({ ...summary, tests: [{ ...summary.tests[0], delta: 0.2, direction: 'up' }, { ...summary.tests[0], delta: 0, direction: 'same' }] }, titles);
+    expect(rows.map((r) => r.change)).toEqual(['+0.2 %', '0 %']);
   });
 });
