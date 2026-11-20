@@ -1,5 +1,5 @@
 """Analytics slice (Implementation Plans §3.4 slice 4, Tech Spec §7): one test's values over time,
-and two reports side by side. Only confirmed values (AI rule R3); every number is plain arithmetic
+two reports side by side, and the doctor's one-page summary. Only confirmed values (AI rule R3); every number is plain arithmetic
 on stored values (R1). Reads go through core/policy.py and are logged like any other read."""
 
 import uuid
@@ -11,14 +11,14 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.policy import aware, readable_document, readable_scope
-from app.core.security import current_user
+from app.core.policy import active_consents, aware, readable_document, readable_scope
+from app.core.security import current_user, require_role
 from app.db.models import Observation, User
 from app.db.session import get_session
 from app.modules import audit
-from app.modules.extraction import BY_CODE
+from app.modules.extraction import BY_CODE, CATALOG
 
-router = APIRouter(prefix="/analytics", tags=["analytics"])
+router = APIRouter(tags=["analytics"])
 
 
 class Point(BaseModel):
@@ -33,6 +33,26 @@ class Point(BaseModel):
     bbox: list[float] | None
 
 
+def _point(o: Observation) -> Point:
+    return Point(
+        observation_id=o.id,
+        document_id=o.document_id,
+        observed_at=aware(o.observed_at),
+        value_num=o.value_num,
+        ref_low=o.ref_low,
+        ref_high=o.ref_high,
+        flag=o.flag,
+        source_page=o.source_page,
+        bbox=o.bbox,
+    )
+
+
+def change(a: float, b: float) -> tuple[float, str]:
+    """(b − a, direction). Decimal so 7.4 − 8.1 is −0.7, not −0.6999…; better or worse is not ours to say."""
+    delta = float(Decimal(str(b)) - Decimal(str(a)))
+    return delta, "up" if delta > 0 else "down" if delta < 0 else "same"
+
+
 class SeriesOut(BaseModel):
     patient_id: uuid.UUID
     analyte: str
@@ -40,7 +60,7 @@ class SeriesOut(BaseModel):
     points: list[Point]
 
 
-@router.get("/series", response_model=SeriesOut)
+@router.get("/analytics/series", response_model=SeriesOut)
 async def read_series(
     analyte: str,
     patient_id: uuid.UUID | None = None,
@@ -68,21 +88,7 @@ async def read_series(
 
     await audit.record(db, actor_id=user.id, patient_id=patient_id, action="view_series", consent_id=consent_id)
     await db.commit()
-    points = [
-        Point(
-            observation_id=o.id,
-            document_id=o.document_id,
-            observed_at=aware(o.observed_at),
-            value_num=o.value_num,
-            ref_low=o.ref_low,
-            ref_high=o.ref_high,
-            flag=o.flag,
-            source_page=o.source_page,
-            bbox=o.bbox,
-        )
-        for o in rows
-    ]
-    return SeriesOut(patient_id=patient_id, analyte=analyte, unit=BY_CODE[analyte].unit, points=points)
+    return SeriesOut(patient_id=patient_id, analyte=analyte, unit=BY_CODE[analyte].unit, points=[_point(o) for o in rows])
 
 
 class CompareRow(BaseModel):
@@ -93,7 +99,7 @@ class CompareRow(BaseModel):
     a_flag: str | None
     b_flag: str | None
     delta: float  # b − a
-    direction: str  # up, down or same; whether that is better or worse is not ours to say
+    direction: str  # up, down or same
 
 
 class CompareOut(BaseModel):
@@ -109,7 +115,7 @@ async def _confirmed(db: AsyncSession, document_id: uuid.UUID) -> dict[str, Obse
     return {o.analyte_code: o for o in rows}
 
 
-@router.get("/compare", response_model=CompareOut)
+@router.get("/analytics/compare", response_model=CompareOut)
 async def compare_reports(a: uuid.UUID, b: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
     if a == b:
         raise HTTPException(422, "Choose two different reports")
@@ -122,7 +128,7 @@ async def compare_reports(a: uuid.UUID, b: uuid.UUID, user: User = Depends(curre
     rows = []
     for code in sorted(va.keys() & vb.keys()):
         x, y = va[code], vb[code]
-        delta = float(Decimal(str(y.value_num)) - Decimal(str(x.value_num)))  # 7.4 − 8.1 is −0.7, not −0.6999…
+        delta, direction = change(x.value_num, y.value_num)
         rows.append(
             CompareRow(
                 analyte_code=code,
@@ -132,10 +138,68 @@ async def compare_reports(a: uuid.UUID, b: uuid.UUID, user: User = Depends(curre
                 a_flag=x.flag,
                 b_flag=y.flag,
                 delta=delta,
-                direction="up" if delta > 0 else "down" if delta < 0 else "same",
+                direction=direction,
             )
         )
     for doc, consent_id in ((doc_a, consent_a), (doc_b, consent_b)):
         await audit.record(db, actor_id=user.id, patient_id=doc.patient_id, document_id=doc.id, action="compare", consent_id=consent_id)
     await db.commit()
     return CompareOut(a=a, b=b, rows=rows, only_in_a=sorted(va.keys() - vb.keys()), only_in_b=sorted(vb.keys() - va.keys()))
+
+
+class SummaryTest(BaseModel):
+    analyte_code: str
+    unit: str
+    latest: Point
+    previous: Point | None
+    delta: float | None  # latest − previous
+    direction: str | None
+    values_count: int
+
+
+class SummaryOut(BaseModel):
+    patient_id: uuid.UUID
+    full_name: str | None
+    access_until: datetime
+    tests: list[SummaryTest]
+
+
+@router.get("/doctor/patients/{patient_id}/summary", response_model=SummaryOut)
+async def doctor_summary(patient_id: uuid.UUID, user: User = Depends(require_role("doctor")), db: AsyncSession = Depends(get_session)):
+    """One page per patient: each test's latest confirmed value, the one before it and the change,
+    every value citing its report and page. Lab-flagged tests first, then the catalogue order.
+    Deterministic facts only; the cited narrative brief (AI Plan 03) builds on this later.
+    shortcut: JSON only, no PDF export yet; add it when the doctor screen needs printing."""
+    doc_ids, consent_id = await readable_scope(db, user, patient_id)
+    q = select(Observation).where(Observation.patient_id == patient_id, Observation.status == "confirmed")
+    if doc_ids is not None:
+        q = q.where(Observation.document_id.in_(doc_ids))
+    by_test: dict[str, list[Observation]] = {}
+    for o in await db.scalars(q.order_by(Observation.observed_at, Observation.id)):
+        by_test.setdefault(o.analyte_code, []).append(o)
+
+    tests = []
+    for analyte in CATALOG:
+        rows = by_test.get(analyte.code)
+        if not rows:
+            continue
+        latest, previous = rows[-1], rows[-2] if len(rows) > 1 else None
+        delta, direction = change(previous.value_num, latest.value_num) if previous else (None, None)
+        tests.append(
+            SummaryTest(
+                analyte_code=analyte.code,
+                unit=analyte.unit,
+                latest=_point(latest),
+                previous=_point(previous) if previous else None,
+                delta=delta,
+                direction=direction,
+                values_count=len(rows),
+            )
+        )
+    tests.sort(key=lambda t: t.latest.flag not in ("low", "high"))  # stable: catalogue order within each group
+
+    patient = await db.get(User, patient_id)
+    access_until = max(aware(c.expires_at) for c in await active_consents(db, patient_id, user.id))
+    await audit.record(db, actor_id=user.id, patient_id=patient_id, action="view_summary", consent_id=consent_id)
+    await db.commit()
+    return SummaryOut(patient_id=patient_id, full_name=patient.full_name, access_until=access_until, tests=tests)

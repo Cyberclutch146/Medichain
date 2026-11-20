@@ -44,6 +44,7 @@ Tests use an in-memory SQLite database and self-signed test tokens; no Supabase 
 | `PATCH` | `/observations/{id}` | owner (patient) | Correct or accept a value; the previous value is kept as a revision; must use the test's unit and be plausible |
 | `GET` | `/analytics/series?analyte=&from=&to=&patient_id=` | owner, doctor with active consent (`patient_id` required) | One test's confirmed values in date order, each with range, flag and source; a doctor sees only shared reports (logged) |
 | `GET` | `/analytics/compare?a=&b=` | owner, doctor with consent for both | Tests both reports share, with `delta` (b − a) and direction; tests in only one report listed apart (logged per report) |
+| `GET` | `/doctor/patients/{id}/summary` | doctor with active consent | One page: each test's latest confirmed value, the one before and the change, each citing report and page; lab-flagged tests first; access expiry (logged). JSON only, no PDF yet |
 | `POST` | `/documents/{id}/confirm` | owner (patient) | Refused (`409`) while any value needs checking; confirms the values (AI rule R3), then writes `keccak256(sha256 ‖ salt)` on chain once; an outage leaves `registration_pending`, and confirming again retries |
 | `GET` | `/documents/{id}/verification` | owner, doctor with active consent | Salt, commitment, transaction, and a live read of the contract (logged) |
 

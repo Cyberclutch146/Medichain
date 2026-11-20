@@ -83,6 +83,7 @@
 
 | Date | Change |
 |:---|:---|
+| 20 Nov 2026 | Backend slice 7: doctor one-page summary of confirmed values with sources |
 | 20 Nov 2026 | Backend slice 6: analytics series and compare over confirmed values |
 | 20 Nov 2026 | Backend slice 5: rule-based extraction of text PDFs into reviewed, revisable observations |
 | 20 Nov 2026 | Backend slices 1–4 built in `backend/` (auth and users, encrypted documents with policy gate and audit chain, consent, chain registration) and `contracts/DocumentRegistry.sol`; README, AGENTS.md and Tech Spec §9.2 note the as-built contract and tooling |
