@@ -42,7 +42,7 @@ describe('ReportDropzone', () => {
 
   it('checks size and falls back to the extension when the browser gives no type', () => {
     expect(checkReportFile(file('scan.jpg', ''))).toBeNull();
-    expect(checkReportFile(file('huge.pdf', 'application/pdf', 21 * 1024 * 1024))).toMatch(/larger than 20 MB/);
+    expect(checkReportFile(file('big.pdf', 'application/pdf', 16 * 1024 * 1024))).toMatch(/larger than 15 MB/); // the API's limit
   });
 
   it('has no axe violations (no nested interactive controls)', async () => {

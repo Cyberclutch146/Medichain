@@ -12,13 +12,13 @@ interface ReportDropzoneProps {
 
 const ACCEPTED_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 const ACCEPTED_EXT = /\.(pdf|png|jpe?g)$/i;
-const MAX_BYTES = 20 * 1024 * 1024; // [ASSUMPTION] 20 MB per report
+const MAX_BYTES = 15 * 1024 * 1024; // the API's limit (backend MAX_UPLOAD_BYTES)
 
 /** Returns a reason the file can't be added, or null. `accept` only filters the picker, never a drop. */
 export function checkReportFile(file: File): string | null {
   const typeOk = ACCEPTED_TYPES.includes(file.type) || (file.type === '' && ACCEPTED_EXT.test(file.name));
   if (!typeOk) return `“${file.name}” isn’t a PDF or image. Add a PDF, PNG or JPEG of the report.`;
-  if (file.size > MAX_BYTES) return `“${file.name}” is larger than 20 MB. Add a smaller scan or the lab’s PDF.`;
+  if (file.size > MAX_BYTES) return `“${file.name}” is larger than 15 MB. Add a smaller scan or the lab’s PDF.`;
   return null;
 }
 
@@ -85,7 +85,7 @@ export function ReportDropzone({ onAddFile }: ReportDropzoneProps) {
         Add a report
       </h2>
       <p id={hintId} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-950/75 [text-wrap:pretty]">
-        PDF, PNG or JPEG up to 20 MB. A new report isn’t sealed until its values are confirmed.
+        PDF, PNG or JPEG up to 15 MB. A new report isn’t sealed until its values are confirmed.
       </p>
 
       <input

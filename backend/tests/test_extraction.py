@@ -51,6 +51,8 @@ async def test_text_pdf_values_are_read_with_source_location_and_lab_flags(clien
 
     hba1c = got["hba1c"]
     assert (hba1c["value_num"], hba1c["unit"], hba1c["ref_high"], hba1c["flag"]) == (7.4, "%", 7.0, "high")
+    assert (hba1c["name"], hba1c["value_text"], hba1c["ref_text"]) == ("HbA1c", "7.4", "< 7.0")  # as printed
+    assert [o["analyte_code"] for o in body["observations"]] == ["hba1c", "glucose_fasting", "creatinine", "egfr", "cholesterol_total"]
     assert got["glucose_fasting"]["ref_low"] == 70 and got["glucose_fasting"]["flag"] == "high"
     assert got["egfr"]["flag"] == "normal" and got["egfr"]["unit"] == "mL/min/1.73m2"
     assert got["cholesterol_total"]["flag"] == "normal"
@@ -76,9 +78,14 @@ async def test_implausible_value_must_be_checked_before_confirming(client):
     assert fixed["value_num"] == 7.4 and fixed["needs_review"] is False and fixed["user_corrected"] is True
     assert fixed["revisions"][0]["value_num"] == 74 and fixed["revisions"][0]["reason"] == "decimal point lost"
 
+    assert fixed["value_text"] is None  # no longer what the report printed
+
     ok = await client.post(f"/api/v1/documents/{doc['id']}/confirm", headers=auth(asha))
     assert ok.status_code == 200
     assert all(o["status"] == "confirmed" for o in (await extracted(client, asha, doc["id"])).json()["observations"])
+    # Confirmed values were sealed with their report: they can't be changed afterwards.
+    late = await client.patch(f"/api/v1/observations/{obs['hba1c']['id']}", headers=auth(asha), json={"value_num": 6.0})
+    assert late.status_code == 409
 
 
 async def test_unexpected_unit_is_flagged_and_can_be_accepted_as_read(client):
@@ -138,3 +145,7 @@ def test_flags_compare_against_the_printed_range_only():
     assert extraction.flag_for(65, 70, 99) == "low"
     assert extraction.flag_for(80, 70, 99) == "normal"
     assert extraction.flag_for(80, None, None) is None  # no range printed: no flag invented
+    # A one-sided range excludes its limit; a two-sided one includes both ends.
+    assert extraction.flag_for(7.0, None, 7.0) == "high"  # HbA1c 7.0 is not "< 7.0"
+    assert extraction.flag_for(60, 60, None) == "low"  # eGFR 60 is not "> 60"
+    assert extraction.flag_for(99, 70, 99) == "normal" and extraction.flag_for(70, 70, 99) == "normal"

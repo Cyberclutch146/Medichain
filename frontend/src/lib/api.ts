@@ -13,18 +13,6 @@ export const LAB_UNKNOWN = 'Lab not recorded';
 export const DEMO_DOCTOR = { id: '00000000-0000-4000-8000-0000000d0c01', name: 'Dr. Meera Rao (demo)' };
 
 const DAY_MS = 86_400_000;
-const NAMES: Record<string, string> = {
-  hba1c: 'HbA1c',
-  glucose_fasting: 'Fasting glucose',
-  glucose_pp: 'Post-meal glucose',
-  creatinine: 'Serum creatinine',
-  egfr: 'eGFR',
-  cholesterol_total: 'Total cholesterol',
-  triglycerides: 'Triglycerides',
-  hdl: 'HDL cholesterol',
-  ldl: 'LDL cholesterol',
-};
-const ORDER = Object.keys(NAMES); // the catalogue's order, as labs group the tests
 const NETWORKS: Record<string, string> = { 'polygon-amoy': 'Polygon Amoy testnet', 'local-evm': 'Local test chain' };
 
 // API shapes: only the fields the dashboard reads.
@@ -38,8 +26,11 @@ export interface ApiDocument {
 export interface ApiObservation {
   id: string;
   analyte_code: string;
+  name: string;
   value_num: number;
+  value_text: string | null;
   unit: string;
+  ref_text: string | null;
   ref_low: number | null;
   ref_high: number | null;
   flag: string | null;
@@ -88,15 +79,32 @@ export function rangeText(low: number | null, high: number | null): string {
   return '';
 }
 
+/** The value and range as the report printed them ("7.0", "70 – 99"), else rebuilt from the numbers. */
+const printed = (p: { value_num: number; value_text: string | null; ref_text: string | null; ref_low: number | null; ref_high: number | null }) => ({
+  value: p.value_text ?? String(p.value_num),
+  referenceRange: p.ref_text ? p.ref_text.replace(/\s-\s/, ' – ') : rangeText(p.ref_low, p.ref_high),
+});
+
 const STATUS: Record<string, LabResultItem['status']> = { high: 'High', low: 'Low', normal: 'Normal' };
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** A failed API call as one sentence for the screen. */
+export const errorMessage = (e: unknown) =>
+  e instanceof TypeError
+    ? `Couldn’t reach the MediChain API at ${API_URL}. Start the backend, then reload this page.`
+    : e instanceof Error
+      ? e.message
+      : 'Something went wrong.';
+
+/** Whether an active consent already lets the doctor open this report. */
+export const isShared = (consents: ApiConsent[], reportId: string) =>
+  consents.some((c) => c.status === 'active' && (c.all_documents || c.document_ids.includes(reportId)));
 
 function toResult(o: ApiObservation): LabResultItem {
   return {
-    name: NAMES[o.analyte_code] ?? o.analyte_code,
-    value: String(o.value_num),
+    name: o.name,
+    ...printed(o),
     unit: o.unit,
-    referenceRange: rangeText(o.ref_low, o.ref_high),
     status: (o.flag && STATUS[o.flag]) || 'Not flagged', // no printed range: no flag invented
   };
 }
@@ -104,11 +112,10 @@ function toResult(o: ApiObservation): LabResultItem {
 function toReviewItem(o: ApiObservation): ReviewItem {
   return {
     id: o.id,
-    name: NAMES[o.analyte_code] ?? o.analyte_code,
-    value: String(o.value_num),
+    name: o.name,
+    ...printed(o),
     unit: o.unit,
     expectedUnit: o.expected_unit,
-    referenceRange: rangeText(o.ref_low, o.ref_high),
     needsReview: o.needs_review,
     reason: o.review_reason,
     corrected: o.user_corrected,
@@ -150,8 +157,7 @@ function toReceipt(id: string, v: ApiVerification): CryptographicReceipt | undef
 export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?: ApiVerification): LabReport {
   const date = doc.doc_date ?? doc.created_at; // an upload without a report date: when it was added, in India time
   const sealed = doc.status === 'registered';
-  const byCatalogue = [...ext.observations].sort((a, b) => ORDER.indexOf(a.analyte_code) - ORDER.indexOf(b.analyte_code));
-  const confirmed = byCatalogue.filter((o) => o.status === 'confirmed'); // AI rule R3
+  const confirmed = ext.observations.filter((o) => o.status === 'confirmed'); // AI rule R3; the API sends them in catalogue order
   return {
     id: doc.id,
     title: doc.title,
@@ -162,7 +168,7 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
     keyBiomarkers: confirmed.map(toResult),
     verifiedAuthentic: sealed,
     receipt: sealed && verification ? toReceipt(doc.id, verification) : undefined,
-    review: sealed ? undefined : byCatalogue.map(toReviewItem),
+    review: sealed ? undefined : ext.observations.map(toReviewItem),
   };
 }
 
@@ -233,6 +239,9 @@ interface ApiPoint {
   document_id: string;
   observed_at: string;
   value_num: number;
+  value_text: string | null;
+  ref_text: string | null;
+  user_corrected: boolean;
   ref_low: number | null;
   ref_high: number | null;
   flag: string | null;
@@ -242,7 +251,7 @@ export interface ApiSummary {
   patient_id: string;
   full_name: string | null;
   access_until: string;
-  tests: { analyte_code: string; unit: string; latest: ApiPoint; previous: ApiPoint | null; delta: number | null; direction: string | null; values_count: number }[];
+  tests: { analyte_code: string; name: string; unit: string; latest: ApiPoint; previous: ApiPoint | null; delta: number | null; direction: string | null; values_count: number }[];
 }
 
 export interface SheetSource {
@@ -255,6 +264,8 @@ export interface SheetValue {
   status: LabResultItem['status'];
   referenceRange: string;
   date: string;
+  /** The patient changed this value from what the cited page shows. */
+  corrected: boolean;
   source: SheetSource;
 }
 export interface SheetRow {
@@ -271,15 +282,15 @@ export interface SheetRow {
 /** The doctor's one-page sheet: every value cites its report and page (AI rule R2). */
 export function toSheet(summary: ApiSummary, titles: Map<string, string>): SheetRow[] {
   const value = (p: ApiPoint): SheetValue => ({
-    value: String(p.value_num),
+    ...printed(p),
     status: (p.flag && STATUS[p.flag]) || 'Not flagged',
-    referenceRange: rangeText(p.ref_low, p.ref_high),
     date: formatDay(p.observed_at),
+    corrected: p.user_corrected,
     source: { documentId: p.document_id, title: titles.get(p.document_id) ?? 'A shared report', page: p.source_page },
   });
   return summary.tests.map((t) => ({
     code: t.analyte_code,
-    name: NAMES[t.analyte_code] ?? t.analyte_code,
+    name: t.name,
     unit: t.unit,
     count: t.values_count,
     latest: value(t.latest),
@@ -349,7 +360,7 @@ export async function loadRecord(now = new Date()): Promise<LiveRecord> {
   const titles = new Map(docs.map((d) => [d.id, d.title]));
   const series = await call<ApiSeries>('/analytics/series?analyte=hba1c');
   const consents = await call<ApiConsent[]>('/consents');
-  const log = await call<{ events: ApiEvent[] }>('/access-log'); // last, so it includes the reads above
+  const log = await call<{ events: ApiEvent[] }>('/access-log?limit=50'); // last, so it includes the reads above
   return {
     patientId: me.id,
     name: me.full_name ?? '',

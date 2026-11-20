@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { PenLine } from 'lucide-react';
 import type { SheetRow, SheetSource, SheetValue } from '../../lib/api';
 import { STATUS } from '../ReportDetailModal';
 import { Arrow } from '../marketing/marks';
@@ -14,15 +15,23 @@ interface TrendSheetProps {
 function SourceLink({ row, value, onOpen }: { row: SheetRow; value: SheetValue; onOpen: TrendSheetProps['onOpenSource'] }) {
   const { title, page } = value.source;
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(value.source)}
-      aria-label={`${row.name} ${value.value} ${row.unit}: open ${title}, page ${page}`}
-      className="mk-link min-h-[44px] text-[0.875rem] text-ink"
-    >
-      {title}, p. {page}
+    <button type="button" onClick={() => onOpen(value.source)} className="mk-link min-h-[44px] text-[0.875rem] text-ink">
+      <span className="sr-only">
+        {row.name} {value.value} {row.unit}: open
+      </span>{' '}
+      {title}, page {page}
       <Arrow size={14} />
     </button>
+  );
+}
+
+/** The patient changed this value, so the cited page shows a different number. */
+function Corrected() {
+  return (
+    <p className="mk-caption mt-1 flex items-center gap-1 text-amber-deep sm:justify-end">
+      <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+      Corrected by the patient
+    </p>
   );
 }
 
@@ -57,12 +66,14 @@ export function TrendSheet({ rows, onOpenSource }: TrendSheetProps) {
                 </span>
                 <span className="mk-num text-muted">{row.latest.date}</span>
               </p>
+              {row.latest.corrected && <Corrected />}
               <SourceLink row={row} value={row.latest} onOpen={onOpenSource} />
               {row.previous ? (
                 <div className="mt-1 border-t border-dashed border-rule-warm pt-2">
                   <p className="mk-num text-[0.875rem] text-ink-950/80">
                     {row.change} since {row.previous.date}, from {row.previous.value} {row.unit}
                   </p>
+                  {row.previous.corrected && <Corrected />}
                   <SourceLink row={row} value={row.previous} onOpen={onOpenSource} />
                 </div>
               ) : (

@@ -114,7 +114,9 @@ class Observation(Base):
     patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     analyte_code: Mapped[str] = mapped_column(String(32))
     value_num: Mapped[float] = mapped_column(Float)
+    value_text: Mapped[str | None] = mapped_column(String(16))  # as printed ("7.0"); None once corrected
     unit: Mapped[str] = mapped_column(String(24))
+    ref_text: Mapped[str | None] = mapped_column(String(40))  # the range as printed ("< 7.0")
     ref_low: Mapped[float | None] = mapped_column(Float)
     ref_high: Mapped[float | None] = mapped_column(Float)
     flag: Mapped[str | None] = mapped_column(String(8))  # low / normal / high against the printed range

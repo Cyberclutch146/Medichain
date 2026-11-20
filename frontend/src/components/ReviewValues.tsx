@@ -111,8 +111,8 @@ function ReviewRow({ item, onCorrect }: { item: ReviewItem; onCorrect: ReviewVal
           )}
         </form>
       ) : (
-        <button type="button" onClick={() => setEditing(true)} aria-label={`Fix ${item.name}`} className="mk-link mt-1 min-h-[44px] text-[0.9375rem] text-ink">
-          Fix this value
+        <button type="button" onClick={() => setEditing(true)} className="mk-link mt-1 min-h-[44px] text-[0.9375rem] text-ink">
+          Fix this value <span className="sr-only">for {item.name}</span>
         </button>
       )}
       {error && (

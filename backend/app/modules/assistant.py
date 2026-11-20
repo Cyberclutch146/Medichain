@@ -26,17 +26,14 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 SCOPE_NOTE = "I can explain your reports. I can't give medical advice."
 
-NAMES = {
-    "hba1c": "HbA1c",
-    "glucose_fasting": "fasting glucose",
-    "glucose_pp": "post-meal glucose",
-    "creatinine": "creatinine",
-    "egfr": "eGFR",
-    "cholesterol_total": "total cholesterol",
-    "triglycerides": "triglycerides",
-    "hdl": "HDL cholesterol",
-    "ldl": "LDL cholesterol",
-}
+
+
+def _name(code: str) -> str:
+    """The catalogue name, for use mid-sentence: "Fasting glucose" → "fasting glucose"; "HbA1c" stays."""
+    name = BY_CODE[code].name
+    first = name.split(" ", 1)[0]
+    return name if any(c.isupper() for c in first[1:]) else name[0].lower() + name[1:]
+
 # Everyday words for catalogue tests, beside the aliases labs print.
 EXTRA_ALIASES = {"a1c": "hba1c", "sugar": "glucose_fasting", "glucose": "glucose_fasting", "cholesterol": "cholesterol_total", "kidney function": "egfr"}
 ALIASES = sorted([(alias, a.code) for a in CATALOG for alias in a.aliases] + list(EXTRA_ALIASES.items()), key=lambda p: -len(p[0]))
@@ -113,7 +110,7 @@ def _day(ts: datetime) -> str:
 
 
 def _value(o: Observation) -> str:
-    return f"{o.value_num:g}{'' if o.unit == '%' else ' '}{o.unit}"
+    return f"{o.value_text or f'{o.value_num:g}'}{'' if o.unit == '%' else ' '}{o.unit}"
 
 
 def _since(text: str) -> date | None:
@@ -138,7 +135,7 @@ def _direction(x: Observation, y: Observation) -> str:
 
 
 def _about_one(code: str, rows: list[Observation], wants_change: bool, since: date | None) -> list[Sentence]:
-    name, latest = NAMES[code], rows[-1]
+    name, latest = _name(code), rows[-1]
     out = [Sentence(text=f"Your {name} was {_value(latest)} on {_day(latest.observed_at)}.", cites=[latest.id])]
     if not wants_change:
         side = {"high": "above", "low": "below", "normal": "within"}.get(latest.flag or "")
@@ -162,7 +159,7 @@ def _about_all(by_test: dict[str, list[Observation]], since: date | None) -> lis
         if len(rows) < 2:
             continue
         x, y = (rows[0] if since else rows[-2]), rows[-1]
-        text = f"Your {NAMES[a.code]} went from {_value(x)} to {_value(y)} ({_direction(x, y)})."
+        text = f"Your {_name(a.code)} went from {_value(x)} to {_value(y)} ({_direction(x, y)})."
         if sig := _significance(x, y):
             text += f" {sig}"
         out.append(Sentence(text=text, cites=[x.id, y.id]))
@@ -205,5 +202,5 @@ async def query(body: Question, user: User = Depends(require_role("patient")), d
     if code is None:
         return AnswerOut(answer=_about_all(by_test, since))
     if code not in by_test:
-        return AnswerOut(refusal=Refusal(kind="not_in_records", text=f"I couldn't find a confirmed {NAMES[code]} result in your records."), follow_ups=EXAMPLES)
+        return AnswerOut(refusal=Refusal(kind="not_in_records", text=f"I couldn't find a confirmed {_name(code)} result in your records."), follow_ups=EXAMPLES)
     return AnswerOut(answer=_about_one(code, by_test[code], wants_change, since))

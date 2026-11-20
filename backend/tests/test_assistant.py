@@ -55,7 +55,7 @@ async def test_what_changed_since_a_month_covers_every_test_with_two_results(cli
     body = (await ask(client, asha["token"], "What changed since February?")).json()
     texts = [s["text"] for s in body["answer"]]
     assert "Your HbA1c went from 8.1% to 7.4% (lower). This change is bigger than normal day-to-day variation." in texts
-    assert any(t.startswith("Your creatinine went from 1.1 mg/dL to 1.3 mg/dL (higher).") for t in texts)
+    assert any(t.startswith("Your serum creatinine went from 1.1 mg/dL to 1.3 mg/dL (higher).") for t in texts)
     assert not any("HDL" in t for t in texts)  # one result only
 
     later = (await ask(client, asha["token"], "what changed since june")).json()

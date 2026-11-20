@@ -23,7 +23,7 @@ describe('ReviewValues', () => {
     expect(screen.getByText(/check the decimal point/)).toBeTruthy();
     expect(screen.getByLabelText('Correct HbA1c, in %')).toBeTruthy();
     expect(screen.queryByLabelText(/Correct Fasting glucose/)).toBeNull(); // the others stay closed
-    fireEvent.click(screen.getByRole('button', { name: 'Fix Fasting glucose' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix this value for Fasting glucose' })); // contains the visible text
     expect(screen.getByLabelText('Correct Fasting glucose, in mg/dL')).toBeTruthy();
   });
 

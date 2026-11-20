@@ -18,18 +18,12 @@ import { trendSummary } from '../../lib/trend';
 import { Search, X } from 'lucide-react';
 
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as React.CSSProperties;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // With NEXT_PUBLIC_API_URL set, the dashboard signs in as the demo patient and shows the API's
 // record; without it, the mock data below.
 const live = Boolean(api.API_URL);
 
-const errorMessage = (e: unknown) =>
-  e instanceof TypeError
-    ? `Couldn’t reach the MediChain API at ${api.API_URL}. Start the backend, then reload this page.`
-    : e instanceof Error
-      ? e.message
-      : 'Something went wrong.';
+const { plural, errorMessage } = api;
 
 export default function DashboardPage() {
   const [currentTab, setCurrentTab] = useState<DashboardTab>('overview');
@@ -141,7 +135,7 @@ export default function DashboardPage() {
       return;
     }
     if (live) {
-      const covered = consents.some((c) => c.status === 'active' && (c.all_documents || c.document_ids.includes(report.id)));
+      const covered = api.isShared(consents, report.id);
       run(async () => {
         if (!covered) {
           await api.grantAccess(doctorId, doctorAccess.daysRemaining || 7, [report.id]);

@@ -22,7 +22,7 @@
 | Product, technical & implementation docs | ✅ v1.1 | [`docs/foundation/`](./docs/foundation/02-PRD.md), [docs map](./docs/README.md) |
 | AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
 | Design research, system, motion & AI UX plans (6 docs) | ✅ Plans 05 and 06 implemented; 01–04 proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
-| FastAPI backend: auth, users, encrypted documents, consent, hash-chained audit log, chain registration | ✅ Nine slices (incl. rule-based extraction of text PDFs, series, compare, RCV significance, the doctor summary and a rules-only assistant), 92 tests (SQLite in tests; Supabase Postgres in production); local demo with seed data; OCR, LLM features and workers still planned | [`backend/`](./backend/README.md) |
+| FastAPI backend: auth, users, encrypted documents, consent, hash-chained audit log, chain registration | ✅ Nine slices (incl. rule-based extraction of text PDFs, series, compare, RCV significance, the doctor summary and a rules-only assistant), 94 tests (SQLite in tests; Supabase Postgres in production); local demo with seed data; OCR, LLM features and workers still planned | [`backend/`](./backend/README.md) |
 | `DocumentRegistry.sol` + relayer | ✅ Contract, relayer and verification route, tested on an in-process EVM; not yet deployed to Amoy | [`contracts/`](./contracts/DocumentRegistry.sol) |
 | AI coding agent rules | ✅ | [`AGENTS.md`](./AGENTS.md) |
 
@@ -837,7 +837,7 @@ The dashboard runs two ways. On its own, it uses synthetic mock data: no backend
 cd frontend
 npm install          # or: pnpm install (both lockfiles are kept in sync)
 npm run dev          # http://localhost:3000 and http://localhost:3000/dashboard
-npm test             # Vitest: 62 tests (logic, API mapping, components, axe-core)
+npm test             # Vitest: 65 tests (logic, API mapping, components, axe-core)
 npm run build        # production build
 ```
 

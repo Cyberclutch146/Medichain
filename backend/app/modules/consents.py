@@ -4,7 +4,7 @@ the doctor's view of consenting patients. Every document read still goes through
 import uuid
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -131,10 +131,14 @@ class AccessLogOut(BaseModel):
 
 
 @router.get("/access-log", response_model=AccessLogOut)
-async def access_log(user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)):
-    """Every access to the patient's records, newest first, with a check that history was not edited."""
+async def access_log(
+    limit: int = Query(50, ge=1, le=500), user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)
+):
+    """The newest accesses to the patient's records, with a check over the whole history that it
+    was not edited."""
     events = await audit.events_for_patient(db, user.id)
-    actors = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({e.actor_id for e in events})))}
+    newest = list(reversed(events))[:limit]
+    actors = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({e.actor_id for e in newest})))}
     out = [
         AccessEventOut(
             ts=policy.aware(e.ts),
@@ -145,7 +149,7 @@ async def access_log(user: User = Depends(require_role("patient")), db: AsyncSes
             document_id=e.document_id,
             consent_id=e.consent_id,
         )
-        for e in reversed(events)
+        for e in newest
     ]
     return AccessLogOut(chain_intact=audit.chain_is_intact(events), events=out)
 

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Respo
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core import crypto, storage
 from app.core.config import get_settings
@@ -93,7 +94,8 @@ async def upload_document(
     )
     db.add(document)
     if content_type == "application/pdf":
-        db.add_all(extraction.observations_from(document, data))
+        # pdfplumber is CPU-bound: in a thread, so one big PDF doesn't stall every other request
+        db.add_all(await run_in_threadpool(extraction.observations_from, document, data))
     await audit.record(db, actor_id=user.id, patient_id=user.id, document_id=doc_id, action="upload")
     await db.commit()
     await db.refresh(document)

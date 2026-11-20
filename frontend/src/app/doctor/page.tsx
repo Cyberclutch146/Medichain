@@ -11,13 +11,7 @@ import * as api from '../../lib/api';
 type DoctorTab = 'summary' | 'reports';
 
 const live = Boolean(api.API_URL);
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const errorMessage = (e: unknown) =>
-  e instanceof TypeError
-    ? `Couldn’t reach the MediChain API at ${api.API_URL}. Start the backend, then reload this page.`
-    : e instanceof Error
-      ? e.message
-      : 'Something went wrong.';
+const { plural, errorMessage } = api;
 const loadAsDoctor: (documentId: string) => ReturnType<typeof api.fetchOriginal> = (id) => api.fetchOriginal(id, 'doctor');
 
 /**
@@ -91,7 +85,8 @@ export default function DoctorPage() {
       <main id="main" className="mk-paper-grain bg-paper">
         <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-12 py-14 lg:py-20">
           {doctor && doctor.patients.length > 0 && (
-            <nav aria-labelledby="patients-title" className="col-span-12 lg:col-span-3">
+            // One patient: on a phone the list would only push the summary below the fold.
+            <nav aria-labelledby="patients-title" className={`col-span-12 lg:col-span-3 ${doctor.patients.length === 1 ? 'hidden lg:block' : ''}`}>
               <h2 id="patients-title" className="mk-caption font-medium text-muted">
                 Patients
               </h2>

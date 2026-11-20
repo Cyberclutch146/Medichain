@@ -28,6 +28,9 @@ class Point(BaseModel):
     document_id: uuid.UUID
     observed_at: datetime
     value_num: float
+    value_text: str | None  # as printed
+    ref_text: str | None
+    user_corrected: bool  # the patient changed what the cited page shows
     ref_low: float | None
     ref_high: float | None
     flag: str | None
@@ -41,6 +44,9 @@ def _point(o: Observation) -> Point:
         document_id=o.document_id,
         observed_at=aware(o.observed_at),
         value_num=o.value_num,
+        value_text=o.value_text,
+        ref_text=o.ref_text,
+        user_corrected=o.user_corrected,
         ref_low=o.ref_low,
         ref_high=o.ref_high,
         flag=o.flag,
@@ -159,6 +165,7 @@ async def compare_reports(a: uuid.UUID, b: uuid.UUID, user: User = Depends(curre
 
 class SummaryTest(BaseModel):
     analyte_code: str
+    name: str
     unit: str
     latest: Point
     previous: Point | None
@@ -196,6 +203,7 @@ async def doctor_summary(patient_id: uuid.UUID, user: User = Depends(require_rol
         tests.append(
             SummaryTest(
                 analyte_code=analyte.code,
+                name=analyte.name,
                 unit=analyte.unit,
                 latest=_point(latest),
                 previous=_point(previous) if previous else None,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEMO_DOCTOR,
+  isShared,
   toSheet,
   type ApiSummary,
   LAB_UNKNOWN,
@@ -28,8 +29,11 @@ const doc = (over: Partial<ApiDocument> = {}): ApiDocument => ({
 const obs = (over: Partial<ApiObservation> = {}): ApiObservation => ({
   id: 'o1',
   analyte_code: 'hba1c',
+  name: 'HbA1c',
   value_num: 7.4,
+  value_text: null,
   unit: '%',
+  ref_text: null,
   ref_low: null,
   ref_high: 5.7,
   flag: 'high',
@@ -59,8 +63,8 @@ describe('rangeText', () => {
 
 describe('toLabReport', () => {
   it('shows confirmed values with the lab flag and a receipt once sealed', () => {
-    const egfr = obs({ id: 'o2', analyte_code: 'egfr', value_num: 78, unit: 'mL/min/1.73m2', ref_low: 60, ref_high: null, flag: 'normal' });
-    const report = toLabReport(doc(), extraction([egfr, obs()]), verification); // catalogue order, whatever the API's order
+    const egfr = obs({ id: 'o2', analyte_code: 'egfr', name: 'eGFR', value_num: 78, unit: 'mL/min/1.73m2', ref_low: 60, ref_high: null, flag: 'normal' });
+    const report = toLabReport(doc(), extraction([obs(), egfr]), verification);
     expect(report).toMatchObject({ id: 'd1', date: '2026-09-04', displayDate: '4 Sep 2026', labName: LAB_UNKNOWN, verifiedAuthentic: true });
     expect(report.keyBiomarkers[0]).toEqual({ name: 'HbA1c', value: '7.4', unit: '%', referenceRange: '< 5.7', status: 'High' });
     expect(report.keyBiomarkers[1].status).toBe('Normal');
@@ -87,6 +91,11 @@ describe('toLabReport', () => {
       { id: 'o9', name: 'HbA1c', value: '71', unit: '%', expectedUnit: '%', referenceRange: '< 5.7', needsReview: true, reason: 'Not a plausible value for this test; check the decimal point', corrected: false },
     ]);
     expect(toLabReport(doc(), extraction([obs()]), verification).review).toBeUndefined(); // sealed: nothing to review
+  });
+
+  it('shows the value and range as the report printed them', () => {
+    const report = toLabReport(doc(), extraction([obs({ value_num: 7, value_text: '7.0', ref_text: '4.0 - 5.6', ref_low: 4, ref_high: 5.6 })]), verification);
+    expect(report.keyBiomarkers[0]).toMatchObject({ value: '7.0', referenceRange: '4.0 – 5.6' }); // not "7" and "4 – 5.6"
   });
 
   it('never invents a flag the lab did not print', () => {
@@ -151,14 +160,14 @@ describe('toAuditLog', () => {
 });
 
 describe('toSheet', () => {
-  const point = (over: Record<string, unknown>) => ({ observation_id: 'o', document_id: 'd2', observed_at: '2026-09-04T00:00:00Z', value_num: 7.4, ref_low: null, ref_high: 7, flag: 'high', source_page: 1, ...over });
+  const point = (over: Record<string, unknown>) => ({ observation_id: 'o', document_id: 'd2', observed_at: '2026-09-04T00:00:00Z', value_num: 7.4, value_text: null, ref_text: null, user_corrected: false, ref_low: null, ref_high: 7, flag: 'high', source_page: 1, ...over });
   const summary: ApiSummary = {
     patient_id: 'pat-1',
     full_name: 'Asha Sharma (demo)',
     access_until: '2026-11-28T12:00:00Z',
     tests: [
-      { analyte_code: 'hba1c', unit: '%', latest: point({}), previous: point({ document_id: 'd1', observed_at: '2026-03-12T00:00:00Z', value_num: 8.1, source_page: 2 }), delta: -0.7, direction: 'down', values_count: 2 },
-      { analyte_code: 'hdl', unit: 'mg/dL', latest: point({ value_num: 44, ref_low: 40, ref_high: null, flag: 'normal' }), previous: null, delta: null, direction: null, values_count: 1 },
+      { analyte_code: 'hba1c', name: 'HbA1c', unit: '%', latest: point({ user_corrected: true }), previous: point({ document_id: 'd1', observed_at: '2026-03-12T00:00:00Z', value_num: 8.1, source_page: 2 }), delta: -0.7, direction: 'down', values_count: 2 },
+      { analyte_code: 'hdl', name: 'HDL cholesterol', unit: 'mg/dL', latest: point({ value_num: 44, ref_low: 40, ref_high: null, flag: 'normal' }), previous: null, delta: null, direction: null, values_count: 1 },
     ],
   };
   const titles = new Map([['d1', 'Diabetes panel, March'], ['d2', 'Diabetes panel, September']]);
@@ -170,8 +179,8 @@ describe('toSheet', () => {
       name: 'HbA1c',
       unit: '%',
       count: 2,
-      latest: { value: '7.4', status: 'High', referenceRange: '< 7', date: '4 Sep 2026', source: { documentId: 'd2', title: 'Diabetes panel, September', page: 1 } },
-      previous: { value: '8.1', status: 'High', referenceRange: '< 7', date: '12 Mar 2026', source: { documentId: 'd1', title: 'Diabetes panel, March', page: 2 } },
+      latest: { value: '7.4', status: 'High', referenceRange: '< 7', date: '4 Sep 2026', corrected: true, source: { documentId: 'd2', title: 'Diabetes panel, September', page: 1 } },
+      previous: { value: '8.1', status: 'High', referenceRange: '< 7', date: '12 Mar 2026', corrected: false, source: { documentId: 'd1', title: 'Diabetes panel, March', page: 2 } },
       change: '−0.7 %',
     });
     expect(hdl.previous).toBeNull();
@@ -181,5 +190,16 @@ describe('toSheet', () => {
   it('writes rises with a plus sign and no change as zero', () => {
     const rows = toSheet({ ...summary, tests: [{ ...summary.tests[0], delta: 0.2, direction: 'up' }, { ...summary.tests[0], delta: 0, direction: 'same' }] }, titles);
     expect(rows.map((r) => r.change)).toEqual(['+0.2 %', '0 %']);
+  });
+});
+
+describe('isShared', () => {
+  const c = (over: Partial<ApiConsent>) => consent({ all_documents: false, document_ids: [], ...over });
+
+  it('is true only for an active consent that covers the report', () => {
+    expect(isShared([c({ all_documents: true })], 'd1')).toBe(true);
+    expect(isShared([c({ document_ids: ['d1'] })], 'd1')).toBe(true);
+    expect(isShared([c({ document_ids: ['d2'] })], 'd1')).toBe(false);
+    expect(isShared([c({ all_documents: true, status: 'revoked' }), c({ document_ids: ['d1'], status: 'expired' })], 'd1')).toBe(false);
   });
 });

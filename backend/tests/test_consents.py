@@ -146,3 +146,13 @@ async def test_doctor_sees_consenting_patients_and_their_shared_reports(world):
     assert [d["id"] for d in docs.json()] == [world["a"]]
     assert (await c.get(f"/api/v1/doctor/patients/{world['asha_id']}/documents", headers=auth(world["other"]))).status_code == 404
     assert (await c.get("/api/v1/doctor/patients", headers=auth(world["asha"]))).status_code == 403
+
+
+async def test_access_log_returns_the_newest_events_and_checks_the_whole_chain(world):
+    c = world["client"]
+    for doc in (world["a"], world["b"], world["a"]):
+        await c.get(f"/api/v1/documents/{doc}", headers=auth(world["asha"]))
+    log = (await c.get("/api/v1/access-log", params={"limit": 2}, headers=auth(world["asha"]))).json()
+    assert len(log["events"]) == 2 and log["chain_intact"] is True
+    assert log["events"][0]["document_id"] == world["a"]  # newest first
+    assert (await c.get("/api/v1/access-log", params={"limit": 0}, headers=auth(world["asha"]))).status_code == 422
