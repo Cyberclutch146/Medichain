@@ -13,7 +13,7 @@ export interface LabResultItem {
   unit: string;
   referenceRange: string;
   /** As flagged by the issuing lab; the app never derives it. */
-  status: 'Normal' | 'High' | 'Doctor Review';
+  status: 'Normal' | 'High' | 'Low' | 'Not flagged' | 'Doctor Review';
 }
 
 export interface CryptographicReceipt {

@@ -95,6 +95,7 @@ export function ReceiptDrawer({ receipt, isOpen, onClose }: ReceiptDrawerProps) 
               </div>
             </dl>
 
+            {shown.transactionHash && shown.networkName.startsWith('Polygon Amoy') && (
             <a
               href={`https://amoy.polygonscan.com/tx/${shown.transactionHash}`}
               target="_blank"
@@ -105,6 +106,7 @@ export function ReceiptDrawer({ receipt, isOpen, onClose }: ReceiptDrawerProps) 
               <Arrow size={16} />
               <span className="sr-only">(opens in a new tab)</span>
             </a>
+            )}
           </div>
 
           <div className="flex justify-end border-t border-paper/10 p-4 sm:px-9">

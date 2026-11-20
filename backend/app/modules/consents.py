@@ -43,6 +43,7 @@ class ConsentOut(BaseModel):
     id: uuid.UUID
     patient_id: uuid.UUID
     grantee_id: uuid.UUID
+    grantee_name: str | None  # so the patient can see who they shared with
     purpose: str
     all_documents: bool
     document_ids: list[uuid.UUID]
@@ -58,6 +59,7 @@ async def _out(db: AsyncSession, c: Consent) -> ConsentOut:
         id=c.id,
         patient_id=c.patient_id,
         grantee_id=c.grantee_id,
+        grantee_name=(await db.get(User, c.grantee_id)).full_name,
         purpose=c.purpose,
         all_documents=c.all_documents,
         document_ids=list(ids),

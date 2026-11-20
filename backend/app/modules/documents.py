@@ -7,13 +7,13 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import crypto, storage
 from app.core.config import get_settings
-from app.core.policy import readable_document
+from app.core.policy import aware, readable_document
 from app.core.security import current_user, require_role
 from app.db.models import Document, User
 from app.db.session import get_session
@@ -36,6 +36,11 @@ class DocumentOut(BaseModel):
     sha256: str
     status: str
     created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def utc(cls, v: datetime) -> datetime:
+        return aware(v)  # SQLite drops the zone; clients must not read UTC as local time
 
 
 def _sniff(data: bytes) -> str:

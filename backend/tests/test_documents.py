@@ -28,6 +28,7 @@ async def test_patient_uploads_and_reads_back_the_exact_bytes(client):
     asha = make_token()
     r = await upload(client, asha, doc_date="2026-09-04", category="lab_report")
     assert r.status_code == 201, r.text
+    assert r.json()["created_at"].endswith(("Z", "+00:00"))  # UTC, never a bare local-looking time
     doc = r.json()
     assert doc["status"] == "uploaded"
     assert doc["sha256"] == hashlib.sha256(PDF).hexdigest()

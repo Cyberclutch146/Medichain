@@ -21,21 +21,21 @@ from app.dev import DEMO, make_pdf  # noqa: E402
 LAB, PATIENT = "City Diagnostics, New Delhi (synthetic)", f"Patient: {DEMO['patient'].name}"
 REPORTS = [
     ("Diabetes panel, March", "2026-03-12", True, [
-        "HbA1c 8.1 % < 5.7", "Fasting Blood Sugar 152 mg/dL 70 - 99", "Serum Creatinine 1.1 mg/dL 0.6 - 1.1",
+        "HbA1c 8.1 % < 7.0", "Fasting Blood Sugar 152 mg/dL 70 - 99", "Serum Creatinine 1.1 mg/dL 0.6 - 1.1",
         "eGFR 84 mL/min/1.73m2 > 60", "Total Cholesterol 205 mg/dL < 200", "LDL Cholesterol 128 mg/dL < 100",
         "HDL Cholesterol 41 mg/dL > 40", "Triglycerides 190 mg/dL < 150",
     ]),
     ("Diabetes panel, June", "2026-06-20", True, [
-        "HbA1c 7.8 % < 5.7", "Fasting Blood Sugar 141 mg/dL 70 - 99", "Serum Creatinine 1.2 mg/dL 0.6 - 1.1",
+        "HbA1c 7.8 % < 7.0", "Fasting Blood Sugar 141 mg/dL 70 - 99", "Serum Creatinine 1.2 mg/dL 0.6 - 1.1",
         "eGFR 80 mL/min/1.73m2 > 60",
     ]),
     ("Diabetes panel, September", "2026-09-04", True, [
-        "HbA1c 7.4 % < 5.7", "Fasting Blood Sugar 138 mg/dL 70 - 99", "Serum Creatinine 1.3 mg/dL 0.6 - 1.1",
+        "HbA1c 7.4 % < 7.0", "Fasting Blood Sugar 138 mg/dL 70 - 99", "Serum Creatinine 1.3 mg/dL 0.6 - 1.1",
         "eGFR 78 mL/min/1.73m2 > 60", "Total Cholesterol 182 mg/dL < 200", "LDL Cholesterol 104 mg/dL < 100",
         "HDL Cholesterol 44 mg/dL > 40", "Triglycerides 160 mg/dL < 150",
     ]),
     # Left unconfirmed: "71" is a lost decimal point (7.1), so the review step has something to show.
-    ("Follow-up, November", "2026-11-10", False, ["HbA1c 71 % < 5.7", "Fasting Blood Sugar 129 mg/dL 70 - 99"]),
+    ("Follow-up, November", "2026-11-10", False, ["HbA1c 71 % < 7.0", "Fasting Blood Sugar 129 mg/dL 70 - 99"]),
 ]  # fmt: skip
 
 

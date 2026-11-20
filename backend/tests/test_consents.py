@@ -122,6 +122,14 @@ async def test_consent_lists_for_each_side(world):
     assert (await c.get("/api/v1/consents", headers=auth(world["other"]))).json() == []
 
 
+async def test_patient_sees_the_doctors_name_on_a_consent(world):
+    c = world["client"]
+    await c.patch("/api/v1/me", headers=auth(world["rao"]), json={"full_name": "Dr. Meera Rao"})
+    await grant(c, world["asha"], world["rao_id"])
+    mine = (await c.get("/api/v1/consents", headers=auth(world["asha"]))).json()
+    assert mine[0]["grantee_name"] == "Dr. Meera Rao"
+
+
 async def test_access_log_is_the_patients_own(world):
     c = world["client"]
     assert (await c.get("/api/v1/access-log", headers=auth(world["rao"]))).status_code == 403

@@ -62,12 +62,13 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 8. **Significance (slice 8):** `GET /analytics/significance`, Reference Change Value per AI Plan 02 LB-1 (symmetric, or log-normal above 10 % CV_I), with fixed patient and clinician wording. CVs are demo values marked `[VERIFY]` in `extraction.CATALOG`; lab comparability is unknown (`same_lab: null`) until labs are stored.
 9. **Assistant, rules-only (slice 9):** `POST /assistant/query` (patients). Red flags, then refusal classes, then canned answers (latest value, change with RCV, "what changed since <month>") built from confirmed values with observation citations. No question text stored or logged. No LLM: the gateway, `model_runs` and gold set come first.
 10. **Local demo:** `DEV_LOGIN=true` adds `POST /dev/token` for the demo patient and doctor (`app/dev.py`, fixed ids); `CHAIN_RPC_URL=memory` runs the registry on an in-process EVM, replayed at startup; `scripts/seed_demo.py` fills a running API with four synthetic reports and a consent. Both settings are refused unless the database is SQLite. The frontend still reads mock data and doesn't call the API.
+11. **Dashboard on the API:** with `NEXT_PUBLIC_API_URL` set, `/dashboard` signs in as the demo patient (`lib/api.ts`) and shows the API's reports (confirmed values only), HbA1c series, receipts, original files, consents and access log; upload, grant, stop and share call the API. Unset, it stays on mock data. Consents now carry `grantee_name`; document timestamps are returned in UTC.
 
 **Not built yet:**
 - model gateway and `model_runs`, OCR and model extraction, the cited narrative brief, the LLM assistant;
 - background workers and registration retry (only a manual re-confirm);
 - rate limiting, `Idempotency-Key`, lab issuance;
-- frontend wiring (the dashboard is still mock data).
+- frontend: sign-in, reviewing and confirming values, compare, the assistant and the doctor's screens.
 - The Supabase Storage path and the Amoy deployment are untested against real services.
 
 ## 1c. Privacy helix on the landing page (19 Nov, branch `claude/privacy-helix`)

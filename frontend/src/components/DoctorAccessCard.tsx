@@ -2,12 +2,18 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { DoctorAccess } from '../types';
-import { formatDay } from '../lib/consent';
+import { formatDay, shortName } from '../lib/consent';
 import { Arrow } from './marketing/marks';
 
 const GRANT_DAYS = 7;
 
-function Avatar({ active, size = 'md' }: { active: boolean; size?: 'md' | 'lg' }) {
+/** "Dr. Arvind Rao, MD" → "AR"; "Dr. Meera Rao (demo)" → "MR". */
+export function initials(name: string): string {
+  const words = name.replace(/^Dr\.?\s+/, '').replace(/\(.*?\)|,.*$/g, '').trim().split(/\s+/);
+  return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+}
+
+function Avatar({ name, active, size = 'md' }: { name: string; active: boolean; size?: 'md' | 'lg' }) {
   return (
     <span
       aria-hidden="true"
@@ -15,7 +21,7 @@ function Avatar({ active, size = 'md' }: { active: boolean; size?: 'md' | 'lg' }
         size === 'lg' ? 'h-16 w-16 text-[1.375rem]' : 'h-11 w-11 text-[1rem]'
       } ${active ? '' : 'opacity-60 grayscale'}`}
     >
-      AR
+      {initials(name)}
     </span>
   );
 }
@@ -43,7 +49,7 @@ export function SharingStrip({ access, onManage }: { access: DoctorAccess; onMan
         Doctor access
       </h2>
       <div className="mt-5 flex items-start gap-3.5">
-        <Avatar active={access.active} />
+        <Avatar name={access.doctorName} active={access.active} />
         <p key={String(access.active)} className="mc-swap text-[0.9375rem] leading-relaxed text-ink-950/85">
           {accessLine(access)}
         </p>
@@ -89,14 +95,12 @@ export function DoctorAccessCard({ access, onRevokeAccess, onGrantAccess }: Doct
     >
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div className="flex items-center gap-4">
-          <Avatar active={access.active} size="lg" />
+          <Avatar name={access.doctorName} active={access.active} size="lg" />
           <div>
             <h2 id="doctor-title" className="mk-display text-[1.625rem] leading-tight tracking-[-0.015em]">
               {access.doctorName}
             </h2>
-            <p className="mk-caption text-muted">
-              {access.title}, {access.institution}
-            </p>
+            <p className="mk-caption text-muted">{[access.title, access.institution].filter(Boolean).join(', ')}</p>
           </div>
         </div>
         <p key={String(access.active)} className="mc-swap text-right">
@@ -130,7 +134,7 @@ export function DoctorAccessCard({ access, onRevokeAccess, onGrantAccess }: Doct
           </button>
         ) : showConfirm ? (
           <div key="confirm" className="mc-swap flex flex-wrap items-center gap-x-4 gap-y-3">
-            <span className="text-[0.9375rem] text-ink">Stop now? Dr. Rao loses access at once.</span>
+            <span className="text-[0.9375rem] text-ink">Stop now? {shortName(access.doctorName)} loses access at once.</span>
             <button
               type="button"
               autoFocus

@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { LabReport, LabResultItem } from '../types';
-import { AlertTriangle, Check, Stethoscope, X } from 'lucide-react';
-import { formatDay } from '../lib/consent';
+import { AlertTriangle, Check, Minus, Stethoscope, X } from 'lucide-react';
+import { formatDay, shortName } from '../lib/consent';
 import { parseRange, rangeBar } from '../lib/range';
 import { Arrow, SealMark } from './marketing/marks';
 
@@ -16,11 +16,45 @@ interface ReportDetailModalProps {
   /** Why the last action was refused (e.g. sharing while consent is paused). */
   notice?: string | null;
   onManageConsent?: () => void;
+  doctorName?: string;
+  /** Live data: fetches the stored file. Without it, the original view shows the mock header. */
+  loadOriginal?: (report: LabReport) => Promise<{ url: string; type: string }>;
+}
+
+/** The stored file itself, fetched when the original view opens; the object URL is freed after. */
+function OriginalFile({ report, load }: { report: LabReport; load: NonNullable<ReportDetailModalProps['loadOriginal']> }) {
+  const [file, setFile] = useState<{ url: string; type: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let url: string | null = null;
+    let gone = false;
+    load(report)
+      .then((f) => {
+        url = f.url;
+        if (gone) URL.revokeObjectURL(f.url);
+        else setFile(f);
+      })
+      .catch((e) => !gone && setError(e instanceof Error ? e.message : 'The file could not be opened.'));
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [report, load]);
+
+  if (error) return <p role="alert" className="mt-6 text-[0.9375rem] text-vermilion">{error}</p>;
+  if (!file) return <p className="mt-6 text-[0.9375rem] text-muted">Opening the original…</p>;
+  return file.type.startsWith('image/') ? (
+    <img src={file.url} alt={`Original of ${report.title}`} className="mc-swap mt-6 w-full rounded-[3px] bg-white" />
+  ) : (
+    <iframe src={file.url} title={`Original of ${report.title}`} className="mc-swap mt-6 h-[60vh] w-full rounded-[3px] bg-white" />
+  );
 }
 
 const STATUS: Record<LabResultItem['status'], { text: string; marker: string; Icon: typeof Check }> = {
   Normal: { text: 'text-verdigris-deep', marker: 'bg-verdigris', Icon: Check },
   High: { text: 'text-vermilion', marker: 'bg-vermilion', Icon: AlertTriangle },
+  Low: { text: 'text-vermilion', marker: 'bg-vermilion', Icon: AlertTriangle },
+  'Not flagged': { text: 'text-muted', marker: 'bg-muted', Icon: Minus },
   'Doctor Review': { text: 'text-amber-deep', marker: 'bg-amber', Icon: Stethoscope },
 };
 
@@ -61,6 +95,8 @@ export function ReportDetailModal({
   onShareWithDoctor,
   notice,
   onManageConsent,
+  doctorName,
+  loadOriginal,
 }: ReportDetailModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const lastReport = useRef<LabReport | null>(null);
@@ -113,7 +149,9 @@ export function ReportDetailModal({
             </button>
           </div>
 
-          {showOriginal ? (
+          {showOriginal && loadOriginal ? (
+            <OriginalFile report={shown} load={loadOriginal} />
+          ) : showOriginal ? (
             <div className="mc-swap mt-6 rounded-[3px] bg-white p-5 tabular-nums">
               <p className="mk-caption text-muted">Original document</p>
               <p className="mk-display mt-2 text-[1.125rem]">{shown.labName}</p>
@@ -143,7 +181,7 @@ export function ReportDetailModal({
                             <div>
                               <p className="text-[0.9375rem] text-ink">{item.name}</p>
                               <p className="mk-caption mk-num text-muted">
-                                Lab range {item.referenceRange} {item.unit}
+                                {item.referenceRange ? `Lab range ${item.referenceRange} ${item.unit}` : 'No range printed'}
                               </p>
                             </div>
                             <div className="text-right">
@@ -170,7 +208,7 @@ export function ReportDetailModal({
             {shown.verifiedAuthentic && shown.receipt ? (
               <p className="mk-caption flex items-center gap-2 font-medium text-verdigris-deep">
                 <SealMark size={22} animate={false} />
-                Sealed on Polygon Amoy, block <span className="mk-num font-code">{shown.receipt.blockNumber.toLocaleString('en-IN')}</span>
+                Sealed on {shown.receipt.networkName}, block <span className="mk-num font-code">{shown.receipt.blockNumber.toLocaleString('en-IN')}</span>
               </p>
             ) : (
               <p className="mk-caption flex items-center gap-2 font-medium text-muted">
@@ -207,7 +245,7 @@ export function ReportDetailModal({
               {showOriginal ? 'Back to the summary' : 'See the original'}
             </button>
             <button type="button" onClick={() => onShareWithDoctor(shown)} className="mk-btn mk-btn--dark">
-              Share with Dr. Rao
+              Share with {shortName(doctorName ?? 'your doctor')}
               <Arrow size={16} />
             </button>
           </div>
