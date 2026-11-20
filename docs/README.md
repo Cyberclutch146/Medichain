@@ -83,6 +83,7 @@
 
 | Date | Change |
 |:---|:---|
+| 20 Nov 2026 | Backend slice 5: rule-based extraction of text PDFs into reviewed, revisable observations |
 | 20 Nov 2026 | Backend slices 1–4 built in `backend/` (auth and users, encrypted documents with policy gate and audit chain, consent, chain registration) and `contracts/DocumentRegistry.sol`; README, AGENTS.md and Tech Spec §9.2 note the as-built contract and tooling |
 | 19 Nov 2026 | Repository tidy: foundation docs moved to `docs/foundation/`, the blueprint PDF to `docs/reference/`; all links rewritten and checked; README rewritten for the current state |
 | 19 Nov 2026 | Implemented Plan 05 Slices 0–10 and Plan 06 M0–M10 in `frontend/`; DESIGN.md → v1.3; Plan 03 → v1.1 (exit easing, no NumberFlow); README and AGENTS.md note the new Vitest suite |

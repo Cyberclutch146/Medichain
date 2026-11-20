@@ -40,7 +40,9 @@ Tests use an in-memory SQLite database and self-signed test tokens; no Supabase 
 | `GET` | `/doctor/patients` | doctor | Patients with an active grant |
 | `GET` | `/doctor/patients/{id}/documents` | doctor | The reports that patient shared |
 
-| `POST` | `/documents/{id}/confirm` | owner (patient) | Confirms the report and writes `keccak256(sha256 ‖ salt)` on chain once; an outage leaves `registration_pending`, and confirming again retries |
+| `GET` | `/documents/{id}/extraction` | owner, doctor with active consent | Values read from the report, each with page, box, lab flag, review state and correction history (logged) |
+| `PATCH` | `/observations/{id}` | owner (patient) | Correct or accept a value; the previous value is kept as a revision; must use the test's unit and be plausible |
+| `POST` | `/documents/{id}/confirm` | owner (patient) | Refused (`409`) while any value needs checking; confirms the values (AI rule R3), then writes `keccak256(sha256 ‖ salt)` on chain once; an outage leaves `registration_pending`, and confirming again retries |
 | `GET` | `/documents/{id}/verification` | owner, doctor with active consent | Salt, commitment, transaction, and a live read of the contract (logged) |
 
 **Encryption:** each file gets its own AES-256-GCM key, wrapped with `MASTER_KEK`; the commitment salt is wrapped the same way. Storage only ever sees ciphertext (Supabase Storage when `SUPABASE_SERVICE_KEY` is set, else the local `storage/` folder).
@@ -48,6 +50,13 @@ Tests use an in-memory SQLite database and self-signed test tokens; no Supabase 
 **Access control and audit:** every document read goes through `app/core/policy.py` and writes an `access_events` row in the same transaction, before any data leaves. Events are hash-chained per patient (`event_hash = sha256(prev_hash ‖ canonical(event))`; Postgres serialises appends with an advisory lock). A missing document and someone else's document get the same `404`, so existence is never revealed. Doctors read only what an active, unrevoked, unexpired consent covers; admins have no document access.
 
 Roles (`patient`, `doctor`, `lab`, `admin`) come only from the token's `app_metadata.role`, which Supabase lets the server set and the user cannot. Anything else maps to `patient`.
+
+## Extraction
+
+- **What is read:** PDFs with a text layer, by rules in `app/modules/extraction.py` (no model). The catalogue covers HbA1c, fasting and post-prandial glucose, creatinine, eGFR, total, HDL and LDL cholesterol, and triglycerides. Each value keeps its unit, the lab's printed range and a flag against that range (`low`, `normal`, `high`; none when no range is printed).
+- **Held for review:** a value in an unexpected unit, or outside wide sanity limits (a likely misread), gets `needs_review` with a reason. The report can't be confirmed until each one is corrected or accepted.
+- **Not read yet:** scans and photos (`extraction_status: manual`). OCR and a model fallback need the model gateway and `model_runs` (AI Plan 06).
+- **Only confirmed values** (`status: confirmed`) are for analytics.
 
 ## Chain (web3)
 

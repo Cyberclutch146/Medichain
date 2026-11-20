@@ -56,8 +56,10 @@ Read [AGENTS.md](./AGENTS.md) first; its rules are binding. Then read this file,
 - Make every commit conditional on `uv run pytest` passing, without piping it through `tail`. A failing test slipped through once that way.
 - A long bash heredoc broke the shell tool. Write files with the Write tool.
 
+5. **Extraction (slice 5):** rule-based reading of text PDFs into `observations`, with page, box, lab flag, `needs_review` (unexpected unit or implausible value), `PATCH /observations/{id}` keeping `observation_revisions`, and confirm blocked until everything is reviewed. Also fixed: `documents.status` was `VARCHAR(16)`, too short for `registration_pending` on Postgres, and pdfminer's DEBUG log leaked report text.
+
 **Not built yet:**
-- extraction and observations, analytics, assistant;
+- OCR and model extraction, analytics, assistant;
 - background workers and registration retry (only a manual re-confirm);
 - rate limiting, `Idempotency-Key`, lab issuance;
 - frontend wiring (the dashboard is still mock data).

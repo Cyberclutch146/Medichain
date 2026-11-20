@@ -17,7 +17,7 @@ from app.core.policy import readable_document
 from app.core.security import current_user, require_role
 from app.db.models import Document, User
 from app.db.session import get_session
-from app.modules import audit
+from app.modules import audit, extraction
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -87,6 +87,8 @@ async def upload_document(
         salt_enc=crypto.wrap_key(kek, os.urandom(32)),
     )
     db.add(document)
+    if content_type == "application/pdf":
+        db.add_all(extraction.observations_from(document, data))
     await audit.record(db, actor_id=user.id, patient_id=user.id, document_id=doc_id, action="upload")
     await db.commit()
     await db.refresh(document)

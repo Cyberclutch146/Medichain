@@ -6,9 +6,9 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -16,7 +16,7 @@ from app.core import chain as chainlib
 from app.core import crypto
 from app.core.policy import aware, readable_document
 from app.core.security import current_user, require_role
-from app.db.models import ChainRegistration, Document, User
+from app.db.models import ChainRegistration, Document, Observation, User
 from app.db.session import get_session
 from app.modules import audit
 
@@ -96,6 +96,11 @@ async def confirm_document(document_id: uuid.UUID, user: User = Depends(require_
     document, _ = await readable_document(db, user, document_id)
     if document.status == "registered":
         return await _out(db, document, read_chain=False)
+    unreviewed = await db.scalar(select(Observation.id).where(Observation.document_id == document.id, Observation.needs_review.is_(True)).limit(1))
+    if unreviewed is not None:
+        raise HTTPException(409, "Some values need checking before this report can be confirmed")
+    # Confirming the report is the human confirmation of its values (AI rule R3).
+    await db.execute(update(Observation).where(Observation.document_id == document.id).values(status="confirmed"))
 
     c = chainlib.commitment(document.sha256, _salt(document))
     document.commitment = c
