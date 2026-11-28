@@ -634,9 +634,23 @@ export function lookupDoctor(code: string): Promise<ApiDoctorProfile> {
   return call<ApiDoctorProfile>(`/doctors/lookup?code=${encodeURIComponent(code.trim())}`);
 }
 
-export function grantAccessByCode(shareCode: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
+export function grantAccessByCode(
+  shareCode: string,
+  days = 7,
+  documentIds?: string[],
+  options?: { sinceMonths?: number; purpose?: string }
+): Promise<ApiConsent> {
   const expires_at = new Date(Date.now() + days * DAY_MS).toISOString();
-  return call<ApiConsent>('/consents', { method: 'POST', ...json({ share_code: shareCode.trim(), expires_at, ...(documentIds ? { document_ids: documentIds } : {}) }) });
+  return call<ApiConsent>('/consents', {
+    method: 'POST',
+    ...json({
+      share_code: shareCode.trim(),
+      expires_at,
+      ...(documentIds && documentIds.length ? { document_ids: documentIds } : {}),
+      ...(options?.sinceMonths ? { since_months: options.sinceMonths } : {}),
+      ...(options?.purpose?.trim() ? { purpose: options.purpose.trim() } : {}),
+    }),
+  });
 }
 
 export function inviteDoctorByPhone(doctorPhone: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {

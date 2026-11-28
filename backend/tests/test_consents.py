@@ -174,3 +174,42 @@ async def test_access_log_returns_the_newest_events_and_checks_the_whole_chain(w
     assert len(log["events"]) == 2 and log["chain_intact"] is True
     assert log["events"][0]["document_id"] == world["a"]  # newest first
     assert (await c.get("/api/v1/access-log", params={"limit": 0}, headers=auth(world["asha"]))).status_code == 422
+
+
+async def test_share_code_with_since_months_window_and_purpose(client):
+    asha, rao, other = make_token(), make_token(role="doctor"), make_token(role="doctor")
+    await sign_in(client, asha)
+    rao_id = uuid.UUID(await sign_in(client, rao))
+    await sign_in(client, other)
+    async with SessionLocal() as db:
+        rao_prof = await db.get(DoctorProfile, rao_id)
+        share_code = rao_prof.share_code
+
+    old_date = (datetime.now(UTC) - timedelta(days=300)).date().isoformat()
+    recent_date = (datetime.now(UTC) - timedelta(days=20)).date().isoformat()
+    old_doc = (await upload(client, asha, title="Old panel", doc_date=old_date)).json()["id"]
+    recent_doc = (await upload(client, asha, title="Recent panel", doc_date=recent_date)).json()["id"]
+
+    # Both document_ids and since_months at once is rejected
+    bad = await client.post(
+        "/api/v1/consents",
+        headers=auth(asha),
+        json={"share_code": share_code, "expires_at": soon(1), "document_ids": [recent_doc], "since_months": 6},
+    )
+    assert bad.status_code == 422
+
+    # 2-tap desk share: share last 6 months for 1 day with purpose
+    res = await client.post(
+        "/api/v1/consents",
+        headers=auth(asha),
+        json={"share_code": share_code, "expires_at": soon(1), "since_months": 6, "purpose": "OPD clinic desk"},
+    )
+    assert res.status_code == 201, res.text
+    body = res.json()
+    assert body["purpose"] == "OPD clinic desk"
+    assert body["all_documents"] is False
+    assert body["document_ids"] == [recent_doc]
+
+    assert await can_get(client, rao, recent_doc)
+    assert not await can_get(client, rao, old_doc)
+    assert not await can_get(client, other, recent_doc)

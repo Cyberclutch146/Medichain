@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy
@@ -30,11 +30,14 @@ class ConsentIn(BaseModel):
     purpose: str = Field("consultation", max_length=64)
     # None shares every report, now and later; a list shares only those reports.
     document_ids: list[uuid.UUID] | None = Field(None, min_length=1)
+    since_months: int | None = Field(None, ge=1, le=60)
 
     @model_validator(mode="after")
     def has_target(self):
         if self.grantee_id is None and not self.share_code and not self.doctor_phone:
             raise ValueError("Provide grantee_id, share_code, or doctor_phone")
+        if self.document_ids is not None and self.since_months is not None:
+            raise ValueError("Specify either document_ids or since_months, not both")
         return self
 
     @field_validator("expires_at")
@@ -114,22 +117,40 @@ async def grant_consent(body: ConsentIn, user: User = Depends(require_role("pati
                 grantee = cand
                 break
 
-    if body.document_ids is not None:
-        owned = set((await db.scalars(select(Document.id).where(Document.id.in_(body.document_ids), Document.patient_id == user.id))).all())
-        if owned != set(body.document_ids):
+    selected_ids: list[uuid.UUID] | None = body.document_ids
+    if selected_ids is not None:
+        owned = set((await db.scalars(select(Document.id).where(Document.id.in_(selected_ids), Document.patient_id == user.id))).all())
+        if owned != set(selected_ids):
             raise HTTPException(404, policy.NOT_FOUND)
+    elif body.since_months is not None:
+        cutoff = policy.now() - timedelta(days=30 * body.since_months)
+        selected_ids = list(
+            (
+                await db.scalars(
+                    select(Document.id).where(
+                        Document.patient_id == user.id,
+                        or_(
+                            Document.doc_date >= cutoff.date(),
+                            Document.doc_date.is_(None) & (Document.created_at >= cutoff),
+                        ),
+                    )
+                )
+            ).all()
+        )
+        if not selected_ids:
+            raise HTTPException(400, f"No reports found in the last {body.since_months} months")
     consent = Consent(
         patient_id=user.id,
         grantee_id=grantee.id if grantee else None,
         grantee_phone=grantee_phone,
         purpose=body.purpose,
-        all_documents=body.document_ids is None,
+        all_documents=selected_ids is None,
         starts_at=policy.now(),
         expires_at=body.expires_at,
     )
     db.add(consent)
     await db.flush()
-    db.add_all(ConsentDocument(consent_id=consent.id, document_id=d) for d in body.document_ids or [])
+    db.add_all(ConsentDocument(consent_id=consent.id, document_id=d) for d in selected_ids or [])
     await audit.record(db, actor_id=user.id, patient_id=user.id, action="consent_grant", consent_id=consent.id)
     await db.commit()
     return await _out(db, consent)

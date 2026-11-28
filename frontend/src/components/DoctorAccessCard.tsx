@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { DoctorAccess } from '../types';
+import { DoctorAccess, LabReport } from '../types';
 import type { ApiConsent, ApiDoctorProfile } from '../lib/api';
 import { formatDay, shortName } from '../lib/consent';
 import { Arrow } from './marketing/marks';
@@ -67,14 +67,25 @@ export function SharingStrip({ access, onManage }: { access: DoctorAccess; onMan
   );
 }
 
+export interface ClinicDeskShareOptions {
+  shareCode: string;
+  days: number;
+  sinceMonths?: number;
+  documentIds?: string[];
+  purpose?: string;
+}
+
 interface DoctorAccessCardProps {
   access: DoctorAccess;
   onRevokeAccess: () => void;
   onGrantAccess: () => void;
   onLookupDoctor?: (code: string) => Promise<ApiDoctorProfile>;
   onShareByCode?: (code: string) => Promise<void>;
+  onShareWithOptions?: (opts: ClinicDeskShareOptions) => Promise<void>;
   onInviteByPhone?: (phone: string) => Promise<void>;
   pendingInvites?: ApiConsent[];
+  reports?: LabReport[];
+  initialShareCode?: string | null;
 }
 
 export function DoctorAccessCard({
@@ -83,19 +94,44 @@ export function DoctorAccessCard({
   onGrantAccess,
   onLookupDoctor,
   onShareByCode,
+  onShareWithOptions,
   onInviteByPhone,
   pendingInvites = [],
+  reports = [],
+  initialShareCode = null,
 }: DoctorAccessCardProps) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [mode, setMode] = useState<'code' | 'phone'>('code');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialShareCode ?? '');
   const [foundDoctor, setFoundDoctor] = useState<ApiDoctorProfile | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scopePreset, setScopePreset] = useState<'all' | '6m' | 'pick'>('all');
+  const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [durationDays, setDurationDays] = useState<number>(GRANT_DAYS);
+  const [purpose, setPurpose] = useState('OPD consultation');
   const actionRef = useRef<HTMLButtonElement>(null);
   const prevActive = useRef(access.active);
+  const autoLookedUp = useRef<string | null>(null);
   // Audit entries present at mount render statically; later ones expand in (Design Plan 06, M7).
   const seenIds = useRef(new Set(access.auditLog.map((e) => e.id)));
+
+  useEffect(() => {
+    const code = initialShareCode?.trim();
+    if (!code || !onLookupDoctor || autoLookedUp.current === code) return;
+    autoLookedUp.current = code;
+    setMode('code');
+    setQuery(code);
+    setBusy(true);
+    setLookupError(null);
+    onLookupDoctor(code)
+      .then((doc) => setFoundDoctor(doc))
+      .catch((err) => {
+        setFoundDoctor(null);
+        setLookupError(err instanceof Error ? err.message : 'Could not find doctor for that QR code.');
+      })
+      .finally(() => setBusy(false));
+  }, [initialShareCode, onLookupDoctor]);
 
   const handleFindOrInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -254,32 +290,143 @@ export function DoctorAccessCard({
               </p>
             )}
 
-            {foundDoctor && onShareByCode && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-y border-rule-warm py-4">
-                <div>
-                  <p className="text-[0.9375rem] font-medium text-ink">{foundDoctor.full_name ?? 'Verified doctor'}</p>
-                  <p className="mk-caption text-muted">
-                    {[foundDoctor.specialty, foundDoctor.council, foundDoctor.registration_number].filter(Boolean).join(' · ')}
-                  </p>
+            {foundDoctor && (onShareWithOptions || onShareByCode) && (
+              <div className="mt-4 space-y-4 border-y border-rule-warm py-5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-[0.9375rem] font-medium text-ink">{foundDoctor.full_name ?? 'Verified doctor'}</p>
+                    <p className="mk-caption text-muted">
+                      {[foundDoctor.specialty, foundDoctor.council, foundDoctor.registration_number].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await onShareByCode(foundDoctor.share_code);
-                      setFoundDoctor(null);
-                      setQuery('');
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="mk-btn mk-btn--dark min-h-[44px]"
-                >
-                  Share for {GRANT_DAYS} days
-                  <Arrow size={16} />
-                </button>
+
+                {onShareWithOptions && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <fieldset>
+                      <legend className="mk-caption font-medium text-muted">Which reports</legend>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(
+                          [
+                            ['all', 'All reports'],
+                            ['6m', 'Last 6 months'],
+                            ...(reports.length > 0 ? [['pick', 'Choose reports'] as const] : []),
+                          ] as const
+                        ).map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            aria-pressed={scopePreset === val}
+                            onClick={() => setScopePreset(val)}
+                            className={`min-h-[44px] rounded-[3px] border px-3 text-[0.8125rem] transition-colors ${
+                              scopePreset === val ? 'border-ink bg-ink text-paper' : 'border-rule-warm bg-paper text-ink hover:border-ink'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      {scopePreset === 'pick' && reports.length > 0 && (
+                        <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto rounded-[3px] border border-rule-warm bg-paper p-2.5">
+                          {reports.map((rep) => {
+                            const checked = pickedIds.includes(rep.id);
+                            return (
+                              <li key={rep.id}>
+                                <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-[0.875rem] text-ink">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      setPickedIds((prev) =>
+                                        e.target.checked ? [...prev, rep.id] : prev.filter((id) => id !== rep.id)
+                                      )
+                                    }
+                                    className="h-4 w-4 accent-verdigris"
+                                  />
+                                  <span className="truncate">{rep.title}</span>
+                                  <span className="mk-caption ml-auto font-code text-muted">{rep.displayDate}</span>
+                                </label>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </fieldset>
+
+                    <div className="space-y-3">
+                      <fieldset>
+                        <legend className="mk-caption font-medium text-muted">How long</legend>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {[1, 7, 30].map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              aria-pressed={durationDays === d}
+                              onClick={() => setDurationDays(d)}
+                              className={`min-h-[44px] rounded-[3px] border px-3 text-[0.8125rem] transition-colors ${
+                                durationDays === d ? 'border-ink bg-ink text-paper' : 'border-rule-warm bg-paper text-ink hover:border-ink'
+                              }`}
+                            >
+                              {d === 1 ? '1 day' : `${d} days`}
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+
+                      <div>
+                        <label htmlFor="share-purpose-input" className="mk-caption block font-medium text-muted">
+                          Purpose
+                        </label>
+                        <input
+                          id="share-purpose-input"
+                          type="text"
+                          value={purpose}
+                          onChange={(e) => setPurpose(e.target.value)}
+                          placeholder="OPD consultation"
+                          className="mt-1 min-h-[44px] w-full rounded-[3px] border border-rule-strong/50 bg-paper px-3 text-[0.875rem] text-ink focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    disabled={busy || (scopePreset === 'pick' && pickedIds.length === 0)}
+                    onClick={async () => {
+                      setBusy(true);
+                      setLookupError(null);
+                      try {
+                        if (onShareWithOptions) {
+                          await onShareWithOptions({
+                            shareCode: foundDoctor.share_code,
+                            days: durationDays,
+                            ...(scopePreset === '6m' ? { sinceMonths: 6 } : {}),
+                            ...(scopePreset === 'pick' ? { documentIds: pickedIds } : {}),
+                            purpose,
+                          });
+                        } else if (onShareByCode) {
+                          await onShareByCode(foundDoctor.share_code);
+                        }
+                        setFoundDoctor(null);
+                        setQuery('');
+                        setPickedIds([]);
+                      } catch (err) {
+                        setLookupError(err instanceof Error ? err.message : 'Could not grant access.');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="mk-btn mk-btn--dark min-h-[44px]"
+                  >
+                    Share for {durationDays === 1 ? '1 day' : `${durationDays} days`}
+                    <Arrow size={16} />
+                  </button>
+                  {scopePreset === 'pick' && pickedIds.length === 0 && (
+                    <span className="mk-caption text-muted">Select at least one report to share.</span>
+                  )}
+                </div>
               </div>
             )}
 

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Header } from '../../components/Header';
 import { TrendSheet } from '../../components/doctor/TrendSheet';
 import { SourceDialog } from '../../components/doctor/SourceDialog';
+import { ClinicQrCard } from '../../components/doctor/ClinicQrCard';
 import { DoctorApplicationCard } from '../../components/DoctorApplicationCard';
 import { SignInCard } from '../../components/SignInCard';
 import { SealMark } from '../../components/marketing/marks';
@@ -152,29 +153,37 @@ export default function DoctorPage() {
               />
             </div>
           )}
+          {doctorProfile?.verification_status === 'verified' && (!doctor || doctor.patients.length === 0) && !needsSignIn && !needsApplication && (
+            <div className="col-span-12 max-w-[22rem]">
+              <ClinicQrCard profile={doctorProfile} />
+            </div>
+          )}
           {doctor && doctor.patients.length > 0 && (
             // One patient: on a phone the list would only push the summary below the fold.
-            <nav aria-labelledby="patients-title" className={`col-span-12 lg:col-span-3 print:hidden ${doctor.patients.length === 1 ? 'hidden lg:block' : ''}`}>
-              <h2 id="patients-title" className="mk-caption font-medium text-muted">
-                Patients
-              </h2>
-              <ul className="mt-2 border-t border-rule-warm">
-                {doctor.patients.map((p) => (
-                  <li key={p.id} className="border-b border-rule-warm">
-                    <button
-                      type="button"
-                      onClick={() => setSelected(p.id)}
-                      aria-current={p.id === selected ? 'true' : undefined}
-                      className={`flex min-h-[56px] w-full flex-col items-start justify-center py-3 text-left transition-colors ${
-                        p.id === selected ? 'text-ink' : 'text-ink-950/70 hover:text-ink'
-                      }`}
-                    >
-                      <span className={`text-[0.9375rem] ${p.id === selected ? 'font-medium' : ''}`}>{p.name}</span>
-                      <span className="mk-caption mk-num text-muted">Until {formatDay(p.accessUntil)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            <nav aria-labelledby="patients-title" className={`col-span-12 space-y-6 lg:col-span-3 print:hidden ${doctor.patients.length === 1 && doctorProfile?.verification_status !== 'verified' ? 'hidden lg:block' : ''}`}>
+              {doctorProfile?.verification_status === 'verified' && <ClinicQrCard profile={doctorProfile} />}
+              <div>
+                <h2 id="patients-title" className="mk-caption font-medium text-muted">
+                  Patients
+                </h2>
+                <ul className="mt-2 border-t border-rule-warm">
+                  {doctor.patients.map((p) => (
+                    <li key={p.id} className="border-b border-rule-warm">
+                      <button
+                        type="button"
+                        onClick={() => setSelected(p.id)}
+                        aria-current={p.id === selected ? 'true' : undefined}
+                        className={`flex min-h-[56px] w-full flex-col items-start justify-center py-3 text-left transition-colors ${
+                          p.id === selected ? 'text-ink' : 'text-ink-950/70 hover:text-ink'
+                        }`}
+                      >
+                        <span className={`text-[0.9375rem] ${p.id === selected ? 'font-medium' : ''}`}>{p.name}</span>
+                        <span className="mk-caption mk-num text-muted">Until {formatDay(p.accessUntil)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </nav>
           )}
 

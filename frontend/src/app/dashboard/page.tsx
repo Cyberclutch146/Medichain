@@ -58,6 +58,7 @@ export default function DashboardPage() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [deskShareCode, setDeskShareCode] = useState<string | null>(null);
   const toastId = useRef(0);
 
   const showToast = (text: string, tone: ToastMessage['tone'] = 'success') => {
@@ -88,6 +89,13 @@ export default function DashboardPage() {
   }, [activePatientId]);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const code = new URLSearchParams(window.location.search).get('share');
+      if (code && code.trim()) {
+        setDeskShareCode(code.trim().toUpperCase());
+        setCurrentTab('doctor');
+      }
+    }
     const tok = getStoredToken('patient') ?? consumeMagicLinkHash('patient');
     if (!tok) {
       setNeedsSignIn(true);
@@ -396,6 +404,17 @@ export default function DashboardPage() {
                 onRevokeAccess={handleRevokeDoctorAccess}
                 onGrantAccess={handleGrantDoctorAccess}
                 onLookupDoctor={api.lookupDoctor}
+                reports={reports}
+                initialShareCode={deskShareCode}
+                onShareWithOptions={async (opts) => {
+                  await api.grantAccessByCode(opts.shareCode, opts.days, opts.documentIds, {
+                    sinceMonths: opts.sinceMonths,
+                    purpose: opts.purpose,
+                  });
+                  setDeskShareCode(null);
+                  await refresh();
+                  showToast(`Granted ${opts.days === 1 ? '1-day' : `${opts.days}-day`} consultation access.`);
+                }}
                 onShareByCode={async (code) => {
                   await api.grantAccessByCode(code);
                   await refresh();
