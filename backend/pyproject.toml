@@ -22,7 +22,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "eth-tester[py-evm]>=0.14.0b1",
-    "py-solc-x>=2.0",
     "pytest>=8.3",
 ]
 

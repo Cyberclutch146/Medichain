@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and implementation_name == 'cpython'",
@@ -768,7 +768,7 @@ name = "cytoolz"
 version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "toolz", marker = "implementation_name == 'cpython'" },
+    { name = "toolz" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/ce/d8bd9b5f85b11c7231f7cec791e1248949c8073e9cded5076759d973d35b/cytoolz-1.2.0.tar.gz", hash = "sha256:fdd8ded8a93e1be009577fccddaacf78aa21cbe7dc6ec53c229def0198a1ffa5", size = 765694, upload-time = "2026-10-08T19:07:00.814Z" }
 wheels = [
@@ -976,7 +976,7 @@ pycryptodome = [
     { name = "pycryptodome" },
 ]
 pysha3 = [
-    { name = "safe-pysha3", marker = "implementation_name == 'cpython' and sys_platform == 'never'" },
+    { name = "safe-pysha3", marker = "sys_platform == 'never'" },
 ]
 
 [[package]]
@@ -1606,7 +1606,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "eth-tester", extra = ["py-evm"] },
-    { name = "py-solc-x" },
     { name = "pytest" },
 ]
 
@@ -1630,7 +1629,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "eth-tester", extras = ["py-evm"], specifier = ">=0.14.0b1" },
-    { name = "py-solc-x", specifier = ">=2.0" },
     { name = "pytest", specifier = ">=8.3" },
 ]
 
@@ -2060,19 +2058,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/0a/57/a0a84d991bac43058200245d853de9e7e819d216b56e22f66654fdf596d5/py_evm-0.12.1b1.tar.gz", hash = "sha256:7bcd9935a3ac2989c8f068b2006f136189281ebc6e279663405cb2c5397ed890", size = 851927, upload-time = "2025-05-14T17:25:14.686Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9f/be/1e0de8a1f1dbe3911ccae2d598a2c60610e2f4984a918690b5469e8c8774/py_evm-0.12.1b1-py3-none-any.whl", hash = "sha256:015ebc8dd95925030be87ce4b3fd31e3c70df626c5ad8665fb06cd611c73eb68", size = 798589, upload-time = "2025-05-14T17:25:12.707Z" },
-]
-
-[[package]]
-name = "py-solc-x"
-version = "2.1.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "packaging" },
-    { name = "requests" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/df/32/5f4a2fb3fe9859c7066557ac3eb6dcf32bf7f11a00ce5cb545f57a37d1eb/py_solc_x-2.1.0.tar.gz", hash = "sha256:aa78ea0ae6df87729280532400d7529a3d881dbe4e77db27ea173a7ce6329a05", size = 77649, upload-time = "2026-10-30T23:12:00.598Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/8d/6d/3456e1c77b7efe9e277c5202bb8b879048117369f97c2b3dcefbc4c43071/py_solc_x-2.1.0-py3-none-any.whl", hash = "sha256:4bf45aa96c29ed0a3654dcb6951f0f14c648d2be3f938260babbbd1ace6dde04", size = 18126, upload-time = "2026-10-30T23:11:58.938Z" },
 ]
 
 [[package]]

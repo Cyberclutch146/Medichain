@@ -1,8 +1,7 @@
-"""DocumentRegistry.sol on an in-process EVM (py-evm): register, verify, and every refusal."""
+"""The backend's client against the exported DocumentRegistry artifact, on an in-process EVM (py-evm).
+The contract's own tests are in contracts/test/ (Hardhat)."""
 
-import json
 from contextlib import contextmanager
-from pathlib import Path
 
 import pytest
 from eth_account import Account
@@ -55,9 +54,9 @@ def test_refusals():
         as_stranger.send(chain.contract.functions.setRegistrar(stranger.address, True))
 
 
-def test_owner_anchors_audit_roots():
-    chain, _ = local_chain()
-    root = Web3.keccak(text="audit log root")
+def test_registrar_anchors_a_root():
+    chain, _ = local_chain()  # deploy() makes the deploying account a registrar
+    root = Web3.keccak(text="batch root")
     chain.send(chain.contract.functions.anchorRoot(root))
     assert chain.contract.functions.roots(root).call() > 0
 
@@ -66,12 +65,3 @@ def test_commitment_is_keccak_of_sha256_then_salt():
     sha, salt = "11" * 32, b"\x22" * 32
     assert chainlib.commitment(sha, salt) == Web3.keccak(bytes.fromhex(sha) + salt)
     assert chainlib.commitment(sha, salt) != chainlib.commitment(sha, b"\x23" * 32)
-
-
-def test_committed_artifact_matches_the_solidity_source():
-    import sys
-
-    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
-    from compile_contract import ARTIFACT, compile_registry
-
-    assert json.loads(ARTIFACT.read_text(encoding="utf-8")) == compile_registry(), "run scripts/compile_contract.py"

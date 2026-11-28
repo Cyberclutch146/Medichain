@@ -19,7 +19,7 @@ Non-goals: no diagnosis, dosing or drug-interaction advice, no patient-facing ri
 |:---|:---|
 | `frontend/` | Next.js 15.5 App Router, React 19, Tailwind 3.4, Motion (landing only), lucide-react. Vitest + Testing Library + axe-core |
 | `backend/` | FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic, PyJWT, `cryptography`, web3.py, pdfplumber. pytest. Managed with `uv` |
-| `contracts/` | `DocumentRegistry.sol` and its compiled `DocumentRegistry.json` (ABI + bytecode the API loads) |
+| `contracts/` | Hardhat 3 project: `src/DocumentRegistry.sol`, its tests, and the exported `DocumentRegistry.json` (ABI + bytecode the API loads) |
 | `docs/` | All long-form docs: `foundation/` (PRD, Tech Spec, plans), `ai-ml/` (8 plans), `design/` (6 plans), `reference/` (blueprint PDF, design handoffs). Map: [docs/README.md](./README.md) |
 | `med.cmd` | One-command local demo launcher (batch + Python polyglot). Run `med` from the root |
 | `README.md`, `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `handoff.md` | The only docs allowed at the root (Impeccable reads DESIGN/PRODUCT there) |
@@ -93,9 +93,9 @@ Full table with who-can-call in [backend/README.md](../backend/README.md#routes-
 - **Assistant:** `POST /assistant/query` (question never stored or logged)
 - **Dev only:** `POST /dev/token` (`DEV_LOGIN=true`)
 
-### Smart contract (`contracts/DocumentRegistry.sol`)
+### Smart contract (`contracts/src/DocumentRegistry.sol`)
 
-Owner-managed `registrars`; `register(bytes32 commitment)` (registrar-only, rejects zero/duplicate); `anchorRoot(bytes32)` (owner, for audit-log Merkle roots); `verify(commitment)` view. Events: `RegistrarSet`, `Registered`, `RootAnchored`. No PHI, identities or consent on chain. Tested on eth-tester/py-evm; after editing, run `uv run python scripts/compile_contract.py` (a test fails if the JSON is stale).
+v2. Owner-managed `registrars` (the owner only sets them); `register(bytes32 commitment)` and `anchorRoot(bytes32 root)` are registrar-only and reject zero and duplicates, so a root keeps its first timestamp; `verify(commitment)` view; `verifyInclusion(leaf, proof, root)` pure Merkle check ([plan 06 §5.1](foundation/06-Blockchain-Implementation-Plan.md)). Events: `RegistrarSet`, `Registered`, `RootAnchored`. No PHI, identities or consent on chain. Tested with Hardhat (`cd contracts && npm test`); after editing, run `npm run export-artifact` (a test fails if the JSON is stale).
 
 ### Frontend layout (`frontend/src/`)
 

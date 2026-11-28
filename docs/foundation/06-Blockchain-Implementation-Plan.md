@@ -1,6 +1,6 @@
 # 06 — Blockchain Implementation Plan
 
-> **Status:** Proposal, 28 Nov 2026. Nothing here is built yet.
+> **Status:** Phase 1 (§7) built, 28 Nov 2026: `anchorRoot` costs 48,295 gas in the Hardhat report, so `ANCHOR_GAS_LIMIT` ≈ 63,000. The rest is a proposal, not built; §2 describes the code before Phase 1.
 > **Scope:** the blockchain layer only: the contract, a local Hardhat chain, an RPC-frugal chain client, batched Merkle anchoring with a background worker, plus the session caching and backend changes the chain work depends on.
 > **Out of scope for now:** audit-log anchoring, the public `/verify` page, EIP-712 lab signatures, IPFS/Pinata, consent receipts. They build on this and come later (§9).
 

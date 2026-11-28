@@ -1,0 +1,2 @@
+# The compiled bytecode embeds a hash of the source, so line endings must not differ between machines.
+*.sol text eol=lf

@@ -87,9 +87,9 @@ Roles (`patient`, `doctor`, `lab`, `admin`) come only from the token's `app_meta
 
 ## Chain (web3)
 
-- **Contract:** [`contracts/DocumentRegistry.sol`](../contracts/DocumentRegistry.sol), compiled to `contracts/DocumentRegistry.json` (ABI + bytecode), which the API loads at runtime. Only allowed registrars (the API's relayer) can register; zero and duplicate commitments revert; the owner can anchor audit-log roots. No PHI, identities or consent on chain.
-- **Tests** run the contract on an in-process EVM (`eth-tester` + `py-evm`), so no node or testnet is needed: `tests/test_contract.py`, `tests/test_chain.py`.
-- **After editing the contract:** `uv run python scripts/compile_contract.py` (a test fails if the JSON is stale).
+- **Contract:** [`contracts/src/DocumentRegistry.sol`](../contracts/src/DocumentRegistry.sol) (v2), exported to `contracts/DocumentRegistry.json` (ABI + bytecode), which the API loads at runtime. Only allowed registrars (the API's relayer) can register or anchor a batch Merkle root; zero and duplicate commitments and roots revert; the owner only sets registrars. No PHI, identities or consent on chain. The API doesn't call `anchorRoot` yet: it still registers one commitment per report, and `scripts/deploy_contract.py` still uses one key as owner and relayer ([plan 06](../docs/foundation/06-Blockchain-Implementation-Plan.md), phases 2 and 5).
+- **Tests:** the contract's own are in `contracts/test/` (`cd contracts && npm ci && npm test`). The backend runs the exported artifact on an in-process EVM (`eth-tester` + `py-evm`), so no node or testnet is needed: `tests/test_contract.py`, `tests/test_chain.py`.
+- **After editing the contract:** in `contracts/`, `npm run export-artifact` (a contract test fails if the JSON is stale). `npm run gas` prints the gas report; `npm run node` starts a local chain (id 31337, a block every 2 s) that the API isn't wired to yet.
 - **Deploy to Polygon Amoy:** fund a testnet-only key from a faucet, then `CHAIN_RPC_URL=… RELAYER_PRIVATE_KEY=… uv run python scripts/deploy_contract.py` and put the printed `REGISTRY_ADDRESS` in `.env`.
 - **Checking a file** (what the browser verifier will do): download the file and `GET /verification`, compute `keccak256(sha256(file) ‖ salt)`, and call `verify(commitment)` on the contract directly, without trusting this API.
 
