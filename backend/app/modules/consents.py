@@ -14,7 +14,7 @@ from app.core.security import current_user, require_role
 from app.db.models import AccessEvent, AccessNotification, Consent, ConsentDocument, DoctorProfile, Document, User
 from app.db.session import get_session
 from app.modules import audit
-from app.modules.doctors import normalize_phone
+from app.core.security import normalize_phone
 from app.modules.documents import DocumentOut, docs_out
 
 router = APIRouter(tags=["consent"])

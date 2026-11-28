@@ -82,11 +82,10 @@ async def test_caregiver_invite_accept_and_on_behalf_of_audit(client):
 
 async def test_guardian_managed_dependant_and_view_only_caregiver_limits(client):
     guardian = make_token()
-    view_cg = make_token()
+    view_cg = make_token(phone="+919800000099")
     guardian_id = await sign_in(client, guardian)
     view_cg_id = await sign_in(client, view_cg)
     await client.patch("/api/v1/me", headers=auth(view_cg), json={"full_name": "Aunt Meena"})
-    await client.patch("/api/v1/me", headers=auth(view_cg), json={"phone": "+919800000099"})
 
     # Guardian creates a dependant profile (no login).
     dep_res = await client.post(

@@ -16,11 +16,11 @@ from app.core import crypto, storage
 from app.core.config import get_settings
 from app.core.policy import aware
 from app.core.security import current_user
-from app.db.models import ChainRegistration, Document, Institution, InstitutionMember, PatientProfile, User
+from app.db.models import ChainRegistration, Document, Institution, InstitutionMember, User
 from app.db.session import get_session
 from app.modules import audit, extraction
 from app.modules.chain import _relayer_lock
-from app.modules.doctors import normalize_phone
+from app.core.security import normalize_phone
 from app.modules.documents import DocumentOut, _sniff, doc_out
 
 router = APIRouter(prefix="/issuer", tags=["issuer"])
@@ -65,11 +65,9 @@ async def issue_signed_document(
         norm = normalize_phone(patient_phone)
         patient = await db.scalar(select(User).where(User.phone == norm, User.deleted_at.is_(None)))
     elif abha_number:
-        clean_abha = "".join(ch for ch in abha_number.strip() if ch.isalnum())
-        abha_digest = hashlib.sha256(clean_abha.encode("utf-8")).hexdigest()
-        prof = await db.scalar(select(PatientProfile).where(PatientProfile.abha_hash == abha_digest))
-        if prof is not None:
-            patient = await db.get(User, prof.user_id)
+        # Patients type their own ABHA number and nothing checks it yet, so anyone could claim
+        # someone else's and receive their reports. Off until ABHA verification is built.
+        raise HTTPException(422, "Delivery by ABHA number needs ABHA verification, which is not built yet; use patient_phone")
     else:
         raise HTTPException(422, "Provide patient_phone or abha_number to deliver the report")
 

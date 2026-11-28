@@ -70,14 +70,14 @@ async def test_missing_token(client):
 
 
 async def test_me_read_and_update(client):
-    token = make_token()
+    token = make_token(phone="+91 90000 00000")  # the phone comes from the verified sign-in
     me = await client.get("/api/v1/me", headers=auth(token))
     assert me.status_code == 200 and me.json()["full_name"] is None
+    assert me.json()["phone"] == "+919000000000"
 
-    r = await client.patch("/api/v1/me", headers=auth(token), json={"full_name": "Asha Sharma", "phone": "+91 90000 00000"})
+    r = await client.patch("/api/v1/me", headers=auth(token), json={"full_name": "Asha Sharma"})
     assert r.status_code == 200
     assert r.json()["full_name"] == "Asha Sharma"
-    assert (await client.get("/api/v1/me", headers=auth(token))).json()["phone"] == "+91 90000 00000"
 
 
 async def test_me_update_cannot_change_role_or_id(client):

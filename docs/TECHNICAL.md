@@ -65,7 +65,7 @@ flowchart LR
 
 | Table | Key columns and notes |
 |:---|:---|
-| `users` | `id` is the Supabase `sub`; `role`, `email`, `full_name`, `phone` |
+| `users` | `id` is the IdP `sub`; `role`, `email`, `full_name`, `phone`. `phone` is normalised (digits and `+`), unique among live accounts (`uq_users_phone_live`, migration `0019`), and set only from a verified source: the IdP's phone claim or a checked SMS code. Invites, lab reports and doctor grants are routed by it |
 | `documents` | `patient_id`, `uploaded_by`, `title`, `category`, `doc_date`, `content_type`, `size_bytes`, plaintext `sha256`, `storage_key`, wrapped `enc_dek`, `iv`, wrapped `salt_enc`, `commitment`. `status`: `uploaded` → `registered`, or `registration_pending` after a chain failure. `extraction_status`: `proposed`, `manual` or `failed` |
 | `access_events` | `ts`, `actor_id`, `patient_id`, `document_id`, `action`, `consent_id`, `prev_hash`, `event_hash` |
 | `consents` + `consent_documents` | `grantee_id`, `purpose`, `all_documents` or a document list, `starts_at` / `expires_at` (at most 90 days) / `revoked_at` |
@@ -81,7 +81,7 @@ flowchart LR
 
 | Area | Routes | Who |
 |:---|:---|:---|
-| Auth | `POST /auth/session/exchange`, `GET`/`PATCH /me` | Any signed-in user; role and id are never editable |
+| Auth | `POST /auth/session/exchange`, `GET`/`PATCH /me` (name only), `POST /auth/phone/send`, `/auth/phone/verify`, `/auth/phone/link` | Any signed-in user; role, id and phone are never editable through `PATCH /me`. `link` attaches a phone to a signed-in account once its SMS code checks out (409 if another live account holds it) |
 | Documents | `POST`/`GET /documents`, `GET /documents/{id}`, `GET /documents/{id}/file` | Uploading and listing: the patient. Metadata and file: the owner, or a doctor with consent |
 | Extraction | `GET /documents/{id}/extraction`, `PATCH /observations/{id}` | Read: owner or consented doctor. Correct: owner, in the expected unit, with a plausible value |
 | Chain | `POST /documents/{id}/confirm`, `GET /documents/{id}/verification` | Confirm: owner. Verification (salt, commitment, transaction, live contract read): owner or consented doctor |
@@ -128,7 +128,7 @@ flowchart LR
 3. **Answers:** canned answers built by code from confirmed values, each sentence citing its observations: latest value, change with RCV, and "what changed since ‹month›".
 4. **Anything else:** example questions.
 
-In mock mode the frontend runs the same rules locally (`lib/assistant.ts`).
+The dashboard asks the API; `lib/assistant.ts` keeps a local copy of the rules that only tests use now.
 
 ---
 
@@ -210,7 +210,7 @@ Already implemented in `verifyInclusion` and in the test vectors `contracts/test
 | `lib/` | Pure, tested logic: `api.ts` (client, and JSON → view mapping), `trend.ts`, `consent.ts`, `range.ts`, `specimen.ts`, `sha256.ts` (with a hand-written fallback for plain-HTTP origins, where Web Crypto is missing), `helix.ts`, `motion.ts`, `assistant.ts` |
 | `data/mockData.ts`, `types/index.ts` | Synthetic data, and view types |
 
-**Two data modes.** With `NEXT_PUBLIC_API_URL` unset, the app runs on mock data. With it set, `/dashboard` signs in as the demo patient and `/doctor` as the demo doctor through `/dev/token`. There is no sign-in UI. The frontend loads the HbA1c series, but has **no compare or significance view** yet.
+**One data mode.** `/dashboard` and `/doctor` always read the API at `NEXT_PUBLIC_API_URL` (default `http://localhost:8000/api/v1`) and open on a sign-in card. With `NEXT_PUBLIC_DEV_LOGIN=true` (and `DEV_LOGIN=true` on the API) the card also offers the demo patient and demo doctor through `/dev/token`. Only the landing page uses static synthetic data. A network failure or a missing API route is shown as a plain sentence, not the browser's or FastAPI's raw text.
 
 **Design essentials** (full rules in [DESIGN.md](../DESIGN.md)):
 - **Look:** one visual system for both surfaces. Warm paper `#F6F4EE`, ink `#111827`, and one verdigris accent `#1F7A6D` on under 5% of the screen.
@@ -233,7 +233,8 @@ Already implemented in `verifyInclusion` and in the test vectors `contracts/test
 | `CHAIN_ID` (80002), `CHAIN_BLOCK_TIME_S` (2), `RPC_MAX_PER_MINUTE` (60), `ANCHOR_GAS_LIMIT` (63000), `MAX_FEE_GWEI` (200), `CHAIN_CONFIRMATIONS` (0; for the future worker) | The RPC budget and safety checks; defaults in brackets |
 | `DEV_LOGIN` | Enables `/dev/token`; SQLite only |
 | `CORS_ORIGINS` | Defaults to `["http://localhost:3000"]` |
-| `NEXT_PUBLIC_API_URL` | Frontend: for example `http://localhost:8000/api/v1`; unset means mock data |
+| `NEXT_PUBLIC_API_URL` | Frontend: defaults to `http://localhost:8000/api/v1` |
+| `NEXT_PUBLIC_DEV_LOGIN` | Frontend: `true` shows the demo sign-in buttons |
 | `NEXT_PUBLIC_SITE_URL` | Frontend: sets `metadataBase` for link previews |
 
 Secrets live only in environment variables, never in code, fixtures or prompts.

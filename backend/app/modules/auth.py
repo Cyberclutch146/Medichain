@@ -46,9 +46,10 @@ class Profile(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # role and id can never be set through this route
+    # Role, id and phone can never be set here: a phone comes only from a verified sign-in or
+    # POST /auth/phone/link, because invites, lab reports and doctor grants are routed by it.
+    model_config = ConfigDict(extra="forbid")
     full_name: str | None = Field(None, max_length=120)
-    phone: str | None = Field(None, max_length=20)
 
 
 @router.post("/auth/session/exchange", response_model=Profile)

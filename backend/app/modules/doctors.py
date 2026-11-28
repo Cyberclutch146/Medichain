@@ -11,7 +11,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy, security
-from app.core.security import current_user, require_role
+from app.core.security import current_user, normalize_phone, require_role
 from app.db.models import Consent, DoctorProfile, User
 from app.db.session import get_session
 from app.modules import audit
@@ -21,8 +21,6 @@ router = APIRouter(tags=["doctors"])
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
-def normalize_phone(phone: str) -> str:
-    return "".join(ch for ch in phone.strip() if ch.isdigit() or ch == "+")
 
 
 def _share_code() -> str:

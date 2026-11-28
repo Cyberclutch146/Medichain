@@ -8,6 +8,7 @@ import httpx
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -18,6 +19,10 @@ _bearer = HTTPBearer(auto_error=False)
 _FIREBASE_NS = uuid.UUID("7f3b5c42-9c88-4c11-9c2d-4c8d1f0a5e91")
 _FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
 PHONE_OTP_ISSUER = "medichain-phone-otp"
+
+
+def normalize_phone(phone: str) -> str:
+    return "".join(ch for ch in phone.strip() if ch.isdigit() or ch == "+")
 
 
 def phone_otp_signing_secret(settings) -> str | None:
@@ -110,7 +115,13 @@ async def sync_user(db: AsyncSession, claims: dict) -> User:
     explicit_claim_role = (claims.get("app_metadata") or {}).get("role") or (claims.get("role") if is_firebase else None)
     role = role_from_claims(claims)
     email = claims.get("email")
-    phone = claims.get("phone") or claims.get("phone_number")
+    # The only way a phone reaches the database: verified by the IdP or our own SMS code.
+    raw_phone = claims.get("phone") or claims.get("phone_number")
+    phone = normalize_phone(raw_phone) if raw_phone else None
+    if phone:
+        holder = await db.scalar(select(User.id).where(User.phone == phone, User.deleted_at.is_(None)))
+        if holder is not None and holder != user_id:
+            phone = None  # another live account already holds it (one phone, one account)
     name = claims.get("name")
     user = await db.get(User, user_id)
     if user is None:
@@ -119,7 +130,9 @@ async def sync_user(db: AsyncSession, claims: dict) -> User:
     elif user.deleted_at is not None:
         raise HTTPException(401, "Account has been deleted")
     else:
-        preserve_db_role = (is_firebase and explicit_claim_role not in ROLES) or is_phone_otp
+        # A token without an explicit role (or a stale one minted before an admin verified a
+        # doctor) must not overwrite the role the database already holds.
+        preserve_db_role = explicit_claim_role not in ROLES or is_phone_otp
         target_role = user.role if preserve_db_role else role
         next_name = user.full_name or name
         next_email = email if email is not None else user.email

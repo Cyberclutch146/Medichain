@@ -102,8 +102,8 @@ async def test_per_patient_kek_split_isolates_patient_keys(client):
 
 async def test_delete_me_crypto_shreds_account_and_preserves_id_only_audit_chain(client):
     asha_id = str(uuid.uuid4())
-    asha = make_token(asha_id, email="asha.shred@example.com")
-    await client.patch("/api/v1/me", headers=auth(asha), json={"full_name": "Asha Sharma", "phone": "+919000000001"})
+    asha = make_token(asha_id, email="asha.shred@example.com", phone="+919000000001")
+    await client.patch("/api/v1/me", headers=auth(asha), json={"full_name": "Asha Sharma"})
     doc_id = await report(client, asha, SEPT, "2026-09-04", confirm=True)
 
     r = await client.delete("/api/v1/me", headers=auth(asha))

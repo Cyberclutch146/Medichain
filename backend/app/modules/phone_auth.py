@@ -19,10 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy
 from app.core.config import Settings, get_settings
-from app.core.security import PHONE_OTP_ISSUER, phone_otp_signing_secret
+from app.core.security import PHONE_OTP_ISSUER, current_user, normalize_phone, phone_otp_signing_secret
 from app.db.models import PhoneOtpChallenge, User
 from app.db.session import get_session
-from app.modules.doctors import normalize_phone
+from app.modules.auth import Profile
 
 router = APIRouter(prefix="/auth/phone", tags=["auth"])
 
@@ -214,16 +214,10 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
     return PhoneSendOut(sent=True, phone=phone, expires_in_seconds=OTP_TTL_SECONDS)
 
 
-@router.post("/verify", response_model=PhoneVerifyOut)
-async def verify_phone_otp(body: PhoneVerifyIn, db: AsyncSession = Depends(get_session)) -> PhoneVerifyOut:
-    phone = normalize_phone(body.phone)
-    code = body.code.strip()
-    if not _E164_RE.fullmatch(phone) or not code.isdigit():
-        raise HTTPException(422, "Enter a valid mobile number and 6-digit SMS code.")
-
+async def check_code(db: AsyncSession, phone: str, code: str) -> None:
+    """Raise unless `code` is the live SMS code for `phone` (Twilio Verify, or our own challenge)."""
     settings = get_settings()
-    secret = phone_otp_signing_secret(settings)
-    if not secret:
+    if not phone_otp_signing_secret(settings):
         raise HTTPException(503, "Phone OTP verification is not configured on this server.")
 
     if settings.twilio_verify_service_sid:
@@ -239,26 +233,42 @@ async def verify_phone_otp(body: PhoneVerifyIn, db: AsyncSession = Depends(get_s
         )
         if not ok:
             raise HTTPException(401, "Incorrect or expired SMS verification code.")
-    else:
-        challenge = await db.scalar(
-            select(PhoneOtpChallenge)
-            .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.consumed_at.is_(None))
-            .order_by(PhoneOtpChallenge.created_at.desc())
-            .limit(1)
-        )
-        now = policy.now()
-        if challenge is None or policy.aware(challenge.expires_at) <= now:
-            raise HTTPException(401, "Incorrect or expired SMS verification code. Request a new code.")
-        if challenge.attempts >= MAX_ATTEMPTS:
-            raise HTTPException(429, "Too many incorrect OTP attempts. Please request a new SMS code.")
+        return
 
-        expected_hash = _otp_hash(secret, phone, code)
-        if not hmac.compare_digest(challenge.otp_hash, expected_hash):
-            challenge.attempts += 1
-            await db.commit()
-            raise HTTPException(401, "Incorrect SMS verification code.")
+    challenge = await db.scalar(
+        select(PhoneOtpChallenge)
+        .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.consumed_at.is_(None))
+        .order_by(PhoneOtpChallenge.created_at.desc())
+        .limit(1)
+    )
+    now = policy.now()
+    if challenge is None or policy.aware(challenge.expires_at) <= now:
+        raise HTTPException(401, "Incorrect or expired SMS verification code. Request a new code.")
+    if challenge.attempts >= MAX_ATTEMPTS:
+        raise HTTPException(429, "Too many incorrect OTP attempts. Please request a new SMS code.")
 
-        challenge.consumed_at = now
+    expected_hash = _otp_hash(phone_otp_signing_secret(settings), phone, code)
+    if not hmac.compare_digest(challenge.otp_hash, expected_hash):
+        challenge.attempts += 1
+        await db.commit()
+        raise HTTPException(401, "Incorrect SMS verification code.")
+
+    challenge.consumed_at = now
+
+
+def _valid_input(raw_phone: str, raw_code: str) -> tuple[str, str]:
+    phone, code = normalize_phone(raw_phone), raw_code.strip()
+    if not _E164_RE.fullmatch(phone) or not code.isdigit():
+        raise HTTPException(422, "Enter a valid mobile number and 6-digit SMS code.")
+    return phone, code
+
+
+@router.post("/verify", response_model=PhoneVerifyOut)
+async def verify_phone_otp(body: PhoneVerifyIn, db: AsyncSession = Depends(get_session)) -> PhoneVerifyOut:
+    phone, code = _valid_input(body.phone, body.code)
+    settings = get_settings()
+    secret = phone_otp_signing_secret(settings)
+    await check_code(db, phone, code)
 
     user = await db.scalar(
         select(User).where(User.phone == phone, User.deleted_at.is_(None)).order_by(User.created_at.asc()).limit(1)
@@ -290,3 +300,16 @@ async def verify_phone_otp(body: PhoneVerifyIn, db: AsyncSession = Depends(get_s
         role=user.role,
         phone=phone,
     )
+
+
+@router.post("/link", response_model=Profile)
+async def link_phone(body: PhoneVerifyIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> User:
+    """Attach a phone to a signed-in account (email sign-in) once its SMS code is checked."""
+    phone, code = _valid_input(body.phone, body.code)
+    holder = await db.scalar(select(User.id).where(User.phone == phone, User.deleted_at.is_(None)))
+    if holder is not None and holder != user.id:
+        raise HTTPException(409, "This phone number belongs to another account")
+    await check_code(db, phone, code)
+    user.phone = phone
+    await db.commit()
+    return user

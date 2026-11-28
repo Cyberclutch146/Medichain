@@ -108,13 +108,20 @@ async def test_lab_issues_signed_report_by_phone_and_abha_and_matches_patient_up
     issued_dt = datetime(2026, 9, 5, 10, 0, tzinfo=UTC)
     c = chainlib.commitment(hashlib.sha256(SEPT).hexdigest(), salt)
     sig = chainlib.sign_issuance(ext_key, evm.w3.eth.chain_id, evm.contract.address, c, int(issued_dt.timestamp()))
+    by_abha = await client.post(
+        "/api/v1/issuer/documents",
+        headers=auth(ext_staff),
+        files={"file": ("lab2.pdf", SEPT, "application/pdf")},
+        data={"title": "HbA1c ABHA", "abha_number": "12-3456-7890-1234"},
+    )
+    assert by_abha.status_code == 422  # self-entered ABHA numbers are not proof of identity
     res2 = await client.post(
         "/api/v1/issuer/documents",
         headers=auth(ext_staff),
         files={"file": ("lab2.pdf", SEPT, "application/pdf")},
         data={
-            "title": "HbA1c ABHA",
-            "abha_number": "12-3456-7890-1234",
+            "title": "HbA1c external lab",
+            "patient_phone": "+919811122233",
             "issued_at": issued_dt.isoformat(),
             "salt_hex": salt.hex(),
             "signature": "0x" + sig.hex(),

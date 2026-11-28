@@ -14,7 +14,7 @@ from app.core.security import current_user, require_role
 from app.db.models import CareRelationship, PatientProfile, User
 from app.db.session import get_session
 from app.modules import audit
-from app.modules.doctors import normalize_phone
+from app.core.security import normalize_phone
 
 router = APIRouter(prefix="/care", tags=["caregivers"])
 
