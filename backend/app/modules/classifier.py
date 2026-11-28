@@ -16,20 +16,19 @@ from app.core.config import Settings, get_settings
 from app.core.gateway import GatewayBlockedError, TransportFn, invoke_model
 
 PROMPT = (
-    "You are a strict medical document gatekeeper for a health records vault. "
-    "Examine the uploaded image or PDF and determine ONLY whether it is:\n"
-    "1. A legitimate diagnostic lab report / pathology / blood / urine / radiology report ('lab_report'), OR\n"
-    "2. A legitimate medical prescription / doctor Rx / clinical discharge or consultation medication note ('prescription').\n"
-    "Reject everything else ('other'): web browser screenshots, search result pages, random photos, selfies, scenery, "
-    "memes, receipts unrelated to medical testing/prescriptions, blank images, or decorative graphics.\n"
-    'Respond strictly in JSON: {"is_medical_document": true|false, "document_type": "lab_report"|"prescription"|"other", "reason": "short one-sentence reason"}'
+    "You are a strict medical prescription gatekeeper. "
+    "Examine the uploaded image or PDF and decide ONLY whether it is a genuine medical prescription "
+    "(a doctor's Rx / clinical prescription sheet with prescribed medicines, dosage/regimen, or doctor/clinic signature).\n"
+    "Reject EVERY other file or image: lab reports, blood test tables, web screenshots, search results, "
+    "random photos, selfies, receipts, invoices, ID cards, blank images, or non-prescription documents.\n"
+    'Respond strictly in JSON: {"is_prescription": true|false, "document_type": "prescription"|"other", "reason": "short one-sentence reason"}'
 )
 
 
 @dataclass(frozen=True)
 class DocumentClassification:
     is_medical_document: bool
-    document_type: str  # "lab_report" | "prescription" | "other"
+    document_type: str  # "prescription" | "other"
     reason: str
 
 
@@ -141,17 +140,17 @@ async def verify_medical_document(
         await db.commit()
         raise HTTPException(
             503,
-            "Could not verify whether this file is a medical prescription or lab report right now. Please try again.",
+            "Could not verify whether this file is a medical prescription right now. Please try again.",
         ) from None
 
     out = res.output
-    is_med = bool(out.get("is_medical_document"))
     doc_type = str(out.get("document_type") or "other").strip().lower()
+    is_rx = bool(out.get("is_prescription")) and doc_type == "prescription"
     reason = str(out.get("reason") or "").strip()
 
-    if not is_med or doc_type not in ("lab_report", "prescription"):
+    if not is_rx:
         await db.commit()
-        detail = f"Only medical prescriptions or lab reports are accepted. {reason}".strip()
+        detail = f"Only medical prescriptions are accepted. {reason}".strip()
         raise HTTPException(422, detail)
 
-    return DocumentClassification(is_medical_document=True, document_type=doc_type, reason=reason)
+    return DocumentClassification(is_medical_document=True, document_type="prescription", reason=reason)
