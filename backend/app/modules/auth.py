@@ -9,13 +9,24 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import crypto, storage
 from app.core.policy import aware
 from app.core.security import current_user, require_role
-from app.db.models import Document, Observation, User
+from app.db.models import (
+    CareRelationship,
+    ChainRegistration,
+    Consent,
+    ConsentDocument,
+    Document,
+    Observation,
+    ObservationRevision,
+    PatientProfile,
+    User,
+    UserKey,
+)
 from app.db.session import get_session
 from app.modules import audit
 from app.modules.extraction import BY_CODE
@@ -80,7 +91,7 @@ async def export_me(user: User = Depends(require_role("patient")), db: AsyncSess
     await audit.record(db, actor_id=user.id, patient_id=user.id, action="export")
     await db.commit()
 
-    kek = crypto.master_kek()
+    kek = await crypto.get_patient_kek(db, user.id) if docs else None
     buf = io.BytesIO()
     manifest_docs = []
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -139,3 +150,49 @@ async def export_me(user: User = Depends(require_role("patient")), db: AsyncSess
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="medichain-export.zip"', "Cache-Control": "no-store"},
     )
+
+
+@router.delete("/me", status_code=204)
+async def delete_me(user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> Response:
+    """Crypto-shred the user by destroying their per-patient KEK and wiping PII while keeping
+    ID-only audit chain rows intact."""
+    docs = (await db.scalars(select(Document).where(Document.patient_id == user.id))).all()
+    doc_ids = [d.id for d in docs]
+    storage_keys = [d.storage_key for d in docs]
+
+    obs_ids = (await db.scalars(select(Observation.id).where(Observation.patient_id == user.id))).all()
+    if obs_ids:
+        await db.execute(delete(ObservationRevision).where(ObservationRevision.observation_id.in_(obs_ids)))
+        await db.execute(delete(Observation).where(Observation.id.in_(obs_ids)))
+
+    consent_ids = (
+        await db.scalars(select(Consent.id).where(or_(Consent.patient_id == user.id, Consent.grantee_id == user.id)))
+    ).all()
+    if consent_ids or doc_ids:
+        conds = []
+        if consent_ids:
+            conds.append(ConsentDocument.consent_id.in_(consent_ids))
+        if doc_ids:
+            conds.append(ConsentDocument.document_id.in_(doc_ids))
+        await db.execute(delete(ConsentDocument).where(or_(*conds)))
+    if consent_ids:
+        await db.execute(delete(Consent).where(Consent.id.in_(consent_ids)))
+    if doc_ids:
+        await db.execute(delete(ChainRegistration).where(ChainRegistration.document_id.in_(doc_ids)))
+        await db.execute(delete(Document).where(Document.id.in_(doc_ids)))
+
+    await db.execute(delete(CareRelationship).where(or_(CareRelationship.patient_id == user.id, CareRelationship.caregiver_id == user.id)))
+    await db.execute(delete(PatientProfile).where(PatientProfile.user_id == user.id))
+    await db.execute(delete(UserKey).where(UserKey.user_id == user.id))
+
+    user.email = None
+    user.full_name = None
+    user.phone = None
+    user.has_login = False
+    user.deleted_at = datetime.now(UTC)
+    await audit.record(db, actor_id=user.id, patient_id=user.id, action="account_delete")
+    await db.commit()
+
+    for key in storage_keys:
+        await storage.delete(key)
+    return Response(status_code=204)

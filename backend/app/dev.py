@@ -95,7 +95,8 @@ async def replay_memory_chain() -> int:
     async with SessionLocal() as db:
         rows = (await db.execute(select(ChainRegistration, Document).join(Document, Document.id == ChainRegistration.document_id))).all()
         for reg, doc in rows:
-            c = doc.commitment or chainlib.commitment(doc.sha256, crypto.unwrap_key(crypto.master_kek(), doc.salt_enc))
+            kek = await crypto.get_patient_kek(db, doc.patient_id)
+            c = doc.commitment or chainlib.commitment(doc.sha256, crypto.unwrap_key(kek, doc.salt_enc))
             if chain.verify(c)[0]:
                 continue
             r = chain.register(c)

@@ -70,7 +70,7 @@ async def upload_document(
     if client_sha256 is not None and client_sha256.lower() != sha256:
         raise HTTPException(400, "The file changed in transit: its SHA-256 does not match X-Content-SHA256")
 
-    kek = crypto.master_kek()
+    kek = await crypto.ensure_patient_kek(db, user.id)
     dek = crypto.generate_key()
     ciphertext, iv = crypto.encrypt(dek, data)
     doc_id = uuid.uuid4()
@@ -125,6 +125,7 @@ async def read_file(document_id: uuid.UUID, user: User = Depends(current_user), 
     # The read is logged and committed before any byte leaves: no audit row, no file.
     await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="download", consent_id=consent_id)
     await db.commit()
-    dek = crypto.unwrap_key(crypto.master_kek(), document.enc_dek)
+    kek = await crypto.get_patient_kek(db, document.patient_id)
+    dek = crypto.unwrap_key(kek, document.enc_dek)
     plaintext = crypto.decrypt(dek, await storage.get(document.storage_key), document.iv)
     return Response(plaintext, media_type=document.content_type, headers={"Cache-Control": "no-store"})

@@ -56,6 +56,8 @@ async def sync_user(db: AsyncSession, claims: dict) -> User:
     if user is None:
         user = User(id=user_id, role=role, email=email)
         db.add(user)
+    elif user.deleted_at is not None:
+        raise HTTPException(401, "Account has been deleted")
     elif (user.role, user.email) != (role, email):
         user.role, user.email = role, email
     else:

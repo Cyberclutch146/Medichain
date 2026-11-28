@@ -52,12 +52,13 @@ class VerificationOut(BaseModel):
     on_chain: OnChain | None
 
 
-def _salt(document: Document) -> bytes:
-    return crypto.unwrap_key(crypto.master_kek(), document.salt_enc)
+async def _salt(db: AsyncSession, document: Document) -> bytes:
+    kek = await crypto.get_patient_kek(db, document.patient_id)
+    return crypto.unwrap_key(kek, document.salt_enc)
 
 
 async def _out(db: AsyncSession, document: Document, *, read_chain: bool) -> VerificationOut:
-    salt = _salt(document)
+    salt = await _salt(db, document)
     c = chainlib.commitment(document.sha256, salt)
     reg = await db.scalar(select(ChainRegistration).where(ChainRegistration.document_id == document.id))
     on_chain = None
@@ -102,7 +103,7 @@ async def confirm_document(document_id: uuid.UUID, user: User = Depends(require_
     # Confirming the report is the human confirmation of its values (AI rule R3).
     await db.execute(update(Observation).where(Observation.document_id == document.id).values(status="confirmed"))
 
-    c = chainlib.commitment(document.sha256, _salt(document))
+    c = chainlib.commitment(document.sha256, await _salt(db, document))
     document.commitment = c
     chain = chainlib.get_chain()
     registration = None
