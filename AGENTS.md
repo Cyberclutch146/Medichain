@@ -1,6 +1,6 @@
 # AGENTS.md — Rules for AI Coding Agents
 
-> Read this before changing anything in this repository. It condenses binding rules from the [README](./README.md), [DESIGN.md](./DESIGN.md), and the [AI/ML Strategy](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md). Where this file and another document disagree, raise it — don't guess.
+> Read this before changing anything in this repository. It condenses binding rules from the [README](./README.md), [DESIGN.md](./DESIGN.md), and [docs/ROADMAP.md](./docs/ROADMAP.md) (product, AI rules and plan). Where this file and another document disagree, raise it — don't guess.
 
 ---
 
@@ -8,8 +8,8 @@
 
 - **Exists:** `frontend/` — Next.js 15.5 App Router, React 19, Tailwind CSS 3.4, `lucide-react`. Landing page (`/`) and patient dashboard prototype (`/dashboard`) on **mock data** (`frontend/src/data/mockData.ts`), or on the local API when `NEXT_PUBLIC_API_URL` is set (`frontend/src/lib/api.ts`, demo patient sign-in). Tests: Vitest + Testing Library + axe-core (`cd frontend && npm test`); logic lives in `frontend/src/lib/` (`trend.ts`, `consent.ts`, `specimen.ts`, `assistant.ts` for the mock-mode rules assistant shown on the dashboard).
 - **Exists (backend):** `backend/` FastAPI API with auth, users, encrypted documents, policy gate, consent, hash-chained `access_events`, and chain registration; `contracts/` is a Hardhat 3 project (`src/DocumentRegistry.sol`, v2, not yet deployed; tests `cd contracts && npm test`) that exports `contracts/DocumentRegistry.json`, which the backend loads. `backend/app/core/chain.py` owns every RPC call (counted, rate-limited, cached; plan 06 §4); nothing else in `app/` or `scripts/` imports web3. Run `cd backend && uv run pytest` (`tests/test_hardhat.py` needs `npm run node`, else it is skipped). Local demo: `DEV_LOGIN=true`, `CHAIN_RPC_URL=memory`, then `scripts/seed_demo.py` (backend README). Extraction is rule-based for text PDFs only (observations with review and revisions). Analytics: series, compare, significance (RCV, demo CVs) and the doctor's one-page summary over confirmed values. Assistant: rules-only (red flags, refusals, cited answers; no LLM). Not built yet: model gateway and `model_runs`, OCR/model extraction, the narrative brief, the LLM assistant, workers.
-- **CI:** `.github/workflows/ci.yml` runs the contract and backend tests; frontend tests are not in CI yet. See [README §12](./README.md#12-repository--project-directory-structure).
-- **Docs:** everything lives in `docs/` (`foundation/` PRD, Tech Spec, plans; `ai-ml/`; `design/`; `reference/` blueprint PDF). Only README, AGENTS, DESIGN, PRODUCT and `handoff.md` stay at the root (Impeccable reads DESIGN.md and PRODUCT.md there). Map: [docs/README.md](./docs/README.md).
+- **CI:** `.github/workflows/ci.yml` runs the contract and backend tests; frontend tests are not in CI yet. See [TECHNICAL §10](./docs/TECHNICAL.md#10-running-testing-and-ci).
+- **Docs:** three files in `docs/`: [STATUS.md](./docs/STATUS.md) (plain-English status; start here), [TECHNICAL.md](./docs/TECHNICAL.md) (how the code works) and [ROADMAP.md](./docs/ROADMAP.md) (product, rules, plan); `docs/reference/` keeps the blueprint PDF. Only README, AGENTS, DESIGN and PRODUCT stay at the root (Impeccable reads DESIGN.md and PRODUCT.md there). Update the affected doc in the same change as the code. The detailed plans these replaced are in git history at `a3a83e4`.
 
 ## 2. How to Work
 
@@ -22,8 +22,8 @@
 
 1. **Never bypass policy:** every read of documents, observations, briefs or chunks goes through `policy.py:can_read()` and writes an `access_events` row.
 2. **No PHI in logs**, error messages, analytics or prompts sent to non-approved providers.
-3. **No real patient data** anywhere until the gates in [AI Strategy §8.1](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md#81-stage-gates) are passed. Use synthetic data.
-4. **Free-tier LLM/API providers receive `synthetic` data only** — enforced by the model gateway's `data_class` policy ([AI Plan 06 §2](./docs/ai-ml/06-MLOps-Evaluation-and-Governance.md#2-model-gateway)).
+3. **No real patient data** anywhere until the gates in [ROADMAP §5.5](./docs/ROADMAP.md#55-ai-and-ml-planned-none-built) are passed. Use synthetic data.
+4. **Free-tier LLM/API providers receive `synthetic` data only** — enforced by the model gateway's `data_class` policy ([ROADMAP §5.5](./docs/ROADMAP.md#55-ai-and-ml-planned-none-built)).
 5. **Keep smart contracts minimal:** no PHI, no identities, no consent logic on-chain. Commitments, issuer registry and audit roots only.
 6. Secrets live in environment variables / KMS — never in code, fixtures or prompts.
 
@@ -51,7 +51,7 @@
 - `font-mono` only for real code/hashes; `tabular-nums` for clinical numbers and dates.
 - No developer plumbing (hashes, gas, LOINC codes) on the patient's main canvas — receipts live in the drawer.
 - Every state has icon **and** text; never colour alone. Minimum text size 13px; touch targets ≥ 44px.
-- Motion follows [Design Plan 03](./docs/design/03-Motion-and-Animated-Components-Plan.md): tokens only, real events only (no fake progress timers outside demo routes), reduced-motion path required.
+- Motion follows [DESIGN.md § Motion](./DESIGN.md#motion): tokens only, real events only (no fake progress timers outside demo routes), reduced-motion path required.
 - The Impeccable hook (`.codex/hooks.json`) runs on edits — address its findings rather than suppressing them.
 
 ## 6. Definition of Done (any slice)

@@ -78,7 +78,7 @@ components:
 
 # MediChain AI Design System
 
-> **Version 1.1 · 18 November 2026.** Source of truth for tokens and design gates. v1.1 corrects WCAG AA contrast failures found in the [token audit](./docs/design/01-UI-Design-Systems-Research.md#8-accessibility-audit-of-current-tokens), adds motion and AI-content rules, and introduces the trust ladder. **In code:** `muted` `#5F6673` applied 18 Nov 2026 (found by an axe-core audit after dashboard tints were fixed). **v1.3 (19 Nov 2026):** `vermilion` `#B91C1C`, `rule-strong` and Inter loading are now in code. In v2 these tokens will be generated from DTCG JSON and this front-matter regenerated.
+> **Version 1.1 · 18 November 2026.** Source of truth for tokens and design gates. v1.1 corrects WCAG AA contrast failures found in a token contrast audit (18 Nov 2026), adds motion and AI-content rules, and introduces the trust ladder. **In code:** `muted` `#5F6673` applied 18 Nov 2026 (found by an axe-core audit after dashboard tints were fixed). **v1.3 (19 Nov 2026):** `vermilion` `#B91C1C`, `rule-strong` and Inter loading are now in code. In v2 these tokens will be generated from DTCG JSON and this front-matter regenerated.
 
 ## Overview
 
@@ -140,14 +140,14 @@ Typography prioritizes clarity, calm authority, and rapid scanning:
 1. **Top Bar / Navigation:** Quiet masthead with logo, user greeting, and clean switch between **Dashboard**, **Lab Reports**, and **Doctor Sharing**.
 2. **Hero Trajectory:** The single biomarker that matters (HbA1c 7.4%, down from 8.6%) rendered with a quiet, smooth SVG curve and soft healthy range band (4.0% – 5.6%).
 3. **Primary Action Dropzone:** Large, tactile, dashed-rule dropzone for new lab reports (`Drop a new lab report here to add to your records`). Exactly one primary action.
-4. **Verified Report List:** Chronological list of reports featuring report name, date, provider, and a quiet **trust-ladder SealBadge** (v1.1): *Verified from {issuer}* · *Unchanged since you added it* · *Edited before upload?* · *Being sealed* · *Doesn't match the sealed copy*. The v1.0 `✓ Verified Authentic` badge is retired because it claimed origin for unsigned uploads ([trust ladder](./docs/ai-ml/05-Trust-Safety-and-Security-ML.md#2-trust-ladder-how-signals-combine-in-the-ui)).
+4. **Verified Report List:** Chronological list of reports featuring report name, date, provider, and a quiet **trust-ladder SealBadge** (v1.1): *Verified from {issuer}* · *Unchanged since you added it* · *Edited before upload?* · *Being sealed* · *Doesn't match the sealed copy*. The v1.0 `✓ Verified Authentic` badge is retired because it claimed origin for unsigned uploads ([trust ladder](./docs/ROADMAP.md#43-product-and-ui-rules)).
 5. **Report Detail View:** Plain-English summary + 3 key biomarkers (HbA1c, Fasting Glucose, Serum Creatinine) with clear status tags (`Normal` / `Doctor Review`). Includes "View Cryptographic Receipt" link.
 6. **Doctor Access & Peace of Mind:** Shows active doctor permission (`Dr. Arvind Rao, Fortis Healthcare`) with expiry and an immediate, 1-tap **"Revoke Access"** button.
 7. **Slide-over Technical Receipt Drawer:** Accessible via the "View Cryptographic Receipt" button. Shows salted Keccak-256 hash, Polygon Amoy block timestamp, contract address, and on-chain verification seal.
 
 ## Motion
 
-Motion explains what the system just did with your record — and is otherwise still. Full specification: [Design Plan 03](./docs/design/03-Motion-and-Animated-Components-Plan.md).
+Motion explains what the system just did with your record — and is otherwise still. Planned motion work, including the Seal: [ROADMAP §5.6](./docs/ROADMAP.md#56-design-and-frontend).
 
 | Token | Value | Use |
 |:---|:---|:---|
@@ -161,7 +161,7 @@ Motion explains what the system just did with your record — and is otherwise s
 | `--motion-ease-sheet` | `cubic-bezier(0.32, 0.72, 0, 1)` | Drawer / sheet |
 | `--motion-ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | State changes |
 
-Defined in `frontend/src/app/globals.css` and exposed to Tailwind as `duration-{instant,quick,standard,deliberate}` and `ease-{enter,move,sheet,standard}`. The patient app's motion is CSS only (native `<dialog>` + `@starting-style`); see [Design Plan 06](./docs/design/06-Motion-Audit-and-Component-Build-Plan.md).
+Defined in `frontend/src/app/globals.css` and exposed to Tailwind as `duration-{instant,quick,standard,deliberate}` and `ease-{enter,move,sheet,standard}`. The patient app's motion is CSS only (native `<dialog>` + `@starting-style`).
 
 - **One focal moment:** *The Seal* — browser verification visualised from real hashing and chain-read events.
 - **Real events only:** no `setTimeout` progress outside labelled demo routes.
@@ -170,7 +170,7 @@ Defined in `frontend/src/app/globals.css` and exposed to Tailwind as `duration-{
 
 ## AI-Generated Content
 
-Full specification: [Design Plan 04 — AI Interaction Patterns](./docs/design/04-AI-Interaction-Patterns.md).
+Rules for AI surfaces: [ROADMAP §4.3](./docs/ROADMAP.md#43-product-and-ui-rules).
 
 - Every generated block carries a **provenance line** ("Written from 3 verified reports · Generated · About this").
 - Every generated sentence has a **citation chip** that opens the source crop; text appears only after verification.
@@ -194,7 +194,7 @@ The public landing page (`frontend/src/app/(marketing)`) introduced this editori
 - **Paper bands:** `paper` and `paper-2` `#EFEBE2` alternate for rhythm; small accent text on `paper-2` uses `verdigris-deep` `#186358` (5.95:1) because standard verdigris drops to 4.34:1 there. Mismatch red on paper is `#B91C1C`.
 - **Photography:** one art-directed still life (laboratory glassware), toned in-house as a warm silver-print duotone. No stock people, no generic doctors. Credits in `frontend/src/assets/marketing/CREDITS.md`.
 - **Buttons:** near-square (3px radius) with a fill sweep on hover; never pills. One light primary and one underlined text link per moment.
-- **Motion:** see [Design Plan 03 §6](./docs/design/03-Motion-and-Animated-Components-Plan.md#6-landing-page-persuade-mode).
+- **Motion:** the landing page may use Motion (LazyMotion) for its explanatory moments (hero line rise, the specimen Seal, folder-to-record, the tamper test, the helix), each with a reduced-motion still state; no marquee, gradients, typing headlines, particles, tilt cards or confetti; parallax on photography only.
 - **Helix motif (Privacy section only):** a canvas double helix in the gutter between "On the public ledger" and "Only in your encrypted vault", from the `md` breakpoint up. It is not a generic DNA decoration: the grey strand is the ledger, the verdigris strand the vault, and it carries no label or invented data. Colours come from the tokens at runtime.
 
 ## Do's and Don'ts
