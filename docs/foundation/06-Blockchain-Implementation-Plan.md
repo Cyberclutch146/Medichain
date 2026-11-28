@@ -3,6 +3,7 @@
 > **Status:** Phases 1 and 2 (§7) built, 28 Nov 2026: `anchorRoot` costs 48,295 gas (`ANCHOR_GAS_LIMIT` 63,000). Measured on a Hardhat node: a warm anchor makes 2 RPC calls (send, receipt), plus 1 `eth_feeHistory` when fees are over 60 s old, which §4.2's list leaves out; the first in a process makes 6 (also chain id, code, fees, nonce). The rest is a proposal, not built; §2 describes the code before Phase 1.
 > **Scope:** the blockchain layer only: the contract, a local Hardhat chain, an RPC-frugal chain client, batched Merkle anchoring with a background worker, plus the session caching and backend changes the chain work depends on.
 > **Out of scope for now:** audit-log anchoring, the public `/verify` page, EIP-712 lab signatures, IPFS/Pinata, consent receipts. They build on this and come later (§9).
+> **Builds on:** the work recorded in [`handoff.md`](../../handoff.md) (frontend remediation, backend slices 1–13), all merged into `master`; see §2.1. The receipt check follows "The Seal" in [Design Plan 03 §4](../design/03-Motion-and-Animated-Components-Plan.md#4-the-focal-moment--the-seal), which [Design Plan 06 §6](../design/06-Motion-Audit-and-Component-Build-Plan.md#6-deferred-needs-real-events) deferred until a real hash and registry read existed.
 
 ---
 
@@ -14,7 +15,7 @@
 | D2 | **Hardhat compiles and tests the contract**; the backend keeps reading one exported file, `contracts/DocumentRegistry.json`. | The backend needs no Node toolchain at runtime, and `py-solc-x` goes away. |
 | D3 | **Deploy with the existing Python script** (`backend/scripts/deploy_contract.py`) against any RPC, Hardhat included. No Hardhat Ignition. | One deploy path for local, CI and Amoy. |
 | D4 | **The RPC is a budget, not a free resource.** One client module owns every RPC call, counts them, rate-limits them and caches what never changes (§4). | Public Amoy endpoints rate-limit; a dashboard must never depend on them. |
-| D5 | **No live chain reads while pages load.** Routine screens read Postgres. A live read happens only when someone presses "Check on chain", or in reconciliation. | Removes the N-calls-per-load storm (audit in §2). |
+| D5 | **No live chain reads while pages load, and none from the server for users.** Routine screens read Postgres. A live read happens only when someone presses "Check this report", and **the browser makes it** (the Seal, Design Plan 03 §4: hash the file locally, read the public registry with viem). The server reads the chain only in the worker's reconciliation. | Removes the N-calls-per-load storm (audit in §2). A check done in the browser doesn't have to trust our server, and it never uses the server's RPC allowance. |
 | D6 | **Writes are batched and asynchronous.** Confirming a report queues a leaf; a worker anchors one Merkle root per batch through `anchorRoot`. | One transaction per batch instead of one per report, and no HTTP request waits for mining. |
 | D7 | **The queue is a Postgres table** (transactional outbox). No Redis. | Nothing new to run; a crash cannot lose a confirmed report. |
 | D8 | **Sessions are cached**: verified tokens map to the user for up to 60 s on the server; the browser keeps its token across reloads (§6). | Every request currently re-reads the user row, and every page reload signs in again. |
@@ -36,6 +37,22 @@
 | The relayer key is also the contract owner, so the hot key can add registrars. | `core/chain.py` `deploy()` |
 | Every authenticated request runs `SELECT users` in `sync_user`; the browser keeps its token in a module variable, so every reload calls `/dev/token` again. | `core/security.py`, `api.ts` |
 | The doctor workspace makes no RPC calls. | `loadPatientFile` |
+
+### 2.1 Already built, so this plan reuses it (from `handoff.md`)
+
+Every branch in `handoff.md` (`claude/ecstatic-lamport-fje8le`, `claude/backend`, `claude/privacy-helix`, `claude/upgrade-next-15-5`) is merged into `master`; checked with `git fetch` on 28 Nov 2026, no unmerged commits. The audit in §2 read the merged code.
+
+| Already there | How this plan uses it |
+|:--|:--|
+| Backend slice 4: registrar-only `register`, `roots` mapping, confirm → `registration_pending` on outage, eth-tester tests | Phase 1 extends this contract (v2), and Phase 5 replaces the synchronous register. The existing tests stay as the legacy check. |
+| `dev.py`: demo sign-in and memory chain, refused unless SQLite | The Hardhat chain gets the same guard: chain id 31337 only with SQLite and a Hardhat key only on 31337. |
+| `lib/sha256.ts` with the hand-written fallback (decision D-B: `crypto.subtle` is missing on plain-HTTP LAN URLs) | The Seal hashes with `sha256Hex`, never `crypto.subtle` directly. |
+| `SealState` (landing), the receipt drawer with a seal that draws on open, the masthead slip's seal | Moved to `components/seal/` (the prep step Design Plan 06 §6 names). The seal draws only for a real anchored state; queued or submitted shows the dashed "Being sealed" ring (Plan 03 §4.1 phase 3c). |
+| Native `<dialog>` drawer; toasts sit under the top layer | The Seal's result is announced **inside** the drawer (`aria-live="polite"`), never as a toast. |
+| No fake progress timers; no "Verified" without an issuer signature | The progress ring follows bytes actually hashed. The wording says "Matches the copy sealed on ‹date›"; "Verified" and any lab name wait for EIP-712 signatures (§9). |
+| "Not built yet" list: workers, registration retry, rate limiting | Phases 2 and 5 build exactly these for the chain. Idempotency-Key is not needed for confirm: the document's status already makes it idempotent. |
+| Two frontend lockfiles (`pnpm-lock.yaml` tracked, `package-lock.json` local) | Adding `viem`: `pnpm add --lockfile-only viem`, then `npm install`, from `frontend/`. `contracts/` gets its own `package.json`, as `handoff.md` §4 expected. |
+| Working habits: CRLF files, commit only after `uv run pytest` passes (not piped), write files with the Write tool, hidden browser pane freezes `requestAnimationFrame` | Apply to every phase; check the Seal's motion with the pane visible. |
 
 ---
 
@@ -94,7 +111,7 @@ One module, `backend/app/core/chain.py`, owns every RPC call. Nothing else impor
 | Block time of an anchor | `eth_getBlockByNumber` | Read from the `RootAnchored` log in the receipt. |
 | Confirmation depth | n/a | One `eth_blockNumber` per worker tick, **shared by every submitted batch**. |
 | A root that has been anchored and has enough confirmations | n/a | **Stored in Postgres for good.** A final root never changes, so this needs no expiry. |
-| "Check on chain" result | n/a | Stored per batch with `checked_at`; checks within 10 minutes return the stored result and say when it was checked. |
+| "Check this report" result | n/a | Kept in the browser per report for 10 minutes; a second press shows the earlier result and when it was checked. |
 
 ### 4.2 Calls per operation (targets, to be measured in Phase 2)
 
@@ -104,13 +121,14 @@ One module, `backend/app/core/chain.py`, owns every RPC call. Nothing else impor
 | Each of the 7 refresh triggers | 25 | **0** |
 | Confirm 1 report (the HTTP request) | 12–30 | **0** |
 | Anchor a batch of any size | n/a | **2–4**: send, 1–3 receipt polls at block time; the shared block-number read on top |
-| "Check on chain" | n/a | **0 or 1**: 0 if checked in the last 10 min |
+| "Check this report" | n/a | **Server: 0.** Browser: 1 read of the public endpoint, 0 if checked in the last 10 min |
 | Worker idle tick | n/a | **0**: it only reads the chain when it has a submitted batch |
 | Startup | 0 | 3, once |
 
 ### 4.3 Guard rails
 
-- **Token bucket**: at most `RPC_MAX_PER_MINUTE` calls (default 60) per process. The worker waits for a token instead of exceeding it. The explicit-check endpoint returns `429` with a retry time instead of queueing.
+- **Token bucket**: at most `RPC_MAX_PER_MINUTE` calls (default 60) per process. The worker waits for a token instead of exceeding it.
+- **Browser reads** use `NEXT_PUBLIC_CHAIN_RPC_URL`, a public endpoint with no key (the local node, or a public Amoy URL). A failure says so ("Couldn't reach the public record") and offers a retry. It is never shown as a mismatch.
 - **Rate-limit errors** (HTTP 429, JSON-RPC `-32005`) trigger exponential backoff with jitter. They are never retried in a tight loop.
 - **Polling interval** = the chain's block time (`CHAIN_BLOCK_TIME_S`: 2 for Amoy and the local profile), never web3's 0.1 s default.
 - **Counting**: every call goes through one wrapper that counts calls by method. The worker logs the counts per tick (method names and numbers only, no identifiers). Tests use the same counter to assert budgets (§8.3).
@@ -218,12 +236,33 @@ Each phase is one vertical slice and one commit, with tests first (AGENTS.md §2
 - **Risks:** Windows process handling in `med.cmd` (it already handles two child processes); port 8545 already in use.
 - **Done when:** `med` starts a Hardhat chain, and a single anchor makes the number of calls in §4.2, measured.
 
-### Phase 3 — No chain reads on page loads; sessions; one record request
+### Phase 3 — No chain reads on page loads; the Seal; sessions; one record request
 
-- **Modify:** `modules/chain.py` (`GET /verification` reads only the database and logs `view_receipt`; new `POST /documents/{id}/chain-check`, which re-hashes the stored file, makes at most one RPC call, logs `verify_chain`, and enforces the 10-minute stored result and the 429), `core/security.py` (cache), `modules/auth.py` (evict on `PATCH /me`), new `GET /record`, `db/session.py`; frontend `api.ts` (`loadRecord` uses `/record`; token in `sessionStorage`; the `OWN_READS` and `ACTIONS` maps learn the new action names), `ReceiptDrawer.tsx` (fetches the receipt on open; a "Check on chain" button with its own result, icon and text), `ReportDetailModal.tsx` (the badge reads status, not a pre-fetched receipt).
-- **Tests:** loading the record with 25 sealed reports makes **0** RPC calls and **5** HTTP requests; a chain check makes 1 call, and a second within 10 minutes makes 0; the cache never outlives `exp`; `PATCH /me` is visible on the next request; consent-matrix tests for `/record` and `/chain-check`; update `test_who_may_confirm_and_verify` for the new action names; axe on the drawer.
-- **Risks:** changes the audit action names the access log shows.
-- **Done when:** the dashboard makes no RPC calls at all, and the receipt still verifies on demand.
+- **Backend modify:** `modules/chain.py` (`GET /verification` reads only the database and logs `view_receipt` instead of `verify`), `core/security.py` (cache), `modules/auth.py` (evict on `PATCH /me`), new `GET /record`, `db/session.py`.
+- **Frontend modify:**
+  - `api.ts`: `loadRecord` uses `/record`; the token is kept in `sessionStorage`; the `OWN_READS` and `ACTIONS` maps learn `view_receipt`.
+  - `ReceiptDrawer.tsx`: fetches the receipt when it opens.
+  - `ReportDetailModal.tsx`: the badge reads the status, not a pre-fetched receipt.
+- **Frontend create:** `components/seal/` (moved `SealState` plus `VerificationSequence`, Design Plan 03 §4) and `lib/verify.ts`. "Check this report" does four things:
+  1. downloads the original (the existing audited `/file` read);
+  2. hashes it with `sha256Hex`, the ring following real progress;
+  3. recomputes the commitment with viem's `keccak256`;
+  4. reads `verify(commitment)` from the registry with viem's `readContract`, at the contract address in the receipt.
+
+  The states are Plan 03 §4.1's: match, mismatch, being sealed, and "couldn't reach the public record". Add `viem` with the two-lockfile steps in §2.1, plus `NEXT_PUBLIC_CHAIN_RPC_URL`.
+- **Tests:**
+  - Loading the record with 25 sealed reports makes **0** RPC calls and **5** HTTP requests.
+  - `lib/verify.ts`: a correct file matches; a changed byte mismatches; an RPC error is reported as unreachable, not as a mismatch.
+  - The browser's keccak commitment equals the backend's for the same file and salt.
+  - The session cache never outlives `exp`, and `PATCH /me` is visible on the next request.
+  - Consent-matrix tests for `/record`.
+  - Update `test_who_may_confirm_and_verify` for the new action name.
+  - Axe on the drawer.
+  - Check the Seal's motion and reduced-motion path in a visible browser pane.
+- **Risks:**
+  - It changes the audit action name the access log shows.
+  - The browser's RPC endpoint must allow cross-origin requests (Hardhat's node does; public Amoy endpoints [VERIFY]).
+- **Done when:** the dashboard makes no RPC calls, the server makes no read calls for users, and a patient can check a report in the browser against the chain.
 
 ### Phase 4 — Merkle library
 
@@ -234,7 +273,7 @@ Each phase is one vertical slice and one commit, with tests first (AGENTS.md §2
 ### Phase 5 — Outbox, batches and the worker
 
 - **Create:** migration `0007` (§5.2, with the data migration), `app/worker.py` (run with `python -m app.worker`; in the local demo it runs as a startup task of the API).
-- **Modify:** `db/models.py`, `modules/chain.py` (confirm writes the leaf in the same transaction and returns `confirmed` with `anchor_status=queued`; **no chain call in the request**), `dev.py`, frontend (while any report is queued or submitted, poll `GET /record` every 3 s; database only).
+- **Modify:** `db/models.py`, `modules/chain.py` (confirm writes the leaf in the same transaction and returns `confirmed` with `anchor_status=queued`; **no chain call in the request**), `dev.py`, frontend (while any report is queued or submitted and the tab is visible, poll `GET /documents` at 3 s, doubling to at most 30 s, and stop when nothing is in flight. Each poll is one `list` audit row and no RPC. On the local chain a seal lands in one or two polls. Server-sent events, which Design Plan 06 §6 plans for upload stages, can replace this later).
 - **Worker loop, each tick:**
   1. **Leader:** hold `pg_try_advisory_lock` on a fixed key (on SQLite: the single in-API task). Only the leader sends transactions, so nonces never collide.
   2. **Reconcile** batches in `signed` or `submitted`. A receipt present means it is mined. With no receipt, read `roots(root)`: if set, adopt it and read the block time from the `RootAnchored` log; if not, re-broadcast the stored `raw_tx` (same hash, so it cannot double-send).
@@ -248,8 +287,9 @@ Each phase is one vertical slice and one commit, with tests first (AGENTS.md §2
 
 ### Phase 6 — Proof receipts
 
-- **Modify:** `GET /verification` adds `anchor: { root, proof, batch tx, block, block_time }`; `/chain-check` verifies the proof locally, then makes one `roots(root)` call (legacy rows: `verify()` at their own address); `ReceiptDrawer.tsx` shows, separately, "File matches its fingerprint", "Included in batch #n" and "Batch root found on chain".
-- **Tests:** an offline Python checker verifies a receipt using only its JSON and the file; legacy v1 receipts still verify.
+- **Modify:** `GET /verification` adds `anchor: { root, proof, batch tx, block, block_time }`. `lib/verify.ts` checks the proof in the browser, then makes one `roots(root)` read (legacy rows: `verify()` at their own address). The Seal shows three separate results: "File matches its fingerprint", "Included in batch #n" and "Batch root found on the public record".
+- **Create:** `frontend/src/lib/merkle.ts`, tested against `contracts/test/merkle-vectors.json`.
+- **Tests:** the TypeScript, Python and Solidity Merkle checks agree on every vector; an offline Python checker verifies a receipt using only its JSON and the file; legacy v1 receipts still verify.
 - **Done when:** a batched report can be verified as completely as an individually registered one.
 
 ---
@@ -279,7 +319,7 @@ Each phase is one vertical slice and one commit, with tests first (AGENTS.md §2
 
 ### 8.4 End to end (Hardhat node)
 
-- Upload → confirm (request returns at once) → worker anchors → status reaches `registered` → receipt → offline proof check → "Check on chain" → stop and restart the node → the startup replay restores the root → the check passes again.
+- Upload → confirm (request returns at once) → worker anchors → status reaches `registered` → receipt → offline proof check → "Check this report" in the browser → stop and restart the node → the startup replay restores the root → the check passes again.
 
 ---
 
@@ -288,7 +328,7 @@ Each phase is one vertical slice and one commit, with tests first (AGENTS.md §2
 In this order. Each reuses the batch and leaf machinery above:
 
 1. Audit-log anchoring (leaf kind `0x02`: each patient's latest log hash, blinded).
-2. Public `/verify` page that checks in the browser (`viem`; the file never leaves the device).
+2. Public `/verify` page, reusing the Seal and `lib/verify.ts` from Phases 3 and 6 (the file never leaves the device). The doctor's report view gets the same Seal (Plan 03 §4 lists both).
 3. Publishing each batch's proofs to IPFS through Pinata: public proof data only, never files.
 4. EIP-712 lab signatures and an issuer status list (needs the partner-lab decision in plan 05 §8).
 5. Consent receipts (leaf kind `0x03`).
