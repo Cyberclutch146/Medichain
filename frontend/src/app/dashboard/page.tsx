@@ -6,6 +6,7 @@ import { HeroTrajectory } from '../../components/HeroTrajectory';
 import { ReportDropzone, toUnverifiedReport } from '../../components/ReportDropzone';
 import { ReportList } from '../../components/ReportList';
 import { ReportDetailModal } from '../../components/ReportDetailModal';
+import { AskAboutResults } from '../../components/AskAboutResults';
 import { ReceiptDrawer } from '../../components/ReceiptDrawer';
 import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCard';
 import { Toast, type ToastMessage } from '../../components/Toast';
@@ -14,6 +15,7 @@ import { MOCK_REPORTS, HBA1C_TRAJECTORY, INITIAL_DOCTOR_ACCESS } from '../../dat
 import { BiomarkerPoint, LabReport, CryptographicReceipt, DoctorAccess, ReviewItem } from '../../types';
 import * as api from '../../lib/api';
 import { formatDay, grantAccess, revokeAccess, shareReport } from '../../lib/consent';
+import { mockAssistantAnswer } from '../../lib/assistant';
 import { trendSummary } from '../../lib/trend';
 import { Search, X } from 'lucide-react';
 
@@ -101,6 +103,12 @@ export default function DashboardPage() {
     await refresh();
     if (status !== 'registered') return 'Your values are confirmed, but the chain didn’t answer, so the seal is waiting. Press Confirm and seal again to retry.';
   };
+
+  // Mock mode uses the same safety order and phrase templates locally; live mode goes through the policy gate.
+  const askAssistant = useCallback(
+    (question: string) => (live ? api.askAssistant(question) : Promise.resolve(mockAssistantAnswer(question, reports))),
+    [reports]
+  );
 
   const handleRevokeDoctorAccess = () => {
     const done = () => showToast(`Access stopped. ${doctorAccess.doctorName} can no longer open your reports.`);
@@ -263,6 +271,16 @@ export default function DashboardPage() {
             <div className="mk-paper-grain bg-paper">
               <div className="mk-container py-14 lg:py-20">
                 <HeroTrajectory points={trajectory} />
+                <div className="mt-12">
+                  <AskAboutResults
+                    reports={reports}
+                    ask={askAssistant}
+                    onOpenSource={(reportId) => {
+                      const report = reports.find((r) => r.id === reportId);
+                      if (report) openReport(report);
+                    }}
+                  />
+                </div>
               </div>
             </div>
             <div className="mk-paper-grain bg-paper-2">

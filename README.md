@@ -17,8 +17,8 @@
 | Area | State | Where |
 |:---|:---|:---|
 | Public landing page | ✅ Editorial art direction, Motion, real in-browser SHA-256 tamper test | [`frontend/src/components/marketing`](./frontend/src/components/marketing) (route group `src/app/(marketing)`) |
-| Patient dashboard | ✅ Prototype in the same visual system: photo masthead, HbA1c trend, reports ledger, report sheet with range bars, consent with an access log. Mock data; uploads are added **unverified** | [`frontend/src/app/dashboard`](./frontend/src/app/dashboard) |
-| Frontend tests | ✅ 32 Vitest tests (logic, components, axe-core) | `cd frontend && npm test` |
+| Patient dashboard | ✅ Prototype in the same visual system: photo masthead, HbA1c trend, reports ledger, report sheet with range bars, consent with an access log, and an “Ask about your results” panel with cited answers. Mock data; uploads are added **unverified** | [`frontend/src/app/dashboard`](./frontend/src/app/dashboard) |
+| Frontend tests | ✅ 76 Vitest tests (logic, components, axe-core) | `cd frontend && npm test` |
 | Product, technical & implementation docs | ✅ v1.1 | [`docs/foundation/`](./docs/foundation/02-PRD.md), [docs map](./docs/README.md) |
 | AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
 | Design research, system, motion & AI UX plans (6 docs) | ✅ Plans 05 and 06 implemented; 01–04 proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
