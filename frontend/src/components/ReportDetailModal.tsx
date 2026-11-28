@@ -3,10 +3,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { LabReport, LabResultItem, ReviewItem } from '../types';
 import { ReviewValues } from './ReviewValues';
+import { TrustBadge } from './TrustBadge';
 import { AlertTriangle, Check, Minus, Stethoscope, X } from 'lucide-react';
 import { formatDay, shortName } from '../lib/consent';
 import { parseRange, rangeBar } from '../lib/range';
-import { Arrow, SealMark } from './marketing/marks';
+import { Arrow } from './marketing/marks';
 
 interface ReportDetailModalProps {
   report: LabReport | null;
@@ -242,19 +243,14 @@ export function ReportDetailModal({
           )}
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            {shown.verifiedAuthentic && shown.receipt ? (
-              <p className="mk-caption flex items-center gap-2 font-medium text-verdigris-deep">
-                <SealMark size={22} animate={false} />
-                Sealed on {shown.receipt.networkName}, block <span className="mk-num font-code">{shown.receipt.blockNumber.toLocaleString('en-IN')}</span>
-              </p>
-            ) : (
-              <p className="mk-caption flex items-center gap-2 font-medium text-muted">
-                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 40 40" fill="none">
-                  <circle cx="20" cy="20" r="17" stroke="currentColor" strokeWidth="1.75" strokeDasharray="5 4" />
-                </svg>
-                Not yet verified
-              </p>
-            )}
+            <div>
+              <TrustBadge trustState={shown.trustState} verifiedAuthentic={shown.verifiedAuthentic} />
+              {shown.verifiedAuthentic && shown.receipt && (
+                <p className="mk-caption mt-1 text-muted">
+                  {shown.receipt.networkName}, block <span className="mk-num font-code">{shown.receipt.blockNumber.toLocaleString('en-IN')}</span>
+                </p>
+              )}
+            </div>
             {shown.receipt && (
               <button type="button" onClick={() => onOpenReceipt(shown)} className="mk-link text-[0.9375rem] text-ink">
                 See the receipt
@@ -262,6 +258,17 @@ export function ReportDetailModal({
               </button>
             )}
           </div>
+
+          {shown.trustState === 'signs_of_editing' && shown.forensicSignals && shown.forensicSignals.length > 0 && (
+            <div className="mt-4 border-t border-rule-warm pt-4">
+              <p className="mk-caption font-medium text-vermilion">Structural indicators (not a verdict)</p>
+              <ul className="mt-1.5 space-y-1 text-[0.875rem] text-ink-950/80">
+                {shown.forensicSignals.map((sig) => (
+                  <li key={sig.code}>• {sig.label}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {confirmError && (
             <p role="alert" className="mc-swap mt-5 flex items-start gap-2 text-[0.9375rem] text-amber-deep">

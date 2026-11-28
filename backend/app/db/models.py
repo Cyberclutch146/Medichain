@@ -118,6 +118,7 @@ class Document(Base):
     lab_signature: Mapped[str | None] = mapped_column(String(134))
     issuer_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     matched_issuance_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    forensic_signals: Mapped[list] = mapped_column(JSON, default=list)
     status: Mapped[str] = mapped_column(String(24), default="uploaded")
     # proposed: values read and waiting for the patient; manual: nothing machine-readable (scans
     # until OCR exists); failed: the PDF could not be read

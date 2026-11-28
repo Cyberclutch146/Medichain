@@ -3,7 +3,8 @@
 import React from 'react';
 import { LabReport } from '../types';
 import { formatDay } from '../lib/consent';
-import { Arrow, SealMark } from './marketing/marks';
+import { Arrow } from './marketing/marks';
+import { TrustBadge } from './TrustBadge';
 
 interface ReportListProps {
   reports: LabReport[];
@@ -14,15 +15,6 @@ interface ReportListProps {
   /** A report added this session; it expands into the list once (Design Plan 06, M7). */
   freshId?: string | null;
   onSelectReport: (report: LabReport) => void;
-}
-
-/** Dashed open ring: the unsealed counterpart of SealMark. */
-function PendingMark() {
-  return (
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 40 40" fill="none">
-      <circle cx="20" cy="20" r="17" stroke="currentColor" strokeWidth="1.75" strokeDasharray="5 4" />
-    </svg>
-  );
 }
 
 /** The ledger: one ruled row per report, newest first. */
@@ -81,10 +73,7 @@ export function ReportList({ reports, total = reports.length, query = '', onClea
                       <span className="hidden sm:block" />
                     )}
                     <span className="col-start-2 row-span-2 row-start-1 flex items-center gap-3 sm:col-start-auto sm:row-span-1">
-                      <span className={`flex items-center gap-1.5 text-[0.8125rem] font-medium ${report.verifiedAuthentic ? 'text-verdigris-deep' : 'text-muted'}`}>
-                        {report.verifiedAuthentic ? <SealMark size={22} animate={false} /> : <PendingMark />}
-                        <span className="hidden sm:inline">{report.verifiedAuthentic ? 'Sealed' : 'Not yet verified'}</span>
-                      </span>
+                      <TrustBadge trustState={report.trustState} verifiedAuthentic={report.verifiedAuthentic} compact />
                       <Arrow size={16} className="text-muted transition-transform duration-quick ease-enter group-hover:translate-x-[3px] group-hover:text-ink" />
                     </span>
                   </button>

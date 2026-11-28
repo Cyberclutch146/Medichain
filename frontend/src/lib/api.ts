@@ -1,4 +1,4 @@
-import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem, ReviewItem } from '../types';
+import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, ForensicSignal, LabReport, LabResultItem, ReviewItem, TrustState } from '../types';
 import { clearStoredToken, consumeMagicLinkHash, getStoredToken, setStoredToken, type AuthRole } from './auth';
 import { formatDay, formatStamp } from './consent';
 import { sha256Hex } from './sha256';
@@ -24,6 +24,11 @@ export interface ApiDocument {
   status: string;
   issuer_inst_id?: string | null;
   issuer_name?: string | null;
+  issuer_verified?: boolean;
+  issuer_address?: string | null;
+  issued_at?: string | null;
+  forensic_signals?: ForensicSignal[];
+  trust_state?: TrustState;
   created_at: string;
 }
 export interface ApiInstitution {
@@ -59,6 +64,10 @@ export interface ApiVerification {
   sha256: string;
   salt: string;
   commitment: string;
+  issuer_verified?: boolean;
+  issuer_name?: string | null;
+  issuer_address?: string | null;
+  issued_at?: string | null;
   registration: { network: string; contract: string; tx_hash: string | null; block: number | null; block_time: string } | null;
 }
 export interface ApiSeries {
@@ -191,7 +200,7 @@ function toReceipt(id: string, v: ApiVerification): CryptographicReceipt | undef
     transactionHash: reg.tx_hash ?? '',
     blockNumber: reg.block ?? 0,
     blockTimestamp: formatStamp(new Date(reg.block_time)),
-    labSignerAddress: '',
+    labSignerAddress: v.issuer_address ?? '',
     networkName: NETWORKS[reg.network] ?? reg.network,
     verifiedInBrowser: false,
   };
@@ -201,6 +210,15 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
   const date = doc.doc_date ?? doc.created_at; // an upload without a report date: when it was added, in India time
   const sealed = doc.status === 'registered';
   const confirmed = ext.observations.filter((o) => o.status === 'confirmed'); // AI rule R3; the API sends them in catalogue order
+  const trustState: TrustState =
+    doc.trust_state ??
+    (doc.issuer_verified
+      ? 'lab_signed'
+      : doc.forensic_signals?.length
+        ? 'signs_of_editing'
+        : sealed
+          ? 'unchanged_since_upload'
+          : 'pending');
   return {
     id: doc.id,
     title: doc.title,
@@ -210,6 +228,8 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
     summary: summaryOf(sealed, ext, confirmed),
     keyBiomarkers: confirmed.map(toResult),
     verifiedAuthentic: sealed,
+    trustState,
+    forensicSignals: doc.forensic_signals,
     receipt: sealed && verification ? toReceipt(doc.id, verification) : undefined,
     review: sealed ? undefined : ext.observations.map(toReviewItem),
   };

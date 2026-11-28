@@ -18,7 +18,7 @@ from app.core.policy import aware, readable_document, resolve_patient_target
 from app.core.security import current_user, require_role
 from app.db.models import Document, Institution, User
 from app.db.session import get_session
-from app.modules import audit, extraction
+from app.modules import audit, extraction, forensics
 from app.modules.institutions import resolve_institution
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -42,6 +42,8 @@ class DocumentOut(BaseModel):
     issuer_verified: bool = False
     issuer_address: str | None = None
     issued_at: datetime | None = None
+    forensic_signals: list[dict] = []
+    trust_state: str = "pending"
     created_at: datetime
 
     @field_validator("created_at")
@@ -55,6 +57,16 @@ class DocumentIssuerIn(BaseModel):
     issuer_name: str | None = None
 
 
+def trust_state_for(d: Document) -> str:
+    if d.issuer_verified:
+        return "lab_signed"
+    if d.forensic_signals:
+        return "signs_of_editing"
+    if d.status == "registered":
+        return "unchanged_since_upload"
+    return "pending"
+
+
 async def docs_out(db: AsyncSession, docs: list[Document]) -> list[DocumentOut]:
     inst_ids = {d.issuer_inst_id for d in docs if d.issuer_inst_id is not None}
     insts = (
@@ -66,6 +78,8 @@ async def docs_out(db: AsyncSession, docs: list[Document]) -> list[DocumentOut]:
     for d in docs:
         item = DocumentOut.model_validate(d)
         item.issuer_name = insts.get(d.issuer_inst_id) if d.issuer_inst_id else None
+        item.forensic_signals = list(d.forensic_signals or [])
+        item.trust_state = trust_state_for(d)
         out.append(item)
     return out
 
@@ -144,6 +158,8 @@ async def upload_document(
         document.matched_issuance_id = matched.id
     db.add(document)
     if content_type == "application/pdf":
+        if not document.issuer_verified:
+            document.forensic_signals = forensics.analyze_pdf(data)
         # pdfplumber is CPU-bound: in a thread, so one big PDF doesn't stall every other request
         db.add_all(await run_in_threadpool(extraction.observations_from, document, data))
     await audit.record(
@@ -224,3 +240,26 @@ async def read_file(document_id: uuid.UUID, user: User = Depends(current_user), 
     dek = crypto.unwrap_key(kek, document.enc_dek)
     plaintext = crypto.decrypt(dek, await storage.get(document.storage_key), document.iv)
     return Response(plaintext, media_type=document.content_type, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/{document_id}/forensics")
+async def read_forensics(document_id: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> dict:
+    """TS-1 structural forensics signals with evidence (non-verdict per AI rule R7)."""
+    document, consent_id = await readable_document(db, user, document_id)
+    on_behalf = document.patient_id if (consent_id is None and user.id != document.patient_id) else None
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=document.patient_id,
+        document_id=document.id,
+        action="view_forensics",
+        consent_id=consent_id,
+        on_behalf_of=on_behalf,
+    )
+    await db.commit()
+    return {
+        "document_id": str(document.id),
+        "trust_state": trust_state_for(document),
+        "signals": list(document.forensic_signals or []),
+        "disclaimer": "Structural indicators only — not a verdict on document authenticity.",
+    }

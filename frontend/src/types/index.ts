@@ -44,6 +44,14 @@ export interface ReviewItem {
   corrected: boolean;
 }
 
+export type TrustState = 'lab_signed' | 'unchanged_since_upload' | 'signs_of_editing' | 'pending';
+
+export interface ForensicSignal {
+  code: string;
+  label: string;
+  evidence: Record<string, unknown>;
+}
+
 export interface LabReport {
   id: string;
   title: string;
@@ -55,6 +63,9 @@ export interface LabReport {
   keyBiomarkers: LabResultItem[];
   /** True only when the issuing lab's signature and the on-chain commitment were checked. */
   verifiedAuthentic: boolean;
+  /** B3 3-state trust ladder (absent on static landing/mock specimens). */
+  trustState?: TrustState;
+  forensicSignals?: ForensicSignal[];
   /** Absent until the report has been anchored. */
   receipt?: CryptographicReceipt;
   /** Live data only: values waiting to be checked and confirmed; absent once sealed. */
