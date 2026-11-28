@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # Supabase. Refused at startup unless the database is SQLite. CHAIN_RPC_URL=memory runs the
     # registry on an in-process EVM instead of a testnet.
     dev_login: bool = False
+    auto_verify_doctors: bool = False
 
     # Model gateway (C1, AI rule R9): enforces synthetic vs PHI routing before any model call.
     ai_gateway_provider: str = "local"  # local | document_ai | vertex_gemini | free_external

@@ -55,16 +55,16 @@ export function ReportList({ reports, total = reports.length, query = '', onClea
             const categoryLabel = report.category ? CATEGORY_LABEL[report.category] ?? report.category : null;
             return (
               <li key={report.id} className={report.id === freshId ? 'mc-insert' : undefined}>
-                <div className={`flex items-center border-b border-ink-950/10 transition-colors duration-quick hover:bg-surface/80 ${report.id === freshId ? 'mc-insert-tint' : ''}`}>
+                <div className={`flex items-center gap-1 border-b border-ink-950/10 transition-colors duration-quick hover:bg-surface/80 ${report.id === freshId ? 'mc-insert-tint' : ''}`}>
                   <button
                     type="button"
                     onClick={() => onSelectReport(report)}
                     aria-label={`Open report: ${report.title}, from ${report.labName}, issued ${report.displayDate}${report.verifiedAuthentic ? ', sealed' : ', not yet verified'}`}
-                    className="group grid flex-1 grid-cols-[1fr_auto] items-center gap-x-5 gap-y-1 px-2 py-5 text-left sm:grid-cols-[7rem_1fr_auto_auto]"
+                    className="group grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-5 gap-y-1 px-2 py-5 text-left sm:grid-cols-[7rem_1fr_auto_auto]"
                   >
                     <span className="mk-caption mk-num hidden font-code text-muted sm:block">{formatDay(report.date)}</span>
                     <span className="min-w-0">
-                      <span className="mk-display block text-[1.1875rem] leading-snug">{report.title}</span>
+                      <span className="mk-display block break-words text-[1.1875rem] leading-snug">{report.title}</span>
                       <span className="mk-caption mt-0.5 block text-muted">
                         <span className="mk-num font-code sm:hidden">{formatDay(report.date)} · </span>
                         {categoryLabel ? `${categoryLabel} · ` : ''}

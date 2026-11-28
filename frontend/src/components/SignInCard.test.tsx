@@ -9,6 +9,7 @@ import * as apiLib from '../lib/api';
 
 describe('SignInCard', () => {
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -85,6 +86,7 @@ describe('SignInCard', () => {
   });
 
   it('mounts reCAPTCHA widget cleanly for Firebase phone OTP and completes SMS login', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PHONE_OTP_PROVIDER', 'firebase');
     const user = userEvent.setup();
     const onSignedIn = vi.fn().mockResolvedValue(undefined);
     vi.spyOn(authLib, 'completeEmailLinkSignIn').mockResolvedValue(null);
@@ -118,5 +120,30 @@ describe('SignInCard', () => {
       expect(authLib.verifyPhoneOtp).toHaveBeenCalledWith('+917439033504', '123456', 'patient');
       expect(onSignedIn).toHaveBeenCalled();
     });
+  });
+
+  it('uses Twilio Phone OTP without Firebase reCAPTCHA while keeping Firebase Google/email enabled', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PHONE_OTP_PROVIDER', 'twilio');
+    const user = userEvent.setup();
+    const onSignedIn = vi.fn().mockResolvedValue(undefined);
+    const mountSpy = vi.spyOn(authLib, 'mountPhoneRecaptcha');
+    vi.spyOn(authLib, 'completeEmailLinkSignIn').mockResolvedValue(null);
+    vi.spyOn(authLib, 'sendPhoneOtp').mockResolvedValue(undefined);
+    vi.spyOn(authLib, 'verifyPhoneOtp').mockResolvedValue('twilio-jwt');
+    vi.spyOn(apiLib, 'exchangeSession').mockResolvedValue({
+      id: 'u-tw',
+      role: 'patient',
+      email: null,
+      full_name: null,
+      phone: '+919876543210',
+    });
+
+    render(<SignInCard role="patient" onSignedIn={onSignedIn} demoEnabled={false} firebaseEnabled={true} />);
+    expect(mountSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /continue with google/i })).toBeTruthy();
+
+    await user.type(screen.getByLabelText(/mobile number/i), '+919876543210');
+    await user.click(screen.getByRole('button', { name: /send verification code/i }));
+    await waitFor(() => expect(authLib.sendPhoneOtp).toHaveBeenCalledWith('+919876543210', 'firebase-recaptcha-container'));
   });
 });

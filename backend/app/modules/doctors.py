@@ -11,6 +11,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy, security
+from app.core.config import get_settings
 from app.core.security import current_user, require_role
 from app.db.models import Consent, DoctorProfile, User
 from app.db.session import get_session
@@ -23,6 +24,36 @@ _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 def normalize_phone(phone: str) -> str:
     return "".join(ch for ch in phone.strip() if ch.isdigit() or ch == "+")
+
+
+def phone_variants(phone: str) -> list[str]:
+    """Return normalized phone plus +91 / bare 10-digit variants for reliable matching."""
+    norm = normalize_phone(phone)
+    variants = [norm] if norm else []
+    digits = norm.lstrip("+")
+    if len(digits) == 10 and not norm.startswith("+"):
+        variants.append(f"+91{digits}")
+    elif norm.startswith("+91") and len(digits) == 12:
+        variants.append(digits[2:])
+    return list(dict.fromkeys(variants))
+
+
+async def _claim_pending_phone_consents(db: AsyncSession, doctor: User) -> None:
+    if not doctor.phone:
+        return
+    variants = phone_variants(doctor.phone)
+    pending = (
+        await db.scalars(
+            select(Consent).where(
+                Consent.grantee_id.is_(None),
+                Consent.grantee_phone.in_(variants),
+                Consent.revoked_at.is_(None),
+            )
+        )
+    ).all()
+    for c in pending:
+        if policy.aware(c.expires_at) > policy.now():
+            c.grantee_id = doctor.id
 
 
 def _share_code() -> str:
@@ -95,6 +126,13 @@ async def apply_doctor(
         prof.verification_status = "pending"
         prof.verified_at = None
         prof.verified_by = None
+
+    if get_settings().auto_verify_doctors:
+        prof.verification_status = "verified"
+        prof.verified_at = policy.now()
+        user.role = "doctor"
+        await _claim_pending_phone_consents(db, user)
+
     await audit.record(db, actor_id=user.id, patient_id=user.id, action="doctor_apply")
     await db.commit()
     await db.refresh(prof)
@@ -170,20 +208,7 @@ async def verify_doctor(
     if decision == "verified":
         target.role = "doctor"
         await security.set_supabase_role(doctor_id, "doctor")
-        if target.phone:
-            norm = normalize_phone(target.phone)
-            pending = (
-                await db.scalars(
-                    select(Consent).where(
-                        Consent.grantee_id.is_(None),
-                        Consent.grantee_phone == norm,
-                        Consent.revoked_at.is_(None),
-                    )
-                )
-            ).all()
-            for c in pending:
-                if policy.aware(c.expires_at) > policy.now():
-                    c.grantee_id = target.id
+        await _claim_pending_phone_consents(db, target)
         action = "doctor_verify"
     else:
         action = "doctor_reject"

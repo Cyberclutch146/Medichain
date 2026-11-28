@@ -11,6 +11,8 @@ import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCar
 import { CaregiverCard } from '../../components/CaregiverCard';
 import { OnboardingCard, type OnboardingValues } from '../../components/OnboardingCard';
 import { PatientAssistantCard } from '../../components/PatientAssistantCard';
+import { DoctorInstructionsCard } from '../../components/DoctorInstructionsCard';
+import { KairoChatWidget } from '../../components/KairoChatWidget';
 import { ReportCompareCard } from '../../components/ReportCompareCard';
 import { SignInCard } from '../../components/SignInCard';
 import { Toast, type ToastMessage } from '../../components/Toast';
@@ -46,6 +48,7 @@ export default function DashboardPage() {
   const [firstName, setFirstName] = useState('');
   const [userName, setUserName] = useState('');
   const [consents, setConsents] = useState<api.ApiConsent[]>([]);
+  const [instructions, setInstructions] = useState<api.ApiDoctorInstruction[]>([]);
   const [institutions, setInstitutions] = useState<api.ApiInstitution[]>([]);
   const [profile, setProfile] = useState<api.ApiPatientProfile | null>(null);
   const [activePatientId, setActivePatientId] = useState<string | null>(null);
@@ -81,6 +84,7 @@ export default function DashboardPage() {
     setUserName(record.name);
     setProfile(record.profile);
     setConsents(record.consents);
+    setInstructions(record.instructions);
     setDoctorAccess(record.access);
     setCareSummary(care);
     setInstitutions(labs);
@@ -359,22 +363,26 @@ export default function DashboardPage() {
         {ready && currentTab === 'overview' && (
           <>
             <div className="mk-paper-grain bg-paper">
-              <div className="mk-container py-14 lg:py-20">
+              <div className={`mk-container ${trajectory.length > 0 ? 'py-14 lg:py-20' : 'py-10 lg:py-12'}`}>
                 <HeroTrajectory points={trajectory} significance={significance} />
               </div>
             </div>
             <div className="mk-paper-grain bg-paper-2">
-              <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-14 py-14 lg:py-20">
-                <div className="col-span-12 lg:col-span-7">
+              <div className="mk-container grid grid-cols-12 items-start gap-x-6 gap-y-12 py-14 lg:py-20">
+                <div className="col-span-12 space-y-12 lg:col-span-7">
                   <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} onDeleteReport={handleDeleteReport} />
-                </div>
-                <div className="col-span-12 space-y-12 lg:col-span-4 lg:col-start-9">
-                  <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
-                  <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
+                  <DoctorInstructionsCard
+                    instructions={instructions}
+                    loadAudio={(id) => api.fetchInstructionAudio(id, 'patient')}
+                  />
                   <PatientAssistantCard
                     language={profile?.preferred_language ?? 'en'}
                     onAsk={api.askAssistant}
                   />
+                </div>
+                <div className="col-span-12 space-y-10 lg:col-span-4 lg:col-start-9">
+                  <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
+                  <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
                 </div>
               </div>
             </div>
@@ -523,6 +531,8 @@ export default function DashboardPage() {
       <ReceiptDrawer receipt={selectedReceipt} isOpen={!!selectedReceipt} onClose={() => setSelectedReceipt(null)} />
 
       <Toast message={toast} onDismiss={() => setToast(null)} />
+
+      {ready && <KairoChatWidget />}
 
       <footer className="mk-on-dark bg-ink-950 text-mist">
         <div className="mk-container mk-caption flex flex-col gap-2 py-8 sm:flex-row sm:items-center sm:justify-between">

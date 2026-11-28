@@ -5,6 +5,7 @@ import { Arrow } from './marketing/marks';
 import {
   completeEmailLinkSignIn,
   DEV_LOGIN_ENABLED,
+  isTwilioPhoneOtpEnabled,
   mountPhoneRecaptcha,
   resetPhoneRecaptcha,
   sendEmailOtp,
@@ -46,9 +47,10 @@ export function SignInCard({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const useFirebasePhoneRecaptcha = firebaseEnabled && !isTwilioPhoneOtpEnabled();
 
   useEffect(() => {
-    if (!firebaseEnabled || channel !== 'phone' || step !== 'request') return;
+    if (!useFirebasePhoneRecaptcha || channel !== 'phone' || step !== 'request') return;
     let active = true;
     setCaptchaVerified(false);
     mountPhoneRecaptcha('firebase-recaptcha-container', {
@@ -61,7 +63,7 @@ export function SignInCard({
       active = false;
       resetPhoneRecaptcha('firebase-recaptcha-container');
     };
-  }, [channel, firebaseEnabled, step]);
+  }, [channel, step, useFirebasePhoneRecaptcha]);
 
   useEffect(() => {
     if (!firebaseEnabled) return;
@@ -88,7 +90,7 @@ export function SignInCard({
     setMessage(null);
     try {
       if (channel === 'phone') {
-        if (isFirebaseConfigured() && !captchaVerified) {
+        if (useFirebasePhoneRecaptcha && !captchaVerified) {
           setError('Complete the reCAPTCHA check above before requesting the SMS code.');
           return;
         }
@@ -115,7 +117,7 @@ export function SignInCard({
       }
     } catch (err) {
       setError(errorMessage(err));
-      if (channel === 'phone' && firebaseEnabled) {
+      if (channel === 'phone' && useFirebasePhoneRecaptcha) {
         setCaptchaVerified(false);
         mountPhoneRecaptcha('firebase-recaptcha-container', {
           onVerified: () => setCaptchaVerified(true),
@@ -213,7 +215,7 @@ export function SignInCard({
             />
           </div>
 
-          {channel === 'phone' && firebaseEnabled && (
+          {channel === 'phone' && useFirebasePhoneRecaptcha && (
             <div className="space-y-1.5">
               <p className="mk-caption font-medium text-muted">
                 {captchaVerified ? 'reCAPTCHA verified — ready to send SMS code.' : 'Verify you are human to receive SMS OTP'}

@@ -275,6 +275,7 @@ const ACTIONS: Record<string, (title?: string) => string> = {
   upload: (t) => (t ? `Added “${t}”` : 'Added a report'),
   delete: (t) => (t ? `Removed “${t}”` : 'Removed a report'),
   confirm: (t) => (t ? `Confirmed and sealed “${t}”` : 'Confirmed and sealed a report'),
+  doctor_instruction: () => 'Sent doctor review & instructions',
   consent_grant: () => 'Granted access',
   consent_revoke: () => 'Stopped access',
   correct_observation: (t) => (t ? `Corrected a value in “${t}”` : 'Corrected a value'),
@@ -484,6 +485,18 @@ export function exchangeSession(as: Role = 'patient'): Promise<{ id: string; rol
 
 const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+export interface ApiDoctorInstruction {
+  id: string;
+  patient_id: string;
+  doctor_id: string;
+  doctor_name: string | null;
+  message: string | null;
+  has_audio: boolean;
+  audio_content_type: string | null;
+  audio_duration_sec: number | null;
+  created_at: string;
+}
+
 export interface LiveRecord {
   patientId: string;
   name: string;
@@ -494,6 +507,7 @@ export interface LiveRecord {
   significance: ApiSignificance | null;
   consents: ApiConsent[];
   access: DoctorAccess;
+  instructions: ApiDoctorInstruction[];
 }
 
 export async function fetchSignificance(
@@ -530,6 +544,7 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
   const series = await call<ApiSeries>(`/analytics/series?analyte=hba1c${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`);
   const significance = series.points.length >= 2 ? await fetchSignificance('hba1c', patientId, 'patient') : null;
   const consents = await call<ApiConsent[]>('/consents');
+  const instructions = await fetchPatientInstructions(patientId).catch(() => [] as ApiDoctorInstruction[]);
   const log = await call<{
     chain_intact: boolean;
     anchor_intact: boolean | null;
@@ -547,6 +562,7 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
     significance,
     consents,
     access: toDoctorAccess(consents, log.events, titles, profile.user_id, now, log),
+    instructions,
   };
 }
 
@@ -711,6 +727,7 @@ export async function loadDoctor(): Promise<{ name: string; patients: DoctorPati
 export interface SharedReport {
   id: string;
   title: string;
+  category?: string;
   labName: string;
   date: string;
   displayDate: string;
@@ -733,7 +750,7 @@ export async function loadPatientFile(patientId: string): Promise<PatientFile> {
   const reports = docs
     .map((d) => {
       const date = d.doc_date ?? d.created_at;
-      return { id: d.id, title: d.title, labName: d.issuer_name ?? LAB_UNKNOWN, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
+      return { id: d.id, title: d.title, category: d.category, labName: d.issuer_name ?? LAB_UNKNOWN, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
   const titles = new Map(docs.map((d) => [d.id, d.title]));
@@ -794,9 +811,82 @@ export interface ApiAssistantAnswer {
   mode: string;
 }
 
+export function fetchPatientInstructions(patientId?: string | null): Promise<ApiDoctorInstruction[]> {
+  const qp = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : '';
+  return call<ApiDoctorInstruction[]>(`/instructions${qp}`, {}, 'patient');
+}
+
+export function fetchDoctorInstructions(patientId: string): Promise<ApiDoctorInstruction[]> {
+  return call<ApiDoctorInstruction[]>(`/doctor/patients/${encodeURIComponent(patientId)}/instructions`, {}, 'doctor');
+}
+
+export function sendDoctorInstruction(
+  patientId: string,
+  payload: { message?: string; audio?: Blob; durationSec?: number }
+): Promise<ApiDoctorInstruction> {
+  const form = new FormData();
+  if (payload.message?.trim()) form.append('message', payload.message.trim());
+  if (payload.audio) {
+    const ext = payload.audio.type.includes('mp4') ? 'm4a' : payload.audio.type.includes('ogg') ? 'ogg' : 'webm';
+    form.append('audio', payload.audio, `voice-note.${ext}`);
+  }
+  if (payload.durationSec !== undefined) form.append('duration_sec', String(Math.max(0, Math.round(payload.durationSec))));
+  return call<ApiDoctorInstruction>(`/doctor/patients/${encodeURIComponent(patientId)}/instructions`, {
+    method: 'POST',
+    body: form,
+  }, 'doctor');
+}
+
+export async function fetchInstructionAudio(instructionId: string, as: Role = 'patient'): Promise<{ url: string; type: string }> {
+  const t = requireToken(as);
+  const r = await fetch(`${API_URL}/instructions/${encodeURIComponent(instructionId)}/audio`, {
+    headers: { Authorization: `Bearer ${t}` },
+  });
+  if (r.status === 401) {
+    clearStoredToken(as);
+    throw new AuthRequiredError();
+  }
+  if (!r.ok) throw new Error(await errorText(r));
+  const blob = await r.blob();
+  return { url: URL.createObjectURL(blob), type: blob.type };
+}
+
 export function askAssistant(question: string, lang?: 'en' | 'hi'): Promise<ApiAssistantAnswer> {
   return call<ApiAssistantAnswer>('/assistant/query', {
     method: 'POST',
     ...json({ question: question.trim(), ...(lang ? { lang } : {}) }),
   });
+}
+
+export interface KairoTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ApiKairoReply {
+  name: string;
+  reply: string;
+  in_scope: boolean;
+  follow_ups: string[];
+  refusal: { kind: string; text: string } | null;
+  urgency: { kind: string; text: string; numbers: string[] } | null;
+  scope_note: string;
+}
+
+/** System-wide KAIRO assistant: sends bearer token when signed in, and also works on public pages. */
+export async function askKairo(message: string, history: KairoTurn[] = [], lang?: 'en' | 'hi'): Promise<ApiKairoReply> {
+  const token = getStoredToken('patient') ?? getStoredToken('doctor');
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const r = await fetch(`${API_URL}/assistant/kairo`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      message: message.trim(),
+      history: history.slice(-10),
+      ...(lang ? { lang } : {}),
+    }),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return (await r.json()) as ApiKairoReply;
 }
