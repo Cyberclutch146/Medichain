@@ -1,5 +1,6 @@
 """Auth and profile routes (Tech Spec §7): session exchange, /me, and account rights."""
 
+import hashlib
 import io
 import json
 import re
@@ -172,10 +173,13 @@ async def put_profile(
         prof.tracked_conditions = list(data["tracked_conditions"])
     if "abha_number" in data:
         if data["abha_number"]:
+            clean_abha = "".join(ch for ch in data["abha_number"].strip() if ch.isalnum())
             kek = await crypto.ensure_patient_kek(db, target.id)
-            prof.abha_number_enc = crypto.wrap_key(kek, data["abha_number"].encode("utf-8"))
+            prof.abha_number_enc = crypto.wrap_key(kek, data["abha_number"].strip().encode("utf-8"))
+            prof.abha_hash = hashlib.sha256(clean_abha.encode("utf-8")).hexdigest()
         else:
             prof.abha_number_enc = None
+            prof.abha_hash = None
     await audit.record(
         db,
         actor_id=user.id,

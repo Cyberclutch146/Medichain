@@ -16,7 +16,7 @@ from app.core import chain as chainlib
 from app.core import crypto
 from app.core.policy import active_care_relationship, aware, readable_document
 from app.core.security import current_user, require_role
-from app.db.models import ChainRegistration, Document, Observation, User
+from app.db.models import ChainRegistration, Document, Institution, Observation, User
 from app.db.session import get_session
 from app.modules import audit
 
@@ -48,6 +48,10 @@ class VerificationOut(BaseModel):
     sha256: str
     salt: str  # hex; in the body, never a header, so it stays out of proxy logs
     commitment: str  # hex, keccak256(sha256 ‖ salt)
+    issuer_verified: bool = False
+    issuer_name: str | None = None
+    issuer_address: str | None = None
+    issued_at: datetime | None = None
     registration: RegistrationOut | None
     on_chain: OnChain | None
 
@@ -61,6 +65,7 @@ async def _out(db: AsyncSession, document: Document, *, read_chain: bool) -> Ver
     salt = await _salt(db, document)
     c = chainlib.commitment(document.sha256, salt)
     reg = await db.scalar(select(ChainRegistration).where(ChainRegistration.document_id == document.id))
+    inst = await db.get(Institution, document.issuer_inst_id) if document.issuer_inst_id else None
     on_chain = None
     chain = chainlib.get_chain() if read_chain else None
     if chain is not None:
@@ -75,6 +80,10 @@ async def _out(db: AsyncSession, document: Document, *, read_chain: bool) -> Ver
         sha256=document.sha256,
         salt=salt.hex(),
         commitment="0x" + c.hex(),
+        issuer_verified=document.issuer_verified,
+        issuer_name=inst.name if inst else None,
+        issuer_address=document.issuer_address,
+        issued_at=aware(document.issued_at) if document.issued_at else None,
         registration=RegistrationOut(
             network=reg.network, contract=reg.contract, tx_hash=reg.tx_hash, block=reg.block, block_time=aware(reg.block_time)
         )

@@ -75,3 +75,28 @@ def test_committed_artifact_matches_the_solidity_source():
     from compile_contract import ARTIFACT, compile_registry
 
     assert json.loads(ARTIFACT.read_text(encoding="utf-8")) == compile_registry(), "run scripts/compile_contract.py"
+
+
+def test_register_signed_eip712_and_issuer_allowlist():
+    chain, stranger = local_chain()
+    lab_key = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+    lab_acct = Account.from_key(lab_key)
+    c = chainlib.commitment("ab" * 32, b"\x04" * 32)
+    issued_at = 1764300000
+
+    sig = chainlib.sign_issuance(lab_key, chain.w3.eth.chain_id, chain.contract.address, c, issued_at)
+    # Unlisted issuer is refused.
+    with reverts("NotIssuer"):
+        chain.register_signed(c, issued_at, sig)
+
+    # Bad signature length is refused.
+    with reverts("InvalidSignature"):
+        chain.register_signed(c, issued_at, b"\x00" * 64)
+
+    # Owner allowlists lab signing address; anyone can submit registerSigned with valid sig.
+    chain.set_issuer(lab_acct.address, True)
+    as_stranger = chainlib.Chain(chain.w3, chain.contract, stranger, chain.network)
+    reg = as_stranger.register_signed(c, issued_at, sig)
+    assert reg.block >= 1
+    assert chain.verify(c)[0] is True
+    assert chain.issuer_of(c) == (lab_acct.address, issued_at)

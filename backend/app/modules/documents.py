@@ -39,6 +39,9 @@ class DocumentOut(BaseModel):
     status: str
     issuer_inst_id: uuid.UUID | None = None
     issuer_name: str | None = None
+    issuer_verified: bool = False
+    issuer_address: str | None = None
+    issued_at: datetime | None = None
     created_at: datetime
 
     @field_validator("created_at")
@@ -125,6 +128,20 @@ async def upload_document(
         iv=iv,
         salt_enc=crypto.wrap_key(kek, os.urandom(32)),
     )
+    # Match patient-uploaded copies of a file to an existing lab-signed issuance by SHA-256.
+    matched = await db.scalar(
+        select(Document)
+        .where(Document.sha256 == sha256, Document.issuer_verified.is_(True))
+        .order_by(Document.created_at.asc())
+        .limit(1)
+    )
+    if matched is not None:
+        document.issuer_inst_id = document.issuer_inst_id or matched.issuer_inst_id
+        document.issuer_address = matched.issuer_address
+        document.issued_at = matched.issued_at
+        document.lab_signature = matched.lab_signature
+        document.issuer_verified = True
+        document.matched_issuance_id = matched.id
     db.add(document)
     if content_type == "application/pdf":
         # pdfplumber is CPU-bound: in a thread, so one big PDF doesn't stall every other request

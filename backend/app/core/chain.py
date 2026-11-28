@@ -9,6 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from eth_account import Account
+from eth_account.messages import encode_typed_data
 from eth_account.signers.local import LocalAccount
 from web3 import Web3
 from web3.contract import Contract
@@ -22,6 +23,26 @@ ARTIFACT = json.loads((Path(__file__).resolve().parents[3] / "contracts" / "Docu
 def commitment(sha256_hex: str, salt: bytes) -> bytes:
     """keccak256(sha256(file) ‖ salt): reveals nothing about the file without the salt."""
     return bytes(Web3.keccak(bytes.fromhex(sha256_hex) + salt))
+
+
+def sign_issuance(private_key: str, chain_id: int, contract_address: str, c: bytes, issued_at: int) -> bytes:
+    """EIP-712 signature for DocumentRegistry.registerSigned(commitment, issuedAt)."""
+    typed = encode_typed_data(
+        domain_data={
+            "name": "MediChain DocumentRegistry",
+            "version": "1",
+            "chainId": chain_id,
+            "verifyingContract": Web3.to_checksum_address(contract_address),
+        },
+        message_types={
+            "SignedRegistration": [
+                {"name": "commitment", "type": "bytes32"},
+                {"name": "issuedAt", "type": "uint64"},
+            ]
+        },
+        message_data={"commitment": c, "issuedAt": issued_at},
+    )
+    return bytes(Account.from_key(private_key).sign_message(typed).signature)
 
 
 @dataclass
@@ -58,9 +79,21 @@ class Chain:
         block = self.w3.eth.get_block(receipt["blockNumber"])
         return Registration(tx_hash=receipt["transactionHash"].to_0x_hex(), block=receipt["blockNumber"], block_time=block["timestamp"])
 
+    def set_issuer(self, address: str, allowed: bool) -> dict:
+        return self.send(self.contract.functions.setIssuer(Web3.to_checksum_address(address), allowed))
+
+    def register_signed(self, c: bytes, issued_at: int, sig: bytes) -> Registration:
+        receipt = self.send(self.contract.functions.registerSigned(c, issued_at, sig))
+        block = self.w3.eth.get_block(receipt["blockNumber"])
+        return Registration(tx_hash=receipt["transactionHash"].to_0x_hex(), block=receipt["blockNumber"], block_time=block["timestamp"])
+
     def verify(self, c: bytes) -> tuple[bool, str, int]:
         ok, registrar, ts = self.contract.functions.verify(c).call()
         return ok, registrar, ts
+
+    def issuer_of(self, c: bytes) -> tuple[str, int]:
+        issuer, issued_at = self.contract.functions.issuerOf(c).call()
+        return issuer, issued_at
 
 
 def deploy(w3: Web3, owner: LocalAccount, network: str) -> Chain:

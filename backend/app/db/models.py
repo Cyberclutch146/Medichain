@@ -47,6 +47,7 @@ class PatientProfile(Base):
     sex_at_birth: Mapped[str | None] = mapped_column(String(16))
     preferred_language: Mapped[str] = mapped_column(String(8), default="en")
     abha_number_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    abha_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     tracked_conditions: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -112,6 +113,11 @@ class Document(Base):
     iv: Mapped[bytes] = mapped_column(LargeBinary)
     salt_enc: Mapped[bytes] = mapped_column(LargeBinary)  # commitment salt, wrapped with the KEK
     commitment: Mapped[bytes | None] = mapped_column(LargeBinary)
+    issuer_address: Mapped[str | None] = mapped_column(String(42))
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lab_signature: Mapped[str | None] = mapped_column(String(134))
+    issuer_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    matched_issuance_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     status: Mapped[str] = mapped_column(String(24), default="uploaded")
     # proposed: values read and waiting for the patient; manual: nothing machine-readable (scans
     # until OCR exists); failed: the PDF could not be read
