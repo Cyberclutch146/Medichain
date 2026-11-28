@@ -6,8 +6,9 @@ from datetime import date
 import pytest
 
 from app.core import crypto
-from app.db.models import DoctorProfile, Document, Institution, InstitutionMember, PatientProfile, User
+from app.db.models import CareRelationship, DoctorProfile, Document, Institution, InstitutionMember, PatientProfile, User
 from app.db.session import Base, SessionLocal, engine
+from app.modules import audit
 
 pytestmark = pytest.mark.anyio
 
@@ -106,3 +107,41 @@ async def test_institutions_members_and_document_issuer(db):
     member = await db.get(InstitutionMember, (inst_id, staff_id))
     assert doc is not None and doc.issuer_inst_id == inst_id
     assert member is not None and member.role == "issuer"
+
+
+async def test_care_relationships_and_on_behalf_of_audit_hash(db):
+    caregiver_id, dependant_id = uuid.uuid4(), uuid.uuid4()
+    db.add_all(
+        [
+            User(id=caregiver_id, role="patient", full_name="Rahul Sharma"),
+            User(id=dependant_id, role="patient", full_name="Sita Sharma", has_login=False),
+        ]
+    )
+    await db.flush()
+    rel = CareRelationship(
+        patient_id=dependant_id,
+        caregiver_id=caregiver_id,
+        scope="manage",
+        created_by=caregiver_id,
+    )
+    db.add(rel)
+    ev = await audit.record(
+        db,
+        actor_id=caregiver_id,
+        patient_id=dependant_id,
+        action="upload",
+        on_behalf_of=dependant_id,
+    )
+    await db.commit()
+
+    loaded_rel = await db.get(CareRelationship, rel.id)
+    assert loaded_rel is not None and loaded_rel.scope == "manage" and loaded_rel.revoked_at is None
+    loaded_dep = await db.get(User, dependant_id)
+    assert loaded_dep is not None and loaded_dep.has_login is False
+    events = await audit.events_for_patient(db, dependant_id)
+    assert len(events) == 1 and events[0].on_behalf_of == dependant_id
+    assert audit.chain_is_intact(events) is True
+
+    # Tampering with on_behalf_of breaks the hash chain.
+    events[0].on_behalf_of = uuid.uuid4()
+    assert audit.chain_is_intact(events) is False

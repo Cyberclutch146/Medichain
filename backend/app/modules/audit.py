@@ -29,6 +29,7 @@ def _canonical(e: AccessEvent) -> bytes:
         "document_id": str(e.document_id) if e.document_id else None,
         "action": e.action,
         "consent_id": str(e.consent_id) if e.consent_id else None,
+        "on_behalf_of": str(e.on_behalf_of) if e.on_behalf_of else None,
     }
     return json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()
 
@@ -45,6 +46,7 @@ async def record(
     action: str,
     document_id: uuid.UUID | None = None,
     consent_id: uuid.UUID | None = None,
+    on_behalf_of: uuid.UUID | None = None,
 ) -> AccessEvent:
     """Append one event to the patient's chain. The caller commits, in the same transaction as the read."""
     # Serialise appends until commit, so two concurrent reads cannot both chain onto the same head.
@@ -65,6 +67,7 @@ async def record(
         document_id=document_id,
         action=action,
         consent_id=consent_id,
+        on_behalf_of=on_behalf_of,
         prev_hash=head or GENESIS,
     )
     event.event_hash = _hash(event.prev_hash, event)
