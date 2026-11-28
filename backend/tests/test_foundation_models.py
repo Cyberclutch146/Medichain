@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from app.core import crypto
-from app.db.models import PatientProfile, User
+from app.db.models import DoctorProfile, PatientProfile, User
 from app.db.session import Base, SessionLocal, engine
 
 pytestmark = pytest.mark.anyio
@@ -45,3 +45,27 @@ async def test_patient_profile_roundtrip_and_encrypted_abha(db):
     assert loaded.tracked_conditions == ["type_2_diabetes"]
     assert b"12-3456" not in loaded.abha_number_enc
     assert crypto.unwrap_key(kek, loaded.abha_number_enc).decode() == "12-3456-7890-1234"
+
+
+async def test_doctor_profile_verification_fields(db):
+    doc_uid, admin_uid = uuid.uuid4(), uuid.uuid4()
+    db.add_all([User(id=doc_uid, role="patient", full_name="Dr. Meera Rao"), User(id=admin_uid, role="admin")])
+    await db.flush()
+    profile = DoctorProfile(
+        user_id=doc_uid,
+        registration_number="NMC-123456",
+        council="National Medical Commission",
+        specialty="Endocrinology",
+        share_code="RAO-7421",
+    )
+    db.add(profile)
+    await db.commit()
+
+    loaded = await db.get(DoctorProfile, doc_uid)
+    assert loaded is not None
+    assert loaded.verification_status == "pending"
+    assert loaded.registration_number == "NMC-123456"
+    assert loaded.council == "National Medical Commission"
+    assert loaded.specialty == "Endocrinology"
+    assert loaded.share_code == "RAO-7421"
+    assert loaded.verified_at is None and loaded.verified_by is None
