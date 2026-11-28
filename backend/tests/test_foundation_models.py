@@ -1,0 +1,47 @@
+"""Foundation schema tests (F1-F4): profile, institution, and care-relationship models."""
+
+import uuid
+from datetime import date
+
+import pytest
+
+from app.core import crypto
+from app.db.models import PatientProfile, User
+from app.db.session import Base, SessionLocal, engine
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+async def db():
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    async with SessionLocal() as session:
+        yield session
+
+
+async def test_patient_profile_roundtrip_and_encrypted_abha(db):
+    uid = uuid.uuid4()
+    db.add(User(id=uid, role="patient", full_name="Asha Sharma"))
+    kek = crypto.master_kek()
+    abha_enc = crypto.wrap_key(kek, b"12-3456-7890-1234")
+    profile = PatientProfile(
+        user_id=uid,
+        date_of_birth=date(1982, 4, 15),
+        sex_at_birth="female",
+        preferred_language="hi",
+        abha_number_enc=abha_enc,
+        tracked_conditions=["type_2_diabetes"],
+    )
+    db.add(profile)
+    await db.commit()
+
+    loaded = await db.get(PatientProfile, uid)
+    assert loaded is not None
+    assert loaded.date_of_birth == date(1982, 4, 15)
+    assert loaded.sex_at_birth == "female"
+    assert loaded.preferred_language == "hi"
+    assert loaded.tracked_conditions == ["type_2_diabetes"]
+    assert b"12-3456" not in loaded.abha_number_enc
+    assert crypto.unwrap_key(kek, loaded.abha_number_enc).decode() == "12-3456-7890-1234"
