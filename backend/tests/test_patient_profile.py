@@ -1,6 +1,7 @@
 """Patient profile routes & consent matrix tests (A1)."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
@@ -74,11 +75,12 @@ async def test_profile_consent_matrix_patient_and_manage_caregiver_only(client):
     assert (await client.get("/api/v1/me/profile", params={"patient_id": str(asha_id)}, headers=auth(ravi))).status_code == 403
 
     # Create a view caregiver (priya) and a manage caregiver (rahul).
+    now = datetime.now(UTC)
     async with SessionLocal() as db:
         db.add_all(
             [
-                CareRelationship(patient_id=asha_id, caregiver_id=priya_id, scope="view", created_by=asha_id),
-                CareRelationship(patient_id=asha_id, caregiver_id=rahul_id, scope="manage", created_by=asha_id),
+                CareRelationship(patient_id=asha_id, caregiver_id=priya_id, scope="view", created_by=asha_id, accepted_at=now),
+                CareRelationship(patient_id=asha_id, caregiver_id=rahul_id, scope="manage", created_by=asha_id, accepted_at=now),
             ]
         )
         await db.commit()

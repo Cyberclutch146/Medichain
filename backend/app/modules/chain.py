@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import chain as chainlib
 from app.core import crypto
-from app.core.policy import aware, readable_document
+from app.core.policy import active_care_relationship, aware, readable_document
 from app.core.security import current_user, require_role
 from app.db.models import ChainRegistration, Document, Observation, User
 from app.db.session import get_session
@@ -92,9 +92,14 @@ def _register_or_recover(chain: chainlib.Chain, c: bytes) -> chainlib.Registrati
 
 @router.post("/{document_id}/confirm", response_model=VerificationOut)
 async def confirm_document(document_id: uuid.UUID, user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)):
-    """The patient confirms the report; its commitment is written on chain once. A chain outage
-    leaves it `registration_pending` (never an error), and confirming again retries."""
-    document, _ = await readable_document(db, user, document_id)
+    """The patient (or managing caregiver) confirms the report; its commitment is written on chain once.
+    A chain outage leaves it `registration_pending` (never an error), and confirming again retries."""
+    document, consent_id = await readable_document(db, user, document_id)
+    on_behalf = False
+    if document.patient_id != user.id:
+        if consent_id is not None or await active_care_relationship(db, document.patient_id, user.id, scopes=("manage",)) is None:
+            raise HTTPException(403, "Only the patient or a managing caregiver can confirm this report")
+        on_behalf = True
     if document.status == "registered":
         return await _out(db, document, read_chain=False)
     unreviewed = await db.scalar(select(Observation.id).where(Observation.document_id == document.id, Observation.needs_review.is_(True)).limit(1))
@@ -128,7 +133,14 @@ async def confirm_document(document_id: uuid.UUID, user: User = Depends(require_
                 block_time=datetime.fromtimestamp(registration.block_time, UTC),
             )
         )
-    await audit.record(db, actor_id=user.id, patient_id=user.id, document_id=document.id, action="confirm")
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=document.patient_id,
+        document_id=document.id,
+        action="confirm",
+        on_behalf_of=document.patient_id if on_behalf else None,
+    )
     await db.commit()
     return await _out(db, document, read_chain=False)
 
@@ -137,6 +149,7 @@ async def confirm_document(document_id: uuid.UUID, user: User = Depends(require_
 async def read_verification(document_id: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)):
     """Stored commitment, salt and transaction, plus a live read of the contract."""
     document, consent_id = await readable_document(db, user, document_id)
-    await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="verify", consent_id=consent_id)
+    on_behalf = document.patient_id if (consent_id is None and user.id != document.patient_id) else None
+    await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="verify", consent_id=consent_id, on_behalf_of=on_behalf)
     await db.commit()
     return await _out(db, document, read_chain=True)

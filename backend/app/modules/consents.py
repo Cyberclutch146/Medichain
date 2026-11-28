@@ -161,8 +161,10 @@ class AccessEventOut(BaseModel):
     actor_id: uuid.UUID
     actor_role: str | None
     actor_name: str | None
+    actor_display: str | None = None
     document_id: uuid.UUID | None
     consent_id: uuid.UUID | None
+    on_behalf_of: uuid.UUID | None = None
 
 
 class AccessLogOut(BaseModel):
@@ -172,25 +174,39 @@ class AccessLogOut(BaseModel):
 
 @router.get("/access-log", response_model=AccessLogOut)
 async def access_log(
-    limit: int = Query(50, ge=1, le=500), user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)
+    limit: int = Query(50, ge=1, le=500),
+    patient_id: uuid.UUID | None = None,
+    user: User = Depends(require_role("patient")),
+    db: AsyncSession = Depends(get_session),
 ):
     """The newest accesses to the patient's records, with a check over the whole history that it
     was not edited."""
-    events = await audit.events_for_patient(db, user.id)
+    target, _ = await policy.resolve_patient_target(db, user, patient_id, require_manage=False)
+    events = await audit.events_for_patient(db, target.id)
     newest = list(reversed(events))[:limit]
-    actors = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({e.actor_id for e in newest})))}
-    out = [
-        AccessEventOut(
-            ts=policy.aware(e.ts),
-            action=e.action,
-            actor_id=e.actor_id,
-            actor_role=actors[e.actor_id].role if e.actor_id in actors else None,
-            actor_name=actors[e.actor_id].full_name if e.actor_id in actors else None,
-            document_id=e.document_id,
-            consent_id=e.consent_id,
+    actors = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({e.actor_id for e in newest})))} if newest else {}
+    out = []
+    for e in newest:
+        actor = actors.get(e.actor_id)
+        actor_name = actor.full_name if actor else None
+        if e.on_behalf_of is not None:
+            label = actor_name or "Caregiver"
+            actor_display = f"{label}, on your behalf"
+        else:
+            actor_display = actor_name
+        out.append(
+            AccessEventOut(
+                ts=policy.aware(e.ts),
+                action=e.action,
+                actor_id=e.actor_id,
+                actor_role=actor.role if actor else None,
+                actor_name=actor_name,
+                actor_display=actor_display,
+                document_id=e.document_id,
+                consent_id=e.consent_id,
+                on_behalf_of=e.on_behalf_of,
+            )
         )
-        for e in newest
-    ]
     return AccessLogOut(chain_intact=audit.chain_is_intact(events), events=out)
 
 

@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import crypto, storage
+from app.core import crypto, policy, storage
 from app.core.policy import aware
 from app.core.security import current_user, require_role
 from app.db.models import (
@@ -110,14 +110,7 @@ async def _resolve_profile_target(
     if actor.role == "doctor":
         raise HTTPException(403, "Doctors cannot access or modify patient onboarding profiles")
     scopes = ("manage",) if require_manage else ("view", "manage")
-    rel = await db.scalar(
-        select(CareRelationship).where(
-            CareRelationship.patient_id == target_id,
-            CareRelationship.caregiver_id == actor.id,
-            CareRelationship.scope.in_(scopes),
-            CareRelationship.revoked_at.is_(None),
-        )
-    )
+    rel = await policy.active_care_relationship(db, target_id, actor.id, scopes=scopes)
     if rel is None:
         raise HTTPException(403, "Not allowed to access this patient profile")
     target = await db.get(User, target_id)

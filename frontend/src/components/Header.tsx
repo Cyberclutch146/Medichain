@@ -6,7 +6,7 @@ import Link from 'next/link';
 import mastheadImage from '@/assets/marketing/closing-graduations.jpg';
 import { Wordmark } from './marketing/marks';
 
-export type DashboardTab = 'overview' | 'reports' | 'doctor';
+export type DashboardTab = 'overview' | 'reports' | 'doctor' | 'family';
 
 export interface HeaderTab<T extends string> {
   id: T;

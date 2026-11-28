@@ -102,7 +102,14 @@ async def read_series(
         q = q.where(Observation.observed_at <= datetime.combine(to, time.max, UTC))
     rows = (await db.scalars(q.order_by(Observation.observed_at, Observation.id))).all()
 
-    await audit.record(db, actor_id=user.id, patient_id=patient_id, action="view_series", consent_id=consent_id)
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=patient_id,
+        action="view_series",
+        consent_id=consent_id,
+        on_behalf_of=patient_id if (consent_id is None and user.id != patient_id) else None,
+    )
     await db.commit()
     return SeriesOut(patient_id=patient_id, analyte=analyte, unit=BY_CODE[analyte].unit, points=[_point(o) for o in rows])
 
@@ -158,7 +165,15 @@ async def compare_reports(a: uuid.UUID, b: uuid.UUID, user: User = Depends(curre
             )
         )
     for doc, consent_id in ((doc_a, consent_a), (doc_b, consent_b)):
-        await audit.record(db, actor_id=user.id, patient_id=doc.patient_id, document_id=doc.id, action="compare", consent_id=consent_id)
+        await audit.record(
+            db,
+            actor_id=user.id,
+            patient_id=doc.patient_id,
+            document_id=doc.id,
+            action="compare",
+            consent_id=consent_id,
+            on_behalf_of=doc.patient_id if (consent_id is None and user.id != doc.patient_id) else None,
+        )
     await db.commit()
     return CompareOut(a=a, b=b, rows=rows, only_in_a=sorted(va.keys() - vb.keys()), only_in_b=sorted(vb.keys() - va.keys()))
 
@@ -332,7 +347,14 @@ async def read_significance(
     pct = pct_change(x.value_num, y.value_num)
     r = rcv(test.cv_a, test.cv_i)
     v = verdict(pct, r)
-    await audit.record(db, actor_id=user.id, patient_id=patient_id, action="view_significance", consent_id=consent_id)
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=patient_id,
+        action="view_significance",
+        consent_id=consent_id,
+        on_behalf_of=patient_id if (consent_id is None and user.id != patient_id) else None,
+    )
     await db.commit()
     return SignificanceOut(
         analyte=analyte,

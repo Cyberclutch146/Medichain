@@ -70,8 +70,28 @@ export interface ApiEvent {
   action: string;
   actor_id: string;
   actor_name: string | null;
+  actor_display?: string | null;
   actor_role: string | null;
   document_id: string | null;
+  on_behalf_of?: string | null;
+}
+export interface ApiCareRelationship {
+  id: string;
+  patient_id: string;
+  patient_name: string | null;
+  caregiver_id: string | null;
+  caregiver_name: string | null;
+  caregiver_phone: string | null;
+  scope: 'view' | 'manage';
+  status: 'pending' | 'active' | 'revoked';
+  has_login: boolean;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+export interface ApiCareSummary {
+  as_patient: ApiCareRelationship[];
+  as_caregiver: ApiCareRelationship[];
+  incoming_invites: ApiCareRelationship[];
 }
 export interface ApiPatientProfile {
   user_id: string;
@@ -226,7 +246,7 @@ export function toAuditLog(events: ApiEvent[], titles: Map<string, string>, pati
       id: `${e.ts}-${i}`,
       timestamp: formatStamp(new Date(e.ts)),
       action: (ACTIONS[e.action] ?? (() => e.action))(e.document_id ? titles.get(e.document_id) : undefined),
-      actor: e.actor_name ?? (e.actor_role === 'doctor' ? 'A doctor' : 'Someone'),
+      actor: e.actor_display ?? (e.on_behalf_of ? `${e.actor_name ?? 'Caregiver'}, on your behalf` : e.actor_name ?? (e.actor_role === 'doctor' ? 'A doctor' : 'Someone')),
     }));
 }
 
@@ -374,10 +394,11 @@ export interface LiveRecord {
   access: DoctorAccess;
 }
 
-export async function loadRecord(now = new Date()): Promise<LiveRecord> {
+export async function loadRecord(now = new Date(), patientId?: string | null): Promise<LiveRecord> {
+  const qp = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : '';
   const me = await call<{ id: string; full_name: string | null }>('/me');
-  const profile = await call<ApiPatientProfile>('/me/profile');
-  const docs = await call<ApiDocument[]>('/documents');
+  const profile = await call<ApiPatientProfile>(`/me/profile${qp}`);
+  const docs = await call<ApiDocument[]>(`/documents${qp}`);
   const reports = await Promise.all(
     docs.map(async (d) =>
       toLabReport(
@@ -389,19 +410,44 @@ export async function loadRecord(now = new Date()): Promise<LiveRecord> {
   );
   reports.sort((a, b) => b.date.localeCompare(a.date)); // newest report first, as the mock list reads
   const titles = new Map(docs.map((d) => [d.id, d.title]));
-  const series = await call<ApiSeries>('/analytics/series?analyte=hba1c');
+  const series = await call<ApiSeries>(`/analytics/series?analyte=hba1c${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`);
   const consents = await call<ApiConsent[]>('/consents');
-  const log = await call<{ events: ApiEvent[] }>('/access-log?limit=50'); // last, so it includes the reads above
+  const log = await call<{ events: ApiEvent[] }>(`/access-log?limit=50${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`); // last, so it includes the reads above
   return {
-    patientId: me.id,
-    name: me.full_name ?? '',
-    firstName: me.full_name?.split(' ')[0] ?? '',
+    patientId: profile.user_id,
+    name: profile.full_name ?? me.full_name ?? '',
+    firstName: (profile.full_name ?? me.full_name)?.split(' ')[0] ?? '',
     profile,
     reports,
     trajectory: toTrajectory(series, titles),
     consents,
-    access: toDoctorAccess(consents, log.events, titles, me.id, now),
+    access: toDoctorAccess(consents, log.events, titles, profile.user_id, now),
   };
+}
+
+export function loadCareSummary(): Promise<ApiCareSummary> {
+  return call<ApiCareSummary>('/care/relationships');
+}
+
+export function inviteCaregiver(caregiverPhone: string, scope: 'view' | 'manage' = 'view'): Promise<ApiCareRelationship> {
+  return call<ApiCareRelationship>('/care/invites', { method: 'POST', ...json({ caregiver_phone: caregiverPhone.trim(), scope }) });
+}
+
+export function acceptCareInvite(relationshipId: string): Promise<ApiCareRelationship> {
+  return call<ApiCareRelationship>(`/care/invites/${relationshipId}/accept`, { method: 'POST' });
+}
+
+export function createDependant(payload: {
+  full_name: string;
+  date_of_birth?: string;
+  sex_at_birth?: 'female' | 'male' | 'other' | 'prefer_not_to_say';
+  preferred_language?: 'en' | 'hi';
+}): Promise<ApiCareRelationship> {
+  return call<ApiCareRelationship>('/care/dependants', { method: 'POST', ...json(payload) });
+}
+
+export function revokeCareRelationship(relationshipId: string): Promise<void> {
+  return call<void>(`/care/relationships/${relationshipId}`, { method: 'DELETE' });
 }
 
 export function saveProfile(payload: {
@@ -428,10 +474,11 @@ export async function fetchOriginal(documentId: string, as: Role = 'patient'): P
   return { url: URL.createObjectURL(blob), type: blob.type };
 }
 
-export async function uploadReport(file: File): Promise<ApiDocument> {
+export async function uploadReport(file: File, patientId?: string | null): Promise<ApiDocument> {
   const form = new FormData();
   form.append('file', file);
   form.append('title', file.name.replace(/\.[^/.]+$/, '') || 'Lab report');
+  if (patientId) form.append('patient_id', patientId);
   const sha = await sha256Hex(new Uint8Array(await file.arrayBuffer()));
   return call<ApiDocument>('/documents', { method: 'POST', body: form, headers: { 'X-Content-SHA256': sha } });
 }

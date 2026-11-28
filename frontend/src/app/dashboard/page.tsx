@@ -8,6 +8,7 @@ import { ReportList } from '../../components/ReportList';
 import { ReportDetailModal } from '../../components/ReportDetailModal';
 import { ReceiptDrawer } from '../../components/ReceiptDrawer';
 import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCard';
+import { CaregiverCard } from '../../components/CaregiverCard';
 import { OnboardingCard, type OnboardingValues } from '../../components/OnboardingCard';
 import { SignInCard } from '../../components/SignInCard';
 import { Toast, type ToastMessage } from '../../components/Toast';
@@ -43,6 +44,8 @@ export default function DashboardPage() {
   const [userName, setUserName] = useState('');
   const [consents, setConsents] = useState<api.ApiConsent[]>([]);
   const [profile, setProfile] = useState<api.ApiPatientProfile | null>(null);
+  const [activePatientId, setActivePatientId] = useState<string | null>(null);
+  const [careSummary, setCareSummary] = useState<api.ApiCareSummary>({ as_patient: [], as_caregiver: [], incoming_invites: [] });
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -60,8 +63,8 @@ export default function DashboardPage() {
     setToast({ id: toastId.current, text, tone });
   };
 
-  const refresh = useCallback(async () => {
-    const record = await api.loadRecord();
+  const refresh = useCallback(async (targetPatientId: string | null = activePatientId) => {
+    const [record, care] = await Promise.all([api.loadRecord(new Date(), targetPatientId), api.loadCareSummary()]);
     setReports(record.reports);
     setTrajectory(record.trajectory);
     setFirstName(record.firstName);
@@ -69,11 +72,12 @@ export default function DashboardPage() {
     setProfile(record.profile);
     setConsents(record.consents);
     setDoctorAccess(record.access);
+    setCareSummary(care);
     setSelectedReportDetail((open) => (open ? (record.reports.find((r) => r.id === open.id) ?? null) : null)); // an open report shows its new state
     setNeedsSignIn(false);
     setLoadError(null);
     setReady(true);
-  }, []);
+  }, [activePatientId]);
 
   useEffect(() => {
     const tok = getStoredToken('patient') ?? consumeMagicLinkHash('patient');
@@ -116,7 +120,7 @@ export default function DashboardPage() {
 
   /** Errors are left to the panel, which shows them beside the file. */
   const handleAddFile = async (file: File) => {
-    const doc = await api.uploadReport(file);
+    const doc = await api.uploadReport(file, activePatientId);
     await refresh();
     setFreshId(doc.id);
     showToast(`Added “${doc.title}”. Not yet sealed.`, 'notice');
@@ -217,6 +221,10 @@ export default function DashboardPage() {
         ? `${doctorAccess.doctorName} can open your reports for ${doctorAccess.daysRemaining} more days.`
         : 'No doctor can open your reports right now.',
     },
+    family: {
+      title: 'Family & dependants',
+      line: activePatientId ? `Currently viewing ${userName || 'a family member'}’s record.` : 'Manage caregiver access and dependant profiles.',
+    },
   };
   const { title, line } = ready
     ? headline[currentTab]
@@ -235,6 +243,7 @@ export default function DashboardPage() {
           { id: 'overview', label: 'Overview' },
           { id: 'reports', label: 'Reports', badge: reports.length },
           { id: 'doctor', label: 'Doctor access' },
+          { id: 'family', label: 'Family' },
         ]}
         currentTab={currentTab}
         onSelectTab={selectTab}
@@ -387,6 +396,42 @@ export default function DashboardPage() {
                   showToast('Invite created. Access activates once your doctor signs up and passes verification.');
                 }}
                 pendingInvites={pendingInvites}
+              />
+            </div>
+          </div>
+        )}
+
+        {ready && currentTab === 'family' && (
+          <div className="mk-paper-grain bg-paper">
+            <div className="mk-container max-w-[56rem] py-14 lg:py-20">
+              <CaregiverCard
+                summary={careSummary}
+                activePatientId={activePatientId}
+                onSelectPatient={(id) => {
+                  setActivePatientId(id);
+                  refresh(id).catch((e) => showToast(errorMessage(e), 'notice'));
+                }}
+                onInviteCaregiver={async (phone, scope) => {
+                  await api.inviteCaregiver(phone, scope);
+                  await refresh();
+                  showToast('Caregiver invite sent.');
+                }}
+                onAcceptInvite={async (relId) => {
+                  await api.acceptCareInvite(relId);
+                  await refresh();
+                  showToast('Care invite accepted.');
+                }}
+                onRevokeRelationship={async (relId) => {
+                  await api.revokeCareRelationship(relId);
+                  await refresh();
+                  showToast('Care access removed.');
+                }}
+                onCreateDependant={async (payload) => {
+                  const created = await api.createDependant(payload);
+                  setActivePatientId(created.patient_id);
+                  await refresh(created.patient_id);
+                  showToast(`Added ${created.patient_name ?? 'dependant'}’s profile.`);
+                }}
               />
             </div>
           </div>

@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import crypto, storage
 from app.core.config import get_settings
-from app.core.policy import aware, readable_document
+from app.core.policy import aware, readable_document, resolve_patient_target
 from app.core.security import current_user, require_role
 from app.db.models import Document, User
 from app.db.session import get_session
@@ -57,10 +57,12 @@ async def upload_document(
     title: Annotated[str, Form(min_length=1, max_length=200)],
     category: Annotated[str, Form(max_length=32, pattern=r"^[a-z_]+$")] = "lab_report",
     doc_date: Annotated[date | None, Form()] = None,
+    patient_id: Annotated[uuid.UUID | None, Form()] = None,
     client_sha256: Annotated[str | None, Header(alias="X-Content-SHA256")] = None,
-    user: User = Depends(require_role("patient")),
+    user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Document:
+    target, on_behalf = await resolve_patient_target(db, user, patient_id, require_manage=True)
     limit = get_settings().max_upload_bytes
     data = await file.read(limit + 1)
     if len(data) > limit:
@@ -70,16 +72,16 @@ async def upload_document(
     if client_sha256 is not None and client_sha256.lower() != sha256:
         raise HTTPException(400, "The file changed in transit: its SHA-256 does not match X-Content-SHA256")
 
-    kek = await crypto.ensure_patient_kek(db, user.id)
+    kek = await crypto.ensure_patient_kek(db, target.id)
     dek = crypto.generate_key()
     ciphertext, iv = crypto.encrypt(dek, data)
     doc_id = uuid.uuid4()
-    key = f"{user.id}/{doc_id}"
+    key = f"{target.id}/{doc_id}"
     await storage.put(key, ciphertext)  # blob first: a failed DB write leaves an orphan blob, never a dangling row
 
     document = Document(
         id=doc_id,
-        patient_id=user.id,
+        patient_id=target.id,
         uploaded_by=user.id,
         title=title,
         category=category,
@@ -96,16 +98,34 @@ async def upload_document(
     if content_type == "application/pdf":
         # pdfplumber is CPU-bound: in a thread, so one big PDF doesn't stall every other request
         db.add_all(await run_in_threadpool(extraction.observations_from, document, data))
-    await audit.record(db, actor_id=user.id, patient_id=user.id, document_id=doc_id, action="upload")
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=target.id,
+        document_id=doc_id,
+        action="upload",
+        on_behalf_of=target.id if on_behalf else None,
+    )
     await db.commit()
     await db.refresh(document)
     return document
 
 
 @router.get("", response_model=list[DocumentOut])
-async def list_documents(user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)):
-    docs = (await db.scalars(select(Document).where(Document.patient_id == user.id).order_by(Document.created_at.desc()))).all()
-    await audit.record(db, actor_id=user.id, patient_id=user.id, action="list")
+async def list_documents(
+    patient_id: uuid.UUID | None = None,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+):
+    target, on_behalf = await resolve_patient_target(db, user, patient_id, require_manage=False)
+    docs = (await db.scalars(select(Document).where(Document.patient_id == target.id).order_by(Document.created_at.desc()))).all()
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=target.id,
+        action="list",
+        on_behalf_of=target.id if on_behalf else None,
+    )
     await db.commit()
     return docs
 
@@ -113,7 +133,8 @@ async def list_documents(user: User = Depends(require_role("patient")), db: Asyn
 @router.get("/{document_id}", response_model=DocumentOut)
 async def read_document(document_id: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> Document:
     document, consent_id = await readable_document(db, user, document_id)
-    await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="view", consent_id=consent_id)
+    on_behalf = document.patient_id if (consent_id is None and user.id != document.patient_id) else None
+    await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="view", consent_id=consent_id, on_behalf_of=on_behalf)
     await db.commit()
     return document
 
@@ -122,8 +143,9 @@ async def read_document(document_id: uuid.UUID, user: User = Depends(current_use
 async def read_file(document_id: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> Response:
     """The exact original bytes: no transforms, no content-encoding, never cached."""
     document, consent_id = await readable_document(db, user, document_id)
+    on_behalf = document.patient_id if (consent_id is None and user.id != document.patient_id) else None
     # The read is logged and committed before any byte leaves: no audit row, no file.
-    await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="download", consent_id=consent_id)
+    await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="download", consent_id=consent_id, on_behalf_of=on_behalf)
     await db.commit()
     kek = await crypto.get_patient_kek(db, document.patient_id)
     dek = crypto.unwrap_key(kek, document.enc_dek)
