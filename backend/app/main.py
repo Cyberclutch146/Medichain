@@ -71,6 +71,11 @@ def create_app() -> FastAPI:
     app.include_router(assistant.router, prefix="/api/v1")
     if settings.dev_login:
         app.include_router(dev.router, prefix="/api/v1")
+
+    @app.get("/health", tags=["ops"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
     return app
 
 
