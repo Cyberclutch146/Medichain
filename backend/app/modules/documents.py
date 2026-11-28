@@ -18,7 +18,7 @@ from app.core.policy import aware, readable_document, resolve_patient_target
 from app.core.security import current_user, require_role
 from app.db.models import Document, Institution, User
 from app.db.session import get_session
-from app.modules import audit, extraction, forensics
+from app.modules import audit, extraction, forensics, ocr
 from app.modules.institutions import resolve_institution
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -162,6 +162,8 @@ async def upload_document(
             document.forensic_signals = forensics.analyze_pdf(data)
         # pdfplumber is CPU-bound: in a thread, so one big PDF doesn't stall every other request
         db.add_all(await run_in_threadpool(extraction.observations_from, document, data))
+    if content_type in ("image/png", "image/jpeg") or document.extraction_status == "manual":
+        db.add_all(await ocr.extract_scan_observations(db, document, data, data_class="phi"))
     await audit.record(
         db,
         actor_id=user.id,

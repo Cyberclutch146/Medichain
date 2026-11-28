@@ -294,6 +294,7 @@ class ObservationOut(BaseModel):
     needs_review: bool
     review_reason: str | None
     user_corrected: bool
+    model_run_id: uuid.UUID | None = None
     revisions: list[RevisionOut] = []
 
 
