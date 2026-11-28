@@ -21,6 +21,7 @@ from pathlib import Path
 
 import requests
 from eth_account import Account
+from eth_account.messages import encode_typed_data
 from eth_account.signers.local import LocalAccount
 from requests.adapters import HTTPAdapter
 from web3 import Web3
@@ -164,6 +165,26 @@ def _stale_nonce(error: Exception) -> bool:
     return "nonce too low" in message or "invalid transaction nonce" in message
 
 
+def sign_issuance(private_key: str, chain_id: int, contract_address: str, c: bytes, issued_at: int) -> bytes:
+    """EIP-712 signature for DocumentRegistry.registerSigned(commitment, issuedAt)."""
+    typed = encode_typed_data(
+        domain_data={
+            "name": "MediChain DocumentRegistry",
+            "version": "1",
+            "chainId": chain_id,
+            "verifyingContract": Web3.to_checksum_address(contract_address),
+        },
+        message_types={
+            "SignedRegistration": [
+                {"name": "commitment", "type": "bytes32"},
+                {"name": "issuedAt", "type": "uint64"},
+            ]
+        },
+        message_data={"commitment": c, "issuedAt": issued_at},
+    )
+    return bytes(Account.from_key(private_key).sign_message(typed).signature)
+
+
 @dataclass
 class Registration:
     tx_hash: str | None
@@ -252,9 +273,9 @@ class Chain:
                     self._nonce = None  # it may have been dropped: ask again, or later ones queue behind the gap
                     raise TimeoutError("No receipt for the transaction yet") from None
 
-    def _write(self, function: str, event: str, value: bytes) -> Registration:
+    def _write(self, function: str, event: str, *args) -> Registration:
         self.ensure_checked()
-        to, data = self.contract.address, self.contract.encode_abi(function, args=[value])
+        to, data = self.contract.address, self.contract.encode_abi(function, args=list(args))
         receipt = self.send(to, data, gas=self.gas_limit)
         if receipt["status"] != 1:
             needed = self._estimate(to, data)  # a real revert raises here, with its reason
@@ -271,6 +292,15 @@ class Chain:
     def register(self, c: bytes) -> Registration:
         return self._write("register", "Registered", c)
 
+    def register_signed(self, c: bytes, issued_at: int, sig: bytes) -> Registration:
+        """A lab's EIP-712 signed issuance; the signer must be on the owner's issuer list."""
+        return self._write("registerSigned", "Registered", c, issued_at, sig)
+
+    def set_issuer(self, address: str, allowed: bool) -> dict:
+        """Owner only: call on a client built with the owner's account."""
+        self.ensure_checked()
+        return self.send(self.contract.address, self.contract.encode_abi("setIssuer", args=[Web3.to_checksum_address(address), allowed]))
+
     def anchor_root(self, root: bytes) -> Registration:
         return self._write("anchorRoot", "RootAnchored", root)
 
@@ -280,13 +310,20 @@ class Chain:
             ok, registrar, ts = self.contract.functions.verify(c).call()
         return ok, registrar, ts
 
+    def issuer_of(self, c: bytes) -> tuple[str, int]:
+        issuer, issued_at = self.contract.functions.issuerOf(c).call()
+        return issuer, issued_at
+
+    def root_timestamp(self, root: bytes) -> int:
+        return int(self.contract.functions.roots(root).call())
+
 
 def chain_at(w3: Web3, address: str, account: LocalAccount, **options) -> Chain:
     """A client for the registry at `address`; `options` are Chain's other fields."""
     return Chain(w3, w3.eth.contract(address=Web3.to_checksum_address(address), abi=ARTIFACT["abi"]), account, **options)
 
 
-def deploy(w3: Web3, owner: LocalAccount, relayer: str, *, chain_id: int, gate: RpcGate, **options) -> str:
+def deploy(w3: Web3, owner: LocalAccount, relayer: str, *, chain_id: int, gate: RpcGate, issuers: tuple[str, ...] = (), **options) -> str:
     """Deploy the registry with `owner` and allow only the `relayer` address to write; returns the
     contract address. The owner is a cold key: the API never holds it (except on a local chain)."""
     relayer = Web3.to_checksum_address(relayer)
@@ -306,6 +343,10 @@ def deploy(w3: Web3, owner: LocalAccount, relayer: str, *, chain_id: int, gate: 
     allow = w3.eth.contract(address=address, abi=ARTIFACT["abi"]).encode_abi("setRegistrar", args=[relayer, True])
     if sender.send(address, allow)["status"] != 1:
         raise RuntimeError("setRegistrar failed")
+    registry = w3.eth.contract(address=address, abi=ARTIFACT["abi"])
+    for issuer in issuers:
+        if sender.send(address, registry.encode_abi("setIssuer", args=[Web3.to_checksum_address(issuer), True]))["status"] != 1:
+            raise RuntimeError("setIssuer failed")
     return address
 
 
@@ -340,7 +381,8 @@ def get_chain() -> Chain | None:
         w3 = connect(EthereumTesterProvider(), gate)
         owner, relayer = (Account.from_key(k.to_bytes()) for k in w3.provider.ethereum_tester.backend.account_keys[:2])
         chain_id = w3.eth.chain_id
-        address = deploy(w3, owner, relayer.address, chain_id=chain_id, gate=gate, block_time_s=0)
+        # Hardhat #1 is also the demo lab's signing key (modules/issuer.py); on a Hardhat node it is the relayer.
+        address = deploy(w3, owner, relayer.address, chain_id=chain_id, gate=gate, block_time_s=0, issuers=(hardhat_account(1).address,))
         return chain_at(w3, address, relayer, network=MEMORY_NETWORK, chain_id=chain_id, gate=gate, block_time_s=0, _checked=True)
     if not (s.chain_rpc_url and s.relayer_private_key and s.registry_address):
         return None

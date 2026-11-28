@@ -55,7 +55,10 @@ async def seed(client: httpx.AsyncClient) -> dict:
     for title, day, confirm, lines in REPORTS:
         pdf = make_pdf([LAB, PATIENT, "Test Result Unit Reference", *lines])
         r = await client.post(
-            "/api/v1/documents", headers=patient, files={"file": (f"{day}.pdf", pdf, "application/pdf")}, data={"title": title, "doc_date": day}
+            "/api/v1/documents",
+            headers=patient,
+            files={"file": (f"{day}.pdf", pdf, "application/pdf")},
+            data={"title": title, "doc_date": day, "issuer_name": LAB},
         )
         r.raise_for_status()
         status = r.json()["status"]

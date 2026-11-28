@@ -5,9 +5,12 @@ import { AlertCircle } from 'lucide-react';
 import { LabReport } from '../types';
 import { Arrow } from './marketing/marks';
 
+import type { ApiInstitution } from '../lib/api';
+
 interface ReportDropzoneProps {
-  /** Called with a checked file; a rejected promise shows its message on the panel. */
-  onAddFile: (file: File) => void | Promise<void>;
+  /** Called with a checked file and optional confirmed lab; a rejected promise shows its message on the panel. */
+  onAddFile: (file: File, issuer?: { issuerInstId?: string; issuerName?: string }) => void | Promise<void>;
+  institutions?: ApiInstitution[];
 }
 
 const ACCEPTED_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
@@ -40,13 +43,16 @@ export function toUnverifiedReport(file: File): LabReport {
 }
 
 /** A dashed slip: the screen's one primary action. Drop anywhere on it, or choose a file. */
-export function ReportDropzone({ onAddFile }: ReportDropzoneProps) {
+export function ReportDropzone({ onAddFile, institutions = [] }: ReportDropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
+  const [labInput, setLabInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
+  const labListId = useId();
+  const labInputId = useId();
 
   const addFile = async (file: File) => {
     const problem = checkReportFile(file);
@@ -54,8 +60,12 @@ export function ReportDropzone({ onAddFile }: ReportDropzoneProps) {
     if (problem || busy) return;
     setBusy(true);
     try {
-      await onAddFile(file);
+      const cleanLab = labInput.trim();
+      const matched = institutions.find((i) => i.name.toLowerCase() === cleanLab.toLowerCase());
+      const issuer = matched ? { issuerInstId: matched.id } : cleanLab ? { issuerName: cleanLab } : undefined;
+      await onAddFile(file, issuer);
       setLastAdded(file.name);
+      setLabInput('');
     } catch (e) {
       setError(e instanceof Error ? e.message : `“${file.name}” could not be added.`);
     } finally {
@@ -85,8 +95,28 @@ export function ReportDropzone({ onAddFile }: ReportDropzoneProps) {
         Add a report
       </h2>
       <p id={hintId} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-950/75 [text-wrap:pretty]">
-        PDF, PNG or JPEG up to 15 MB. A new report isn’t sealed until its values are confirmed.
+        Lab reports, prescriptions, or medicine receipts (PDF, PNG or JPEG up to 15 MB). Verified automatically on upload.
       </p>
+
+      <div className="mt-4">
+        <label htmlFor={labInputId} className="mk-caption block font-medium text-muted">
+          Issuing lab (optional)
+        </label>
+        <input
+          id={labInputId}
+          type="text"
+          list={labListId}
+          value={labInput}
+          onChange={(e) => setLabInput(e.target.value)}
+          placeholder="e.g. City Diagnostics"
+          className="mt-1 min-h-[44px] w-full rounded-[3px] border border-rule-strong/50 bg-paper px-3.5 text-[0.9375rem] text-ink placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
+        />
+        <datalist id={labListId}>
+          {institutions.map((inst) => (
+            <option key={inst.id} value={inst.name} />
+          ))}
+        </datalist>
+      </div>
 
       <input
         type="file"
@@ -125,7 +155,7 @@ export function ReportDropzone({ onAddFile }: ReportDropzoneProps) {
       )}
       {!error && lastAdded && (
         <p key={lastAdded} className="mc-swap mt-5 text-[0.9375rem] text-ink">
-          <strong className="font-medium">{lastAdded}</strong> is in your vault, not verified yet.
+          <strong className="font-medium">{lastAdded}</strong> is verified and saved in your vault.
         </p>
       )}
     </section>

@@ -1,9 +1,17 @@
 'use client';
 
 import React from 'react';
+import { X } from 'lucide-react';
 import { LabReport } from '../types';
 import { formatDay } from '../lib/consent';
-import { Arrow, SealMark } from './marketing/marks';
+import { Arrow } from './marketing/marks';
+import { TrustBadge } from './TrustBadge';
+
+const CATEGORY_LABEL: Record<string, string> = {
+  lab_report: 'Lab report',
+  prescription: 'Prescription',
+  medicine_receipt: 'Medicine receipt',
+};
 
 interface ReportListProps {
   reports: LabReport[];
@@ -14,19 +22,11 @@ interface ReportListProps {
   /** A report added this session; it expands into the list once (Design Plan 06, M7). */
   freshId?: string | null;
   onSelectReport: (report: LabReport) => void;
-}
-
-/** Dashed open ring: the unsealed counterpart of SealMark. */
-function PendingMark() {
-  return (
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 40 40" fill="none">
-      <circle cx="20" cy="20" r="17" stroke="currentColor" strokeWidth="1.75" strokeDasharray="5 4" />
-    </svg>
-  );
+  onDeleteReport?: (report: LabReport) => void;
 }
 
 /** The ledger: one ruled row per report, newest first. */
-export function ReportList({ reports, total = reports.length, query = '', onClearSearch, freshId, onSelectReport }: ReportListProps) {
+export function ReportList({ reports, total = reports.length, query = '', onClearSearch, freshId, onSelectReport, onDeleteReport }: ReportListProps) {
   const filtered = query.trim() !== '';
   return (
     <section aria-labelledby="reports-title">
@@ -52,20 +52,22 @@ export function ReportList({ reports, total = reports.length, query = '', onClea
         <ul>
           {reports.map((report) => {
             const key = report.keyBiomarkers.find((b) => b.name === 'HbA1c') ?? report.keyBiomarkers[0];
+            const categoryLabel = report.category ? CATEGORY_LABEL[report.category] ?? report.category : null;
             return (
               <li key={report.id} className={report.id === freshId ? 'mc-insert' : undefined}>
-                <div className={report.id === freshId ? 'mc-insert-tint' : undefined}>
+                <div className={`flex items-center border-b border-ink-950/10 transition-colors duration-quick hover:bg-surface/80 ${report.id === freshId ? 'mc-insert-tint' : ''}`}>
                   <button
                     type="button"
                     onClick={() => onSelectReport(report)}
                     aria-label={`Open report: ${report.title}, from ${report.labName}, issued ${report.displayDate}${report.verifiedAuthentic ? ', sealed' : ', not yet verified'}`}
-                    className="group grid w-full grid-cols-[1fr_auto] items-center gap-x-5 gap-y-1 border-b border-ink-950/10 px-2 py-5 text-left transition-colors duration-quick hover:bg-surface/80 sm:grid-cols-[7rem_1fr_auto_auto]"
+                    className="group grid flex-1 grid-cols-[1fr_auto] items-center gap-x-5 gap-y-1 px-2 py-5 text-left sm:grid-cols-[7rem_1fr_auto_auto]"
                   >
                     <span className="mk-caption mk-num hidden font-code text-muted sm:block">{formatDay(report.date)}</span>
                     <span className="min-w-0">
                       <span className="mk-display block text-[1.1875rem] leading-snug">{report.title}</span>
                       <span className="mk-caption mt-0.5 block text-muted">
                         <span className="mk-num font-code sm:hidden">{formatDay(report.date)} · </span>
+                        {categoryLabel ? `${categoryLabel} · ` : ''}
                         {report.labName}
                         <span className="sm:hidden"> · {report.verifiedAuthentic ? 'Sealed' : 'Not yet verified'}</span>
                       </span>
@@ -81,13 +83,21 @@ export function ReportList({ reports, total = reports.length, query = '', onClea
                       <span className="hidden sm:block" />
                     )}
                     <span className="col-start-2 row-span-2 row-start-1 flex items-center gap-3 sm:col-start-auto sm:row-span-1">
-                      <span className={`flex items-center gap-1.5 text-[0.8125rem] font-medium ${report.verifiedAuthentic ? 'text-verdigris-deep' : 'text-muted'}`}>
-                        {report.verifiedAuthentic ? <SealMark size={22} animate={false} /> : <PendingMark />}
-                        <span className="hidden sm:inline">{report.verifiedAuthentic ? 'Sealed' : 'Not yet verified'}</span>
-                      </span>
+                      <TrustBadge trustState={report.trustState} verifiedAuthentic={report.verifiedAuthentic} compact />
                       <Arrow size={16} className="text-muted transition-transform duration-quick ease-enter group-hover:translate-x-[3px] group-hover:text-ink" />
                     </span>
                   </button>
+                  {onDeleteReport && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteReport(report)}
+                      aria-label={`Remove ${report.title}`}
+                      title={`Remove ${report.title}`}
+                      className="mr-1 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-[3px] text-muted transition hover:bg-ink-950/5 hover:text-vermilion active:scale-[0.97]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               </li>
             );

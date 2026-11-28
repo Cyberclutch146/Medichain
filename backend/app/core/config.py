@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = None
     jwt_audience: str = "authenticated"
+    firebase_project_id: str | None = None
+    twilio_account_sid: str | None = None
+    twilio_auth_token: str | None = None
+    twilio_api_key_sid: str | None = None
+    twilio_api_key_secret: str | None = None
+    twilio_from_number: str | None = None
+    twilio_verify_service_sid: str | None = None
+    phone_otp_secret: str | None = None
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Envelope encryption: a 32-byte key-encryption key, base64. Production moves it to a KMS.
@@ -45,6 +53,24 @@ class Settings(BaseSettings):
     # registry on an in-process EVM instead of a testnet; CHAIN_ID=31337 means a local Hardhat node.
     # Both are refused unless the database is SQLite.
     dev_login: bool = False
+
+    # Model gateway (C1, AI rule R9): enforces synthetic vs PHI routing before any model call.
+    ai_gateway_provider: str = "local"  # local | document_ai | vertex_gemini | free_external
+    ai_provider_tier: str = "synthetic_only"  # synthetic_only | baa_enterprise
+    ai_model_id: str = "medichain-deterministic-v1"
+    ai_endpoint_url: str | None = None
+    ai_api_key: str | None = None
+
+    # Upload document classifier gate: accepts lab reports, medical prescriptions, or medicine receipts.
+    document_classifier_enabled: bool = False
+    gemini_api_key: str | None = None
+    gemini_classifier_model: str = "gemini-3-flash-preview"
+
+    # OpenRouter LLM integration for "Ask your record" assistant:
+    openrouter_api_key: str | None = None
+    openrouter_model: str = "nvidia/nemotron-3.5-lightning:free"
+    openrouter_vision_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
 
 @lru_cache

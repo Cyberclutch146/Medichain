@@ -13,13 +13,13 @@ interface TrendSheetProps {
 
 /** A value's citation: opens the report it was read from, at its page (AI rule R2). */
 function SourceLink({ row, value, onOpen }: { row: SheetRow; value: SheetValue; onOpen: TrendSheetProps['onOpenSource'] }) {
-  const { title, page } = value.source;
+  const { title, page, labName } = value.source;
   return (
     <button type="button" onClick={() => onOpen(value.source)} className="mk-link min-h-[44px] text-[0.875rem] text-ink">
       <span className="sr-only">
         {row.name} {value.value} {row.unit}: open
       </span>{' '}
-      {title}, page {page}
+      {title}{labName ? ` (${labName})` : ''}, page {page}
       <Arrow size={14} />
     </button>
   );
@@ -54,6 +54,9 @@ export function TrendSheet({ rows, onOpenSource }: TrendSheetProps) {
               <p className="mk-caption mk-num text-muted">
                 {row.latest.referenceRange ? `Lab range ${row.latest.referenceRange} ${row.unit}` : 'No range printed'}
               </p>
+              {row.sinceLastVisit && (
+                <p className="mk-caption mt-1 font-medium text-verdigris-deep">New since last visit</p>
+              )}
             </div>
             <div className="col-span-12 sm:col-span-7 sm:text-right">
               <p className="mk-display mk-num whitespace-nowrap text-[1.5rem] leading-none">
@@ -73,6 +76,12 @@ export function TrendSheet({ rows, onOpenSource }: TrendSheetProps) {
                   <p className="mk-num text-[0.875rem] text-ink-950/80">
                     {row.change} since {row.previous.date}, from {row.previous.value} {row.unit}
                   </p>
+                  {(row.significanceText || row.significance) && (
+                    <p className="mk-caption mt-0.5 text-ink-950/75">
+                      {row.significance?.text ?? row.significanceText}
+                      {row.significance?.comparability.same_lab === false ? ' Different labs — compare with care.' : ''}
+                    </p>
+                  )}
                   {row.previous.corrected && <Corrected />}
                   <SourceLink row={row} value={row.previous} onOpen={onOpenSource} />
                 </div>

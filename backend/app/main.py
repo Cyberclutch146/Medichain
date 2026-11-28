@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException
 from app import dev
 from app.core import chain as chainlib
 from app.core.config import get_settings
-from app.modules import analytics, assistant, auth, chain, consents, documents, extraction
+from app.modules import analytics, assistant, auth, caregivers, chain, consents, doctors, documents, extraction, institutions, issuer, ocr, phone_auth
 
 
 def _error(request: Request, status: int, code: str, message: str) -> JSONResponse:
@@ -78,14 +78,25 @@ def create_app() -> FastAPI:
         return _error(request, 422, "validation_error", f"Invalid fields: {fields}")
 
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(phone_auth.router, prefix="/api/v1")
+    app.include_router(caregivers.router, prefix="/api/v1")
+    app.include_router(doctors.router, prefix="/api/v1")
+    app.include_router(institutions.router, prefix="/api/v1")
+    app.include_router(issuer.router, prefix="/api/v1")
     app.include_router(documents.router, prefix="/api/v1")
     app.include_router(consents.router, prefix="/api/v1")
     app.include_router(chain.router, prefix="/api/v1")
     app.include_router(extraction.router, prefix="/api/v1")
+    app.include_router(ocr.router, prefix="/api/v1")
     app.include_router(analytics.router, prefix="/api/v1")
     app.include_router(assistant.router, prefix="/api/v1")
     if settings.dev_login:
         app.include_router(dev.router, prefix="/api/v1")
+
+    @app.get("/health", tags=["ops"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
     return app
 
 

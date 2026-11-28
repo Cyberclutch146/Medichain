@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core import chain as chainlib
 from app.core import crypto
 from app.core.config import Settings, get_settings
-from app.db.models import ChainRegistration, Document
+from app.db.models import ChainRegistration, DoctorProfile, Document, User
 from app.db.session import SessionLocal
 
 MEMORY_CHAIN = "memory"
@@ -94,6 +94,26 @@ class TokenOut(BaseModel):
 @router.post("/token", response_model=TokenOut)
 async def dev_token(body: TokenIn) -> TokenOut:
     user = DEMO[body.who]
+    if body.who == "doctor":
+        async with SessionLocal() as db:
+            row = await db.get(User, user.id)
+            if row is None:
+                row = User(id=user.id, role="doctor", email=user.email, full_name=user.name)
+                db.add(row)
+                await db.flush()
+            if await db.get(DoctorProfile, user.id) is None:
+                db.add(
+                    DoctorProfile(
+                        user_id=user.id,
+                        registration_number="DEMO-NMC-0001",
+                        council="National Medical Commission (demo)",
+                        specialty="Internal Medicine",
+                        verification_status="verified",
+                        verified_at=datetime.now(UTC),
+                        share_code="DR-DEMO01",
+                    )
+                )
+            await db.commit()
     return TokenOut(access_token=mint_token(body.who), user_id=user.id, role=user.role)
 
 
@@ -120,7 +140,8 @@ async def replay_local_chain(chain: chainlib.Chain) -> int:
     async with SessionLocal() as db:
         local = select(ChainRegistration, Document).join(Document, Document.id == ChainRegistration.document_id)
         for reg, doc in (await db.execute(local.where(ChainRegistration.network.in_(chainlib.LOCAL_NETWORKS)))).all():
-            c = doc.commitment or chainlib.commitment(doc.sha256, crypto.unwrap_key(crypto.master_kek(), doc.salt_enc))
+            kek = await crypto.get_patient_kek(db, doc.patient_id)
+            c = doc.commitment or chainlib.commitment(doc.sha256, crypto.unwrap_key(kek, doc.salt_enc))
             if (await run_in_threadpool(chain.verify, c))[0]:
                 continue
             r = await run_in_threadpool(chain.register, c)

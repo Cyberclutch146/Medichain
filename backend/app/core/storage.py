@@ -34,3 +34,19 @@ async def get(key: str) -> bytes:
             r.raise_for_status()
             return r.content
     return (Path(s.storage_dir) / key).read_bytes()
+
+
+async def delete(key: str) -> None:
+    s = get_settings()
+    if s.supabase_service_key:
+        async with httpx.AsyncClient() as c:
+            r = await c.delete(
+                f"{s.supabase_url}/storage/v1/object/{s.storage_bucket}/{key}",
+                headers={"Authorization": f"Bearer {s.supabase_service_key}"},
+            )
+            if r.status_code not in (200, 204, 404):
+                r.raise_for_status()
+        return
+    path = Path(s.storage_dir) / key
+    if path.exists():
+        path.unlink()

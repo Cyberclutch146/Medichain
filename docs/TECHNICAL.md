@@ -144,10 +144,12 @@ v2 is a new deployment, not an upgrade; its ABI is a superset of v1's.
 
 | Member | Behaviour |
 |:---|:---|
-| `owner` (immutable) | A **cold** key. It only calls `setRegistrar(address, bool)`; removing the relayer is the emergency stop |
+| `owner` (immutable) | A **cold** key. It only calls `setRegistrar(address, bool)` and `setIssuer(address, bool)`; removing the relayer is the emergency stop |
 | `register(bytes32)` | Registrar-only. Reverts on zero (`ZeroCommitment`) or a duplicate (`AlreadyRegistered`). The backend calls it today, once per report |
+| `registerSigned(bytes32, uint64 issuedAt, bytes sig)` | Anyone submits a lab's EIP-712 `SignedRegistration`; the signer must be an issuer or registrar (`NotIssuer`, `InvalidSignature`). The signer is recorded as registrar. Used by `POST /issuer/documents`; the API cannot allowlist labs itself (it holds no owner key) and answers 409 for an unlisted lab |
+| `issuerOf(bytes32) → (address, uint64)` | The signing lab and its `issuedAt`, or zero for an unsigned registration |
 | `verify(bytes32) → (bool, address, uint64)` | Read the registration |
-| `anchorRoot(bytes32)` | Registrar-only. Reverts `ZeroRoot` or `AlreadyAnchored`, so a root's first timestamp is final. Emits `RootAnchored(root, registrar, timestamp)`. **Not called by the backend yet** |
+| `anchorRoot(bytes32)` | Registrar-only. Reverts `ZeroRoot` or `AlreadyAnchored`, so a root's first timestamp is final. Emits `RootAnchored(root, registrar, timestamp)`. Called by the audit-root anchoring in `modules/audit.py` |
 | `roots(bytes32) → uint64` | More than 0 means anchored, at that block time |
 | `verifyInclusion(leaf, proof[], root) pure` | Reference Merkle check (§7.3); costs nothing to call |
 

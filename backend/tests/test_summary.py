@@ -33,6 +33,8 @@ async def test_summary_lists_latest_values_with_last_change_and_sources(client):
     assert (hba1c["latest"]["value_num"], hba1c["latest"]["flag"], hba1c["latest"]["document_id"]) == (7.4, "high", sept)
     assert hba1c["name"] == "HbA1c" and hba1c["latest"]["value_text"] == "7.4" and hba1c["latest"]["user_corrected"] is False
     assert hba1c["latest"]["source_page"] == 1 and hba1c["latest"]["observed_at"].startswith("2026-09-04")
+    assert isinstance(hba1c["latest"]["bbox"], list) and len(hba1c["latest"]["bbox"]) == 4
+    assert hba1c["significance_text"] and "RCV" in hba1c["significance_text"]
     assert (hba1c["previous"]["value_num"], hba1c["previous"]["document_id"]) == (8.1, march)
     assert (hba1c["delta"], hba1c["direction"], hba1c["values_count"]) == (-0.7, "down", 2)
     assert tests["hdl"]["previous"] is None and tests["hdl"]["delta"] is None and tests["hdl"]["values_count"] == 1
@@ -83,3 +85,22 @@ async def test_a_value_the_patient_corrected_is_marked_for_the_doctor(client):
     await grant(client, asha, rao_id)
     latest = (await summary(client, rao, asha_id)).json()["tests"][0]["latest"]
     assert latest["user_corrected"] is True and latest["value_num"] == 7.4  # the cited page still says 74
+
+
+async def test_summary_scopes_since_last_visit_from_prior_consent(client):
+    asha, rao = make_token(), make_token(role="doctor")
+    asha_id, rao_id = await sign_in(client, asha), await sign_in(client, rao)
+    await report(client, asha, MARCH, "2026-03-12")
+    # First visit consent, later revoked -> sets previous visit timestamp.
+    first_c = (await grant(client, asha, rao_id)).json()["id"]
+    await client.delete(f"/api/v1/consents/{first_c}", headers=auth(asha))
+
+    # New report added in 2027 (after the revoked visit timestamp).
+    await report(client, asha, make_pdf(["HbA1c 7.0 % < 7.0"]), "2027-01-15")
+    await grant(client, asha, rao_id)
+
+    body = (await summary(client, rao, asha_id)).json()
+    assert body["last_visit_at"] is not None
+    tests = {t["analyte_code"]: t for t in body["tests"]}
+    assert tests["hba1c"]["since_last_visit"] is True
+    assert tests["hdl"]["since_last_visit"] is False  # only in the March 2026 report before the previous visit

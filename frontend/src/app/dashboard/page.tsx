@@ -3,47 +3,64 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Header, type DashboardTab } from '../../components/Header';
 import { HeroTrajectory } from '../../components/HeroTrajectory';
-import { ReportDropzone, toUnverifiedReport } from '../../components/ReportDropzone';
+import { ReportDropzone } from '../../components/ReportDropzone';
 import { ReportList } from '../../components/ReportList';
 import { ReportDetailModal } from '../../components/ReportDetailModal';
-import { AskAboutResults } from '../../components/AskAboutResults';
 import { ReceiptDrawer } from '../../components/ReceiptDrawer';
 import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCard';
+import { CaregiverCard } from '../../components/CaregiverCard';
+import { OnboardingCard, type OnboardingValues } from '../../components/OnboardingCard';
+import { PatientAssistantCard } from '../../components/PatientAssistantCard';
+import { ReportCompareCard } from '../../components/ReportCompareCard';
+import { SignInCard } from '../../components/SignInCard';
 import { Toast, type ToastMessage } from '../../components/Toast';
 import { SealMark } from '../../components/marketing/marks';
-import { MOCK_REPORTS, HBA1C_TRAJECTORY, INITIAL_DOCTOR_ACCESS } from '../../data/mockData';
 import { BiomarkerPoint, LabReport, CryptographicReceipt, DoctorAccess, ReviewItem } from '../../types';
 import * as api from '../../lib/api';
-import { formatDay, grantAccess, revokeAccess, shareReport } from '../../lib/consent';
-import { mockAssistantAnswer } from '../../lib/assistant';
+import { clearStoredToken, completeEmailLinkSignIn, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
+import { formatDay } from '../../lib/consent';
 import { trendSummary } from '../../lib/trend';
 import { Search, X } from 'lucide-react';
 
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as React.CSSProperties;
 
-// With NEXT_PUBLIC_API_URL set, the dashboard signs in as the demo patient and shows the API's
-// record; without it, the mock data below.
-const live = Boolean(api.API_URL);
-
 const { plural, errorMessage } = api;
+
+const EMPTY_ACCESS: DoctorAccess = {
+  doctorName: api.DEMO_DOCTOR.name,
+  title: 'Consulting doctor',
+  institution: '',
+  specialty: '',
+  expiresAt: null,
+  daysRemaining: 0,
+  active: false,
+  auditLog: [],
+};
 
 export default function DashboardPage() {
   const [currentTab, setCurrentTab] = useState<DashboardTab>('overview');
   const [enter, setEnter] = useState(true); // the masthead entrance plays once, on first load
-  const [reports, setReports] = useState<LabReport[]>(live ? [] : MOCK_REPORTS);
-  const [trajectory, setTrajectory] = useState<BiomarkerPoint[]>(live ? [] : HBA1C_TRAJECTORY);
-  const [firstName, setFirstName] = useState(live ? '' : 'Asha');
-  const [userName, setUserName] = useState(live ? '' : 'Asha Sharma');
+  const [reports, setReports] = useState<LabReport[]>([]);
+  const [trajectory, setTrajectory] = useState<BiomarkerPoint[]>([]);
+  const [significance, setSignificance] = useState<api.ApiSignificance | null>(null);
+  const [firstName, setFirstName] = useState('');
+  const [userName, setUserName] = useState('');
   const [consents, setConsents] = useState<api.ApiConsent[]>([]);
-  const [ready, setReady] = useState(!live);
+  const [institutions, setInstitutions] = useState<api.ApiInstitution[]>([]);
+  const [profile, setProfile] = useState<api.ApiPatientProfile | null>(null);
+  const [activePatientId, setActivePatientId] = useState<string | null>(null);
+  const [careSummary, setCareSummary] = useState<api.ApiCareSummary>({ as_patient: [], as_caregiver: [], incoming_invites: [] });
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
-  const [doctorAccess, setDoctorAccess] = useState<DoctorAccess>(INITIAL_DOCTOR_ACCESS);
+  const [doctorAccess, setDoctorAccess] = useState<DoctorAccess>(EMPTY_ACCESS);
   const [selectedReportDetail, setSelectedReportDetail] = useState<LabReport | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState<CryptographicReceipt | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [deskShareCode, setDeskShareCode] = useState<string | null>(null);
   const toastId = useRef(0);
 
   const showToast = (text: string, tone: ToastMessage['tone'] = 'success') => {
@@ -51,25 +68,72 @@ export default function DashboardPage() {
     setToast({ id: toastId.current, text, tone });
   };
 
-  const refresh = useCallback(async () => {
-    const record = await api.loadRecord();
+  const refresh = useCallback(async (targetPatientId: string | null = activePatientId) => {
+    const [record, care, labs] = await Promise.all([
+      api.loadRecord(new Date(), targetPatientId),
+      api.loadCareSummary(),
+      api.loadInstitutions('lab').catch(() => [] as api.ApiInstitution[]),
+    ]);
     setReports(record.reports);
     setTrajectory(record.trajectory);
+    setSignificance(record.significance);
     setFirstName(record.firstName);
     setUserName(record.name);
+    setProfile(record.profile);
     setConsents(record.consents);
     setDoctorAccess(record.access);
+    setCareSummary(care);
+    setInstitutions(labs);
     setSelectedReportDetail((open) => (open ? (record.reports.find((r) => r.id === open.id) ?? null) : null)); // an open report shows its new state
+    setNeedsSignIn(false);
+    setLoadError(null);
     setReady(true);
-  }, []);
+  }, [activePatientId]);
 
   useEffect(() => {
-    if (live) refresh().catch((e) => setLoadError(errorMessage(e)));
+    if (typeof window !== 'undefined') {
+      const code = new URLSearchParams(window.location.search).get('share');
+      if (code && code.trim()) {
+        setDeskShareCode(code.trim().toUpperCase());
+        setCurrentTab('doctor');
+      }
+    }
+    const tok = getStoredToken('patient') ?? consumeMagicLinkHash('patient');
+    if (!tok) {
+      completeEmailLinkSignIn('patient')
+        .then((fbTok) => {
+          if (!fbTok) setNeedsSignIn(true);
+          else refresh().catch(() => setNeedsSignIn(true));
+        })
+        .catch(() => setNeedsSignIn(true));
+      return;
+    }
+    refresh().catch((e) => {
+      if (e instanceof api.AuthRequiredError) setNeedsSignIn(true);
+      else setLoadError(errorMessage(e));
+    });
   }, [refresh]);
 
+  const handleSignOut = () => {
+    clearStoredToken('patient');
+    setReady(false);
+    setNeedsSignIn(true);
+    setReports([]);
+    setTrajectory([]);
+    setProfile(null);
+    setConsents([]);
+    setUserName('');
+    setFirstName('');
+  };
+
   /** Runs an API action; a failure becomes a notice instead of a silent no-op. */
-  const run = (action: () => Promise<void>) => action().catch((e) => showToast(errorMessage(e), 'notice'));
-  const doctorId = consents[0]?.grantee_id ?? api.DEMO_DOCTOR.id;
+  const run = (action: () => Promise<void>) =>
+    action().catch((e) => {
+      if (e instanceof api.AuthRequiredError) setNeedsSignIn(true);
+      else showToast(errorMessage(e), 'notice');
+    });
+  const doctorId = consents.find((c) => c.grantee_id)?.grantee_id ?? api.DEMO_DOCTOR.id;
+  const pendingInvites = consents.filter((c) => c.status === 'pending');
 
   const selectTab = (tab: DashboardTab) => {
     setEnter(false);
@@ -77,19 +141,30 @@ export default function DashboardPage() {
     setCurrentTab(tab);
   };
 
-  const handleReportAdded = (newReport: LabReport) => {
-    setReports((prev) => [newReport, ...prev]);
-    setFreshId(newReport.id);
-    showToast(`Added “${newReport.title}”. Not yet verified.`, 'notice');
-  };
-
   /** Errors are left to the panel, which shows them beside the file. */
-  const handleAddFile = async (file: File) => {
-    if (!live) return handleReportAdded(toUnverifiedReport(file));
-    const doc = await api.uploadReport(file);
+  const handleAddFile = async (file: File, issuer?: { issuerInstId?: string; issuerName?: string }) => {
+    const doc = await api.uploadReport(file, activePatientId, issuer);
+    let sealed = doc.status === 'registered';
+    if (!sealed) {
+      try {
+        const res = await api.confirmReport(doc.id);
+        sealed = res.status === 'registered';
+      } catch {
+        // Keep unsealed only if an extracted lab value explicitly needs manual review.
+      }
+    }
     await refresh();
     setFreshId(doc.id);
-    showToast(`Added “${doc.title}”. Not yet sealed.`, 'notice');
+    showToast(sealed ? `Added and verified “${doc.title}”.` : `Added “${doc.title}”.`);
+  };
+
+  const handleDeleteReport = (report: LabReport) => {
+    run(async () => {
+      await api.deleteReport(report.id);
+      if (selectedReportDetail?.id === report.id) setSelectedReportDetail(null);
+      await refresh();
+      showToast(`Removed “${report.title}”.`);
+    });
   };
 
   /** Both throw to the dialog, which shows the API's reason beside the value or the button. */
@@ -104,18 +179,14 @@ export default function DashboardPage() {
     if (status !== 'registered') return 'Your values are confirmed, but the chain didn’t answer, so the seal is waiting. Press Confirm and seal again to retry.';
   };
 
-  // Mock mode uses the same safety order and phrase templates locally; live mode goes through the policy gate.
-  const askAssistant = useCallback(
-    (question: string) => (live ? api.askAssistant(question) : Promise.resolve(mockAssistantAnswer(question, reports))),
-    [reports]
-  );
+  const handleSaveOnboarding = async (values: OnboardingValues) => {
+    await api.saveProfile(values);
+    await refresh();
+    showToast('Your health profile is saved.');
+  };
 
   const handleRevokeDoctorAccess = () => {
     const done = () => showToast(`Access stopped. ${doctorAccess.doctorName} can no longer open your reports.`);
-    if (!live) {
-      setDoctorAccess((prev) => revokeAccess(prev, new Date()));
-      return done();
-    }
     run(async () => {
       await api.revokeAccess(consents.filter((c) => c.status === 'active').map((c) => c.id));
       await refresh();
@@ -125,10 +196,6 @@ export default function DashboardPage() {
 
   const handleGrantDoctorAccess = () => {
     const done = () => showToast(`Granted 7-day consultation access to ${doctorAccess.doctorName}.`);
-    if (!live) {
-      setDoctorAccess((prev) => grantAccess(prev, new Date()));
-      return done();
-    }
     run(async () => {
       await api.grantAccess(doctorId);
       await refresh();
@@ -142,23 +209,15 @@ export default function DashboardPage() {
       setShareNotice(`Sharing is stopped. Give ${doctorAccess.doctorName} access before sharing a report.`);
       return;
     }
-    if (live) {
-      const covered = api.isShared(consents, report.id);
-      run(async () => {
-        if (!covered) {
-          await api.grantAccess(doctorId, doctorAccess.daysRemaining || 7, [report.id]);
-          await refresh();
-        }
-        showToast(covered ? `${doctorAccess.doctorName} can already open “${report.title}”.` : `Shared “${report.title}” with ${doctorAccess.doctorName}.`);
-        setSelectedReportDetail(null);
-      });
-      return;
-    }
-    const result = shareReport(doctorAccess, report.title, new Date());
-    if (!result.ok) return;
-    setDoctorAccess(result.access);
-    showToast(`Shared “${report.title}” with ${doctorAccess.doctorName}.`);
-    setSelectedReportDetail(null);
+    const covered = api.isShared(consents, report.id);
+    run(async () => {
+      if (!covered) {
+        await api.grantAccess(doctorId, doctorAccess.daysRemaining || 7, [report.id]);
+        await refresh();
+      }
+      showToast(covered ? `${doctorAccess.doctorName} can already open “${report.title}”.` : `Shared “${report.title}” with ${doctorAccess.doctorName}.`);
+      setSelectedReportDetail(null);
+    });
   };
 
   const filteredReports = useMemo(() => {
@@ -203,8 +262,16 @@ export default function DashboardPage() {
         ? `${doctorAccess.doctorName} can open your reports for ${doctorAccess.daysRemaining} more days.`
         : 'No doctor can open your reports right now.',
     },
+    family: {
+      title: 'Family & dependants',
+      line: activePatientId ? `Currently viewing ${userName || 'a family member'}’s record.` : 'Manage caregiver access and dependant profiles.',
+    },
   };
-  const { title, line } = ready ? headline[currentTab] : { title: 'Your lab record', line: loadError ?? 'Loading your record…' };
+  const { title, line } = ready
+    ? headline[currentTab]
+    : needsSignIn
+      ? { title: 'Your lab record', line: 'Sign in with your mobile number or email to open your health record.' }
+      : { title: 'Your lab record', line: loadError ?? 'Loading your record…' };
 
   return (
     <>
@@ -217,10 +284,12 @@ export default function DashboardPage() {
           { id: 'overview', label: 'Overview' },
           { id: 'reports', label: 'Reports', badge: reports.length },
           { id: 'doctor', label: 'Doctor access' },
+          { id: 'family', label: 'Family' },
         ]}
         currentTab={currentTab}
         onSelectTab={selectTab}
         userName={userName}
+        onSignOut={ready ? handleSignOut : undefined}
       >
         <div className={`grid grid-cols-12 items-end gap-x-6 gap-y-10 ${currentTab === 'overview' ? 'pb-14 pt-12 lg:pb-20 lg:pt-16' : 'pb-12 pt-10'}`}>
           <div key={currentTab} className={`col-span-12 lg:col-span-7 ${enter ? '' : 'mc-swap'}`}>
@@ -254,6 +323,9 @@ export default function DashboardPage() {
                   ? `Same as ${first.displayDate}.`
                   : `${Math.abs(trend.delta).toFixed(1)} points ${trend.delta < 0 ? 'lower' : 'higher'} than ${first.displayDate}.`}
               </p>
+              {significance && (
+                <p className="mk-caption mt-1 text-verdigris-deep">{significance.text}</p>
+              )}
               {latestSealed && (
                 <figcaption className="mt-4 flex items-center gap-2.5 border-t border-dashed border-ink-950/25 pt-4 text-verdigris-deep">
                   <SealMark size={26} delay={enter ? 1250 : 0} animate={enter} />
@@ -266,31 +338,43 @@ export default function DashboardPage() {
       </Header>
 
       <main id="main" key={currentTab} className="mc-swap">
+        {needsSignIn && (
+          <div className="mk-paper-grain bg-paper-2">
+            <div className="mk-container py-14 lg:py-20">
+              <SignInCard role="patient" onSignedIn={refresh} />
+            </div>
+          </div>
+        )}
+        {ready && profile && !profile.onboarding_complete && (
+          <div className="mk-paper-grain bg-paper-2">
+            <div className="mk-container py-10">
+              <OnboardingCard
+                initialName={profile.full_name ?? ''}
+                initialLanguage={profile.preferred_language}
+                onSubmit={handleSaveOnboarding}
+              />
+            </div>
+          </div>
+        )}
         {ready && currentTab === 'overview' && (
           <>
             <div className="mk-paper-grain bg-paper">
               <div className="mk-container py-14 lg:py-20">
-                <HeroTrajectory points={trajectory} />
-                <div className="mt-12">
-                  <AskAboutResults
-                    reports={reports}
-                    ask={askAssistant}
-                    onOpenSource={(reportId) => {
-                      const report = reports.find((r) => r.id === reportId);
-                      if (report) openReport(report);
-                    }}
-                  />
-                </div>
+                <HeroTrajectory points={trajectory} significance={significance} />
               </div>
             </div>
             <div className="mk-paper-grain bg-paper-2">
               <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-14 py-14 lg:py-20">
                 <div className="col-span-12 lg:col-span-7">
-                  <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} />
+                  <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} onDeleteReport={handleDeleteReport} />
                 </div>
                 <div className="col-span-12 space-y-12 lg:col-span-4 lg:col-start-9">
-                  <ReportDropzone onAddFile={handleAddFile} />
+                  <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
                   <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
+                  <PatientAssistantCard
+                    language={profile?.preferred_language ?? 'en'}
+                    onAsk={api.askAssistant}
+                  />
                 </div>
               </div>
             </div>
@@ -332,10 +416,15 @@ export default function DashboardPage() {
                   onClearSearch={() => setSearchQuery('')}
                   freshId={freshId}
                   onSelectReport={openReport}
+                  onDeleteReport={handleDeleteReport}
+                />
+                <ReportCompareCard
+                  reports={sealed.map((r) => ({ id: r.id, title: r.title, displayDate: r.displayDate }))}
+                  onCompare={(aId, bId) => api.compareReports(aId, bId, 'patient')}
                 />
               </div>
               <div className="col-span-12 lg:col-span-4 lg:col-start-9">
-                <ReportDropzone onAddFile={handleAddFile} />
+                <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
               </div>
             </div>
           </div>
@@ -344,7 +433,70 @@ export default function DashboardPage() {
         {ready && currentTab === 'doctor' && (
           <div className="mk-paper-grain bg-paper">
             <div className="mk-container max-w-[56rem] py-14 lg:py-20">
-              <DoctorAccessCard access={doctorAccess} onRevokeAccess={handleRevokeDoctorAccess} onGrantAccess={handleGrantDoctorAccess} />
+              <DoctorAccessCard
+                access={doctorAccess}
+                onRevokeAccess={handleRevokeDoctorAccess}
+                onGrantAccess={handleGrantDoctorAccess}
+                onLookupDoctor={api.lookupDoctor}
+                reports={reports}
+                initialShareCode={deskShareCode}
+                onShareWithOptions={async (opts) => {
+                  await api.grantAccessByCode(opts.shareCode, opts.days, opts.documentIds, {
+                    sinceMonths: opts.sinceMonths,
+                    purpose: opts.purpose,
+                  });
+                  setDeskShareCode(null);
+                  await refresh();
+                  showToast(`Granted ${opts.days === 1 ? '1-day' : `${opts.days}-day`} consultation access.`);
+                }}
+                onShareByCode={async (code) => {
+                  await api.grantAccessByCode(code);
+                  await refresh();
+                  showToast('Granted 7-day consultation access.');
+                }}
+                onInviteByPhone={async (phone) => {
+                  await api.inviteDoctorByPhone(phone);
+                  await refresh();
+                  showToast('Invite created. Access activates once your doctor signs up and passes verification.');
+                }}
+                pendingInvites={pendingInvites}
+              />
+            </div>
+          </div>
+        )}
+
+        {ready && currentTab === 'family' && (
+          <div className="mk-paper-grain bg-paper">
+            <div className="mk-container max-w-[56rem] py-14 lg:py-20">
+              <CaregiverCard
+                summary={careSummary}
+                activePatientId={activePatientId}
+                onSelectPatient={(id) => {
+                  setActivePatientId(id);
+                  refresh(id).catch((e) => showToast(errorMessage(e), 'notice'));
+                }}
+                onInviteCaregiver={async (phone, scope) => {
+                  await api.inviteCaregiver(phone, scope);
+                  await refresh();
+                  showToast('Caregiver invite sent.');
+                }}
+                onAcceptInvite={async (relId) => {
+                  await api.acceptCareInvite(relId);
+                  await refresh();
+                  showToast('Care invite accepted.');
+                }}
+                onRevokeRelationship={async (relId) => {
+                  await api.revokeCareRelationship(relId);
+                  await refresh();
+                  showToast('Care access removed.');
+                }}
+                onCreateDependant={async (payload) => {
+                  const created = await api.createDependant(payload);
+                  setActivePatientId(created.patient_id);
+                  await refresh(created.patient_id);
+                  showToast(`Added ${created.patient_name ?? 'dependant'}’s profile.`);
+                }}
+              />
             </div>
           </div>
         )}
@@ -358,9 +510,10 @@ export default function DashboardPage() {
         onShareWithDoctor={handleShareWithDoctor}
         notice={shareNotice}
         doctorName={doctorAccess.doctorName}
-        loadOriginal={live ? api.fetchOriginal : undefined}
-        onCorrect={live ? handleCorrect : undefined}
-        onConfirm={live ? handleConfirm : undefined}
+        significanceNote={significance?.text ?? null}
+        loadOriginal={api.fetchOriginal}
+        onCorrect={handleCorrect}
+        onConfirm={handleConfirm}
         onManageConsent={() => {
           setSelectedReportDetail(null);
           selectTab('doctor');
@@ -374,15 +527,10 @@ export default function DashboardPage() {
       <footer className="mk-on-dark bg-ink-950 text-mist">
         <div className="mk-container mk-caption flex flex-col gap-2 py-8 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            MediChain prototype with synthetic patient data on a test blockchain network.
-            {live && (
-              <>
-                {' '}
-                <a href="/doctor" className="underline decoration-mist/50 underline-offset-4 hover:text-paper">
-                  See the doctor’s view (demo)
-                </a>
-              </>
-            )}
+            MediChain prototype with synthetic patient data on a test blockchain network.{' '}
+            <a href="/doctor" className="underline decoration-mist/50 underline-offset-4 hover:text-paper">
+              Doctor workspace
+            </a>
           </p>
           <p>
             Photograph via{' '}

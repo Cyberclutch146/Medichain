@@ -1,15 +1,16 @@
-import type { AssistantAnswer, AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem, ReviewItem } from '../types';
+import type { AccessAnomaly, AccessNotificationItem, AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, ForensicSignal, LabReport, LabResultItem, ReviewItem, TrustState } from '../types';
+import { clearStoredToken, consumeMagicLinkHash, getStoredToken, setStoredToken, type AuthRole } from './auth';
 import { formatDay, formatStamp } from './consent';
 import { sha256Hex } from './sha256';
 
 /**
  * The MediChain API client and the mapping from its JSON to the dashboard's view types.
- * Set NEXT_PUBLIC_API_URL (e.g. http://localhost:8000/api/v1) to use it; unset, the dashboard
- * stays on mock data. Every number shown comes from the API unchanged (AI rule R1).
+ * API mode is the default for /dashboard and /doctor. Every number shown comes from the API
+ * unchanged (AI rule R1).
  */
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
 export const LAB_UNKNOWN = 'Lab not recorded';
-// Mirrors backend app/dev.py DEMO: the doctor a fresh demo grants access to.
+// Demo doctor fallback used only when no consent exists yet.
 export const DEMO_DOCTOR = { id: '00000000-0000-4000-8000-0000000d0c01', name: 'Dr. Meera Rao (demo)' };
 
 const DAY_MS = 86_400_000;
@@ -19,9 +20,25 @@ const NETWORKS: Record<string, string> = { 'polygon-amoy': 'Polygon Amoy testnet
 export interface ApiDocument {
   id: string;
   title: string;
+  category?: string;
   doc_date: string | null;
   status: string;
+  issuer_inst_id?: string | null;
+  issuer_name?: string | null;
+  issuer_verified?: boolean;
+  issuer_address?: string | null;
+  issued_at?: string | null;
+  forensic_signals?: ForensicSignal[];
+  trust_state?: TrustState;
   created_at: string;
+}
+export interface ApiInstitution {
+  id: string;
+  kind: string;
+  name: string;
+  accreditation: string | null;
+  signing_address: string | null;
+  verified_at: string | null;
 }
 export interface ApiObservation {
   id: string;
@@ -49,15 +66,38 @@ export interface ApiVerification {
   sha256: string;
   salt: string;
   commitment: string;
+  issuer_verified?: boolean;
+  issuer_name?: string | null;
+  issuer_address?: string | null;
+  issued_at?: string | null;
   registration: { network: string; contract: string; tx_hash: string | null; block: number | null; block_time: string } | null;
 }
 export interface ApiSeries {
   unit: string;
   points: { document_id: string; observed_at: string; value_num: number; flag: string | null }[];
+  personal_baseline?: ApiPersonalBaseline | null;
+}
+export interface ApiPersonalBaseline {
+  count: number;
+  median: number;
+  spread: number;
+  band_low: number;
+  band_high: number;
+  outside_usual_band: boolean;
+}
+export interface ApiSignificance {
+  analyte: string;
+  pct_change: number;
+  verdict: 'exceeds_rcv_up' | 'exceeds_rcv_down' | 'within_rcv';
+  comparability: { same_unit: boolean | null; same_lab: boolean | null };
+  text: string;
+  rcv: { method: string; z: number; up: number; down: number; cv_a: number; cv_i: number; cv_i_source: string };
+  personal_baseline?: ApiPersonalBaseline | null;
 }
 export interface ApiConsent {
   id: string;
-  grantee_id: string;
+  grantee_id: string | null;
+  grantee_phone?: string | null;
   grantee_name: string | null;
   all_documents: boolean;
   document_ids: string[];
@@ -69,8 +109,39 @@ export interface ApiEvent {
   action: string;
   actor_id: string;
   actor_name: string | null;
+  actor_display?: string | null;
   actor_role: string | null;
   document_id: string | null;
+  on_behalf_of?: string | null;
+}
+export interface ApiCareRelationship {
+  id: string;
+  patient_id: string;
+  patient_name: string | null;
+  caregiver_id: string | null;
+  caregiver_name: string | null;
+  caregiver_phone: string | null;
+  scope: 'view' | 'manage';
+  status: 'pending' | 'active' | 'revoked';
+  has_login: boolean;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+export interface ApiCareSummary {
+  as_patient: ApiCareRelationship[];
+  as_caregiver: ApiCareRelationship[];
+  incoming_invites: ApiCareRelationship[];
+}
+export interface ApiPatientProfile {
+  user_id: string;
+  full_name: string | null;
+  phone: string | null;
+  date_of_birth: string | null;
+  sex_at_birth: string | null;
+  preferred_language: 'en' | 'hi';
+  abha_number: string | null;
+  tracked_conditions: string[];
+  onboarding_complete: boolean;
 }
 
 export function rangeText(low: number | null, high: number | null): string {
@@ -151,7 +222,7 @@ function toReceipt(id: string, v: ApiVerification): CryptographicReceipt | undef
     transactionHash: reg.tx_hash ?? '',
     blockNumber: reg.block ?? 0,
     blockTimestamp: formatStamp(new Date(reg.block_time)),
-    labSignerAddress: '',
+    labSignerAddress: v.issuer_address ?? '',
     networkName: NETWORKS[reg.network] ?? reg.network,
     verifiedInBrowser: false,
   };
@@ -161,21 +232,33 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
   const date = doc.doc_date ?? doc.created_at; // an upload without a report date: when it was added, in India time
   const sealed = doc.status === 'registered';
   const confirmed = ext.observations.filter((o) => o.status === 'confirmed'); // AI rule R3; the API sends them in catalogue order
+  const trustState: TrustState =
+    doc.trust_state ??
+    (doc.issuer_verified
+      ? 'lab_signed'
+      : doc.forensic_signals?.length
+        ? 'signs_of_editing'
+        : sealed
+          ? 'unchanged_since_upload'
+          : 'pending');
   return {
     id: doc.id,
     title: doc.title,
+    category: doc.category,
     date,
     displayDate: formatDay(date),
-    labName: LAB_UNKNOWN,
+    labName: doc.issuer_name ?? LAB_UNKNOWN,
     summary: summaryOf(sealed, ext, confirmed),
     keyBiomarkers: confirmed.map(toResult),
     verifiedAuthentic: sealed,
+    trustState,
+    forensicSignals: doc.forensic_signals,
     receipt: sealed && verification ? toReceipt(doc.id, verification) : undefined,
     review: sealed ? undefined : ext.observations.map(toReviewItem),
   };
 }
 
-export function toTrajectory(series: ApiSeries, titles: Map<string, string>): BiomarkerPoint[] {
+export function toTrajectory(series: ApiSeries, titles: Map<string, string>, labs?: Map<string, string>): BiomarkerPoint[] {
   return series.points.map((p) => {
     const date = p.observed_at.slice(0, 10);
     return {
@@ -183,7 +266,7 @@ export function toTrajectory(series: ApiSeries, titles: Map<string, string>): Bi
       displayDate: formatDay(date).split(' ').slice(1).join(' '),
       value: p.value_num,
       unit: series.unit,
-      lab: titles.get(p.document_id) ?? LAB_UNKNOWN,
+      lab: labs?.get(p.document_id) ?? titles.get(p.document_id) ?? LAB_UNKNOWN,
       status: p.flag === 'high' ? 'high' : p.flag === 'low' ? 'review' : 'normal',
     };
   });
@@ -193,6 +276,7 @@ export function toTrajectory(series: ApiSeries, titles: Map<string, string>): Bi
 const OWN_READS = new Set(['list', 'view', 'download', 'view_extraction', 'verify', 'view_series', 'compare', 'view_significance', 'assistant_query']);
 const ACTIONS: Record<string, (title?: string) => string> = {
   upload: (t) => (t ? `Added “${t}”` : 'Added a report'),
+  delete: (t) => (t ? `Removed “${t}”` : 'Removed a report'),
   confirm: (t) => (t ? `Confirmed and sealed “${t}”` : 'Confirmed and sealed a report'),
   consent_grant: () => 'Granted access',
   consent_revoke: () => 'Stopped access',
@@ -216,14 +300,32 @@ export function toAuditLog(events: ApiEvent[], titles: Map<string, string>, pati
       id: `${e.ts}-${i}`,
       timestamp: formatStamp(new Date(e.ts)),
       action: (ACTIONS[e.action] ?? (() => e.action))(e.document_id ? titles.get(e.document_id) : undefined),
-      actor: e.actor_name ?? (e.actor_role === 'doctor' ? 'A doctor' : 'Someone'),
+      actor: e.actor_display ?? (e.on_behalf_of ? `${e.actor_name ?? 'Caregiver'}, on your behalf` : e.actor_name ?? (e.actor_role === 'doctor' ? 'A doctor' : 'Someone')),
     }));
 }
 
-export function toDoctorAccess(consents: ApiConsent[], events: ApiEvent[], titles: Map<string, string>, patientId: string, now: Date): DoctorAccess {
+export function toDoctorAccess(
+  consents: ApiConsent[],
+  events: ApiEvent[],
+  titles: Map<string, string>,
+  patientId: string,
+  now: Date,
+  extras?: {
+    chain_intact?: boolean;
+    anchor_intact?: boolean | null;
+    notifications?: { id: string; channel: string; message: string; sent_at: string }[];
+    anomalies?: AccessAnomaly[];
+  }
+): DoctorAccess {
   const active = consents.filter((c) => c.status === 'active');
   const shown = active[0] ?? consents[0];
   const expiresAt = active.length ? active.map((c) => c.expires_at).sort().at(-1)! : null;
+  const notifications: AccessNotificationItem[] | undefined = extras?.notifications?.map((n) => ({
+    id: n.id,
+    channel: n.channel,
+    message: n.message,
+    sentAt: formatStamp(new Date(n.sent_at)),
+  }));
   return {
     doctorName: shown?.grantee_name ?? DEMO_DOCTOR.name,
     title: 'Consulting doctor',
@@ -233,6 +335,10 @@ export function toDoctorAccess(consents: ApiConsent[], events: ApiEvent[], title
     daysRemaining: expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / DAY_MS)) : 0,
     active: active.length > 0,
     auditLog: toAuditLog(events, titles, patientId),
+    ...(extras?.chain_intact !== undefined ? { chainIntact: extras.chain_intact } : {}),
+    ...(extras?.anchor_intact !== undefined ? { anchorIntact: extras.anchor_intact } : {}),
+    ...(notifications ? { notifications } : {}),
+    ...(extras?.anomalies ? { anomalies: extras.anomalies } : {}),
   };
 }
 
@@ -249,18 +355,35 @@ interface ApiPoint {
   ref_high: number | null;
   flag: string | null;
   source_page: number;
+  bbox?: number[] | null;
 }
 export interface ApiSummary {
   patient_id: string;
   full_name: string | null;
   access_until: string;
-  tests: { analyte_code: string; name: string; unit: string; latest: ApiPoint; previous: ApiPoint | null; delta: number | null; direction: string | null; values_count: number }[];
+  last_visit_at?: string | null;
+  new_since_last_visit?: number;
+  tests: {
+    analyte_code: string;
+    name: string;
+    unit: string;
+    latest: ApiPoint;
+    previous: ApiPoint | null;
+    delta: number | null;
+    direction: string | null;
+    values_count: number;
+    since_last_visit?: boolean;
+    significance_text?: string | null;
+    same_lab?: boolean | null;
+  }[];
 }
 
 export interface SheetSource {
   documentId: string;
   title: string;
   page: number;
+  labName?: string;
+  bbox?: number[] | null;
 }
 export interface SheetValue {
   value: string;
@@ -280,16 +403,25 @@ export interface SheetRow {
   previous: SheetValue | null;
   /** latest − previous, signed, with the unit; null with one result. */
   change: string | null;
+  sinceLastVisit?: boolean;
+  significanceText?: string | null;
+  significance?: ApiSignificance | null;
 }
 
 /** The doctor's one-page sheet: every value cites its report and page (AI rule R2). */
-export function toSheet(summary: ApiSummary, titles: Map<string, string>): SheetRow[] {
+export function toSheet(summary: ApiSummary, titles: Map<string, string>, labs?: Map<string, string>): SheetRow[] {
   const value = (p: ApiPoint): SheetValue => ({
     ...printed(p),
     status: (p.flag && STATUS[p.flag]) || 'Not flagged',
     date: formatDay(p.observed_at),
     corrected: p.user_corrected,
-    source: { documentId: p.document_id, title: titles.get(p.document_id) ?? 'A shared report', page: p.source_page },
+    source: {
+      documentId: p.document_id,
+      title: titles.get(p.document_id) ?? 'A shared report',
+      page: p.source_page,
+      ...(labs?.get(p.document_id) ? { labName: labs.get(p.document_id) } : {}),
+      ...(p.bbox ? { bbox: p.bbox } : {}),
+    },
   });
   return summary.tests.map((t) => ({
     code: t.analyte_code,
@@ -299,14 +431,21 @@ export function toSheet(summary: ApiSummary, titles: Map<string, string>): Sheet
     latest: value(t.latest),
     previous: t.previous ? value(t.previous) : null,
     change: t.delta === null ? null : `${t.delta > 0 ? '+' : t.delta < 0 ? '−' : ''}${Math.abs(t.delta)} ${t.unit}`,
+    ...(t.since_last_visit !== undefined ? { sinceLastVisit: t.since_last_visit } : {}),
+    ...(t.significance_text ? { significanceText: t.significance_text } : {}),
   }));
 }
 
 // ---- Network ----
 
-export type Role = 'patient' | 'doctor';
-// shortcut: demo dev tokens, kept in memory per role; real Supabase sign-in replaces signIn().
-const tokens: Record<Role, string | null> = { patient: null, doctor: null };
+export type Role = AuthRole;
+
+export class AuthRequiredError extends Error {
+  constructor() {
+    super('Please sign in to continue.');
+    this.name = 'AuthRequiredError';
+  }
+}
 
 async function errorText(r: Response): Promise<string> {
   try {
@@ -316,23 +455,34 @@ async function errorText(r: Response): Promise<string> {
   }
 }
 
-async function signIn(as: Role): Promise<string> {
+/** Demo-only token exchange; enabled on the backend only when DEV_LOGIN=true. */
+export async function devSignIn(as: Role): Promise<string> {
   const r = await fetch(`${API_URL}/dev/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ as }) });
-  if (!r.ok) throw new Error(r.status === 404 ? 'The API has no demo sign-in. Set DEV_LOGIN=true in backend/.env.' : await errorText(r));
+  if (!r.ok) throw new Error(r.status === 404 ? 'Demo sign-in is disabled on this server.' : await errorText(r));
   const token = (await r.json()).access_token as string;
-  tokens[as] = token;
+  setStoredToken(as, token);
+  return token;
+}
+
+function requireToken(as: Role): string {
+  const token = getStoredToken(as) ?? consumeMagicLinkHash(as);
+  if (!token) throw new AuthRequiredError();
   return token;
 }
 
 async function call<T>(path: string, init: RequestInit = {}, as: Role = 'patient'): Promise<T> {
-  const t = tokens[as] ?? (await signIn(as));
+  const t = requireToken(as);
   const r = await fetch(`${API_URL}${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${t}` } });
-  if (r.status === 401 && tokens[as]) {
-    tokens[as] = null; // expired demo token: sign in once more
-    return call(path, init, as);
+  if (r.status === 401) {
+    clearStoredToken(as);
+    throw new AuthRequiredError();
   }
   if (!r.ok) throw new Error(await errorText(r));
   return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+export function exchangeSession(as: Role = 'patient'): Promise<{ id: string; role: string; email: string | null; full_name: string | null; phone: string | null }> {
+  return call('/auth/session/exchange', { method: 'POST' }, as);
 }
 
 const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -341,15 +491,33 @@ export interface LiveRecord {
   patientId: string;
   name: string;
   firstName: string;
+  profile: ApiPatientProfile;
   reports: LabReport[];
   trajectory: BiomarkerPoint[];
+  significance: ApiSignificance | null;
   consents: ApiConsent[];
   access: DoctorAccess;
 }
 
-export async function loadRecord(now = new Date()): Promise<LiveRecord> {
+export async function fetchSignificance(
+  analyte: string,
+  patientId?: string | null,
+  as: Role = 'patient'
+): Promise<ApiSignificance | null> {
+  const qp = new URLSearchParams({ analyte });
+  if (patientId) qp.set('patient_id', patientId);
+  try {
+    return await call<ApiSignificance>(`/analytics/significance?${qp.toString()}`, {}, as);
+  } catch {
+    return null;
+  }
+}
+
+export async function loadRecord(now = new Date(), patientId?: string | null): Promise<LiveRecord> {
+  const qp = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : '';
   const me = await call<{ id: string; full_name: string | null }>('/me');
-  const docs = await call<ApiDocument[]>('/documents');
+  const profile = await call<ApiPatientProfile>(`/me/profile${qp}`);
+  const docs = await call<ApiDocument[]>(`/documents${qp}`);
   const reports = await Promise.all(
     docs.map(async (d) =>
       toLabReport(
@@ -361,33 +529,94 @@ export async function loadRecord(now = new Date()): Promise<LiveRecord> {
   );
   reports.sort((a, b) => b.date.localeCompare(a.date)); // newest report first, as the mock list reads
   const titles = new Map(docs.map((d) => [d.id, d.title]));
-  const series = await call<ApiSeries>('/analytics/series?analyte=hba1c');
+  const labs = new Map(docs.flatMap((d) => (d.issuer_name ? [[d.id, d.issuer_name] as const] : [])));
+  const series = await call<ApiSeries>(`/analytics/series?analyte=hba1c${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`);
+  const significance = series.points.length >= 2 ? await fetchSignificance('hba1c', patientId, 'patient') : null;
   const consents = await call<ApiConsent[]>('/consents');
-  const log = await call<{ events: ApiEvent[] }>('/access-log?limit=50'); // last, so it includes the reads above
+  const log = await call<{
+    chain_intact: boolean;
+    anchor_intact: boolean | null;
+    notifications: { id: string; channel: string; message: string; sent_at: string }[];
+    anomalies: AccessAnomaly[];
+    events: ApiEvent[];
+  }>(`/access-log?limit=50${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`); // last, so it includes the reads above
   return {
-    patientId: me.id,
-    name: me.full_name ?? '',
-    firstName: me.full_name?.split(' ')[0] ?? '',
+    patientId: profile.user_id,
+    name: profile.full_name ?? me.full_name ?? '',
+    firstName: (profile.full_name ?? me.full_name)?.split(' ')[0] ?? '',
+    profile,
     reports,
-    trajectory: toTrajectory(series, titles),
+    trajectory: toTrajectory(series, titles, labs),
+    significance,
     consents,
-    access: toDoctorAccess(consents, log.events, titles, me.id, now),
+    access: toDoctorAccess(consents, log.events, titles, profile.user_id, now, log),
   };
+}
+
+export function loadInstitutions(kind: 'lab' | 'clinic' | 'hospital' = 'lab'): Promise<ApiInstitution[]> {
+  return call<ApiInstitution[]>(`/institutions?kind=${kind}`);
+}
+
+export function loadCareSummary(): Promise<ApiCareSummary> {
+  return call<ApiCareSummary>('/care/relationships');
+}
+
+export function inviteCaregiver(caregiverPhone: string, scope: 'view' | 'manage' = 'view'): Promise<ApiCareRelationship> {
+  return call<ApiCareRelationship>('/care/invites', { method: 'POST', ...json({ caregiver_phone: caregiverPhone.trim(), scope }) });
+}
+
+export function acceptCareInvite(relationshipId: string): Promise<ApiCareRelationship> {
+  return call<ApiCareRelationship>(`/care/invites/${relationshipId}/accept`, { method: 'POST' });
+}
+
+export function createDependant(payload: {
+  full_name: string;
+  date_of_birth?: string;
+  sex_at_birth?: 'female' | 'male' | 'other' | 'prefer_not_to_say';
+  preferred_language?: 'en' | 'hi';
+}): Promise<ApiCareRelationship> {
+  return call<ApiCareRelationship>('/care/dependants', { method: 'POST', ...json(payload) });
+}
+
+export function revokeCareRelationship(relationshipId: string): Promise<void> {
+  return call<void>(`/care/relationships/${relationshipId}`, { method: 'DELETE' });
+}
+
+export function saveProfile(payload: {
+  full_name?: string;
+  date_of_birth?: string;
+  sex_at_birth?: string;
+  preferred_language?: 'en' | 'hi';
+  abha_number?: string;
+  tracked_conditions?: string[];
+}): Promise<ApiPatientProfile> {
+  return call<ApiPatientProfile>('/me/profile', { method: 'PUT', ...json(payload) });
 }
 
 /** The original file, as an object URL the caller revokes when done. */
 export async function fetchOriginal(documentId: string, as: Role = 'patient'): Promise<{ url: string; type: string }> {
-  const t = tokens[as] ?? (await signIn(as));
+  const t = requireToken(as);
   const r = await fetch(`${API_URL}/documents/${documentId}/file`, { headers: { Authorization: `Bearer ${t}` } });
+  if (r.status === 401) {
+    clearStoredToken(as);
+    throw new AuthRequiredError();
+  }
   if (!r.ok) throw new Error(await errorText(r));
   const blob = await r.blob();
   return { url: URL.createObjectURL(blob), type: blob.type };
 }
 
-export async function uploadReport(file: File): Promise<ApiDocument> {
+export async function uploadReport(
+  file: File,
+  patientId?: string | null,
+  issuer?: { issuerInstId?: string; issuerName?: string }
+): Promise<ApiDocument> {
   const form = new FormData();
   form.append('file', file);
   form.append('title', file.name.replace(/\.[^/.]+$/, '') || 'Lab report');
+  if (patientId) form.append('patient_id', patientId);
+  if (issuer?.issuerInstId) form.append('issuer_inst_id', issuer.issuerInstId);
+  if (issuer?.issuerName) form.append('issuer_name', issuer.issuerName);
   const sha = await sha256Hex(new Uint8Array(await file.arrayBuffer()));
   return call<ApiDocument>('/documents', { method: 'POST', body: form, headers: { 'X-Content-SHA256': sha } });
 }
@@ -402,9 +631,8 @@ export function confirmReport(documentId: string): Promise<{ status: string }> {
   return call<{ status: string }>(`/documents/${documentId}/confirm`, { method: 'POST' });
 }
 
-/** A policy-checked answer. The question is sent only to the API; neither side logs its text. */
-export function askAssistant(question: string): Promise<AssistantAnswer> {
-  return call<AssistantAnswer>('/assistant/query', { method: 'POST', ...json({ question }) });
+export function deleteReport(documentId: string): Promise<void> {
+  return call<void>(`/documents/${documentId}`, { method: 'DELETE' });
 }
 
 export function grantAccess(doctorId: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
@@ -412,8 +640,60 @@ export function grantAccess(doctorId: string, days = 7, documentIds?: string[]):
   return call<ApiConsent>('/consents', { method: 'POST', ...json({ grantee_id: doctorId, expires_at, ...(documentIds ? { document_ids: documentIds } : {}) }) });
 }
 
+export function lookupDoctor(code: string): Promise<ApiDoctorProfile> {
+  return call<ApiDoctorProfile>(`/doctors/lookup?code=${encodeURIComponent(code.trim())}`);
+}
+
+export function grantAccessByCode(
+  shareCode: string,
+  days = 7,
+  documentIds?: string[],
+  options?: { sinceMonths?: number; purpose?: string }
+): Promise<ApiConsent> {
+  const expires_at = new Date(Date.now() + days * DAY_MS).toISOString();
+  return call<ApiConsent>('/consents', {
+    method: 'POST',
+    ...json({
+      share_code: shareCode.trim(),
+      expires_at,
+      ...(documentIds && documentIds.length ? { document_ids: documentIds } : {}),
+      ...(options?.sinceMonths ? { since_months: options.sinceMonths } : {}),
+      ...(options?.purpose?.trim() ? { purpose: options.purpose.trim() } : {}),
+    }),
+  });
+}
+
+export function inviteDoctorByPhone(doctorPhone: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
+  const expires_at = new Date(Date.now() + days * DAY_MS).toISOString();
+  return call<ApiConsent>('/consents', { method: 'POST', ...json({ doctor_phone: doctorPhone.trim(), expires_at, ...(documentIds ? { document_ids: documentIds } : {}) }) });
+}
+
 export async function revokeAccess(consentIds: string[]): Promise<void> {
   for (const id of consentIds) await call(`/consents/${id}`, { method: 'DELETE' });
+}
+
+export interface ApiDoctorProfile {
+  user_id: string;
+  full_name: string | null;
+  registration_number: string;
+  council: string;
+  specialty: string | null;
+  verification_status: 'pending' | 'verified' | 'rejected';
+  verified_at: string | null;
+  share_code: string;
+}
+
+export function applyAsDoctor(payload: {
+  full_name: string;
+  registration_number: string;
+  council: string;
+  specialty?: string;
+}): Promise<ApiDoctorProfile> {
+  return call<ApiDoctorProfile>('/doctors/apply', { method: 'POST', ...json(payload) }, 'doctor');
+}
+
+export function fetchMyDoctorProfile(): Promise<ApiDoctorProfile> {
+  return call<ApiDoctorProfile>('/doctors/me', {}, 'doctor');
 }
 
 export interface DoctorPatient {
@@ -434,6 +714,7 @@ export async function loadDoctor(): Promise<{ name: string; patients: DoctorPati
 export interface SharedReport {
   id: string;
   title: string;
+  labName: string;
   date: string;
   displayDate: string;
   sealed: boolean;
@@ -442,6 +723,8 @@ export interface SharedReport {
 export interface PatientFile {
   name: string;
   accessUntil: string;
+  lastVisitAt: string | null;
+  newSinceLastVisit: number;
   rows: SheetRow[];
   reports: SharedReport[];
 }
@@ -453,13 +736,70 @@ export async function loadPatientFile(patientId: string): Promise<PatientFile> {
   const reports = docs
     .map((d) => {
       const date = d.doc_date ?? d.created_at;
-      return { id: d.id, title: d.title, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
+      return { id: d.id, title: d.title, labName: d.issuer_name ?? LAB_UNKNOWN, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
+  const titles = new Map(docs.map((d) => [d.id, d.title]));
+  const labs = new Map(docs.flatMap((d) => (d.issuer_name ? [[d.id, d.issuer_name] as const] : [])));
+  const rows = toSheet(summary, titles, labs);
+  await Promise.all(
+    rows.map(async (row) => {
+      if (row.count >= 2 && !row.significanceText) {
+        row.significance = await fetchSignificance(row.code, patientId, 'doctor');
+      }
+    })
+  );
   return {
     name: summary.full_name ?? 'Patient',
     accessUntil: summary.access_until,
-    rows: toSheet(summary, new Map(docs.map((d) => [d.id, d.title]))),
+    lastVisitAt: summary.last_visit_at ?? null,
+    newSinceLastVisit: summary.new_since_last_visit ?? rows.length,
+    rows,
     reports,
   };
+}
+
+export interface ApiCompareRow {
+  analyte_code: string;
+  unit: string;
+  a_value: number;
+  b_value: number;
+  a_flag: string | null;
+  b_flag: string | null;
+  delta: number;
+  direction: string;
+}
+
+export interface ApiCompare {
+  a: string;
+  b: string;
+  same_lab: boolean | null;
+  rows: ApiCompareRow[];
+  only_in_a: string[];
+  only_in_b: string[];
+}
+
+export function compareReports(aId: string, bId: string, as: Role = 'patient'): Promise<ApiCompare> {
+  return call<ApiCompare>(`/analytics/compare?a=${encodeURIComponent(aId)}&b=${encodeURIComponent(bId)}`, {}, as);
+}
+
+export interface ApiAssistantSentence {
+  text: string;
+  cites: string[];
+}
+
+export interface ApiAssistantAnswer {
+  answer: ApiAssistantSentence[];
+  follow_ups: string[];
+  refusal: { kind: string; text: string } | null;
+  urgency: { kind: string; text: string; numbers: string[] } | null;
+  scope_note: string;
+  mode: string;
+}
+
+export function askAssistant(question: string, lang?: 'en' | 'hi'): Promise<ApiAssistantAnswer> {
+  return call<ApiAssistantAnswer>('/assistant/query', {
+    method: 'POST',
+    ...json({ question: question.trim(), ...(lang ? { lang } : {}) }),
+  });
 }

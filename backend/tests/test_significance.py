@@ -45,7 +45,8 @@ async def test_last_two_results_by_default_with_patient_wording(client):
     assert (body["from"]["value"], body["to"]["value"]) == (8.1, 7.4)
     assert (body["from"]["document_id"], body["to"]["document_id"]) == (march, sept)
     assert body["pct_change"] == -8.6 and body["verdict"] == "exceeds_rcv_down"
-    assert body["rcv"]["z"] == 1.96 and body["rcv"]["cv_i_source"].startswith("demo")
+    assert body["rcv"]["z"] == 1.96 and "EFLM" in body["rcv"]["cv_i_source"]
+    assert body["personal_baseline"] is None  # < 3 confirmed values
     assert body["comparability"] == {"same_unit": True, "same_lab": None}  # lab identity is not stored yet
     assert body["text"] == "This change is bigger than normal day-to-day variation."
     for word in ("better", "worse", "improv"):
@@ -91,3 +92,23 @@ async def test_chosen_observations_and_refusals(client):
 def test_every_test_with_variation_data_has_a_source():
     for analyte in BY_CODE.values():
         assert (analyte.cv_i is None) == (analyte.cv_a is None)
+        if analyte.cv_i is not None:
+            assert analyte.cv_i_source and "EFLM" in analyte.cv_i_source
+            assert analyte.cv_a_source
+
+
+async def test_personal_baseline_activates_with_three_confirmed_values(client):
+    asha = make_token()
+    await report(client, asha, MARCH, "2026-03-12")
+    await report(client, asha, SEPT, "2026-09-04")
+    # 2 values -> no personal baseline yet.
+    s2 = (await client.get("/api/v1/analytics/series", params={"analyte": "hba1c"}, headers=auth(asha))).json()
+    assert s2["personal_baseline"] is None
+
+    # 3rd confirmed value -> personal baseline computed.
+    await report(client, asha, make_pdf(["HbA1c 7.3 % < 7.0"]), "2026-11-01")
+    s3 = (await client.get("/api/v1/analytics/series", params={"analyte": "hba1c"}, headers=auth(asha))).json()
+    pb = s3["personal_baseline"]
+    assert pb is not None and pb["count"] == 3 and pb["median"] == 7.4
+    sig3 = (await significance(client, asha)).json()
+    assert sig3["personal_baseline"]["count"] == 3

@@ -4,10 +4,13 @@ InvalidTag instead of returning garbage."""
 
 import base64
 import os
+import uuid
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.db.models import User, UserKey
 
 IV_BYTES = 12
 
@@ -41,3 +44,25 @@ def master_kek() -> bytes:
     if len(key) != 32:
         raise RuntimeError("MASTER_KEK must be 32 bytes, base64-encoded")
     return key
+
+
+async def get_patient_kek(db: AsyncSession, patient_id: uuid.UUID) -> bytes:
+    """Unwrap the per-patient KEK using MASTER_KEK; raises if missing or shredded."""
+    row = await db.get(UserKey, patient_id)
+    if row is None:
+        raise RuntimeError("Patient key is missing or has been destroyed")
+    return unwrap_key(master_kek(), row.kek_enc)
+
+
+async def ensure_patient_kek(db: AsyncSession, patient_id: uuid.UUID) -> bytes:
+    """Return the patient's KEK, creating and wrapping a fresh 256-bit key on first use."""
+    user = await db.get(User, patient_id)
+    if user is not None and user.deleted_at is not None:
+        raise RuntimeError("Cannot issue key for a deleted account")
+    row = await db.get(UserKey, patient_id)
+    if row is not None:
+        return unwrap_key(master_kek(), row.kek_enc)
+    kek = generate_key()
+    db.add(UserKey(user_id=patient_id, kek_enc=wrap_key(master_kek(), kek)))
+    await db.flush()
+    return kek

@@ -80,9 +80,18 @@ export interface ReviewItem {
   corrected: boolean;
 }
 
+export type TrustState = 'lab_signed' | 'unchanged_since_upload' | 'signs_of_editing' | 'pending';
+
+export interface ForensicSignal {
+  code: string;
+  label: string;
+  evidence: Record<string, unknown>;
+}
+
 export interface LabReport {
   id: string;
   title: string;
+  category?: string;
   date: string;
   displayDate: string;
   labName: string;
@@ -91,6 +100,9 @@ export interface LabReport {
   keyBiomarkers: LabResultItem[];
   /** True only when the issuing lab's signature and the on-chain commitment were checked. */
   verifiedAuthentic: boolean;
+  /** B3 3-state trust ladder (absent on static landing/mock specimens). */
+  trustState?: TrustState;
+  forensicSignals?: ForensicSignal[];
   /** Absent until the report has been anchored. */
   receipt?: CryptographicReceipt;
   /** Live data only: values waiting to be checked and confirmed; absent once sealed. */
@@ -104,6 +116,19 @@ export interface AuditEntry {
   actor: string;
 }
 
+export interface AccessAnomaly {
+  code: string;
+  label: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface AccessNotificationItem {
+  id: string;
+  channel: string;
+  message: string;
+  sentAt: string;
+}
+
 export interface DoctorAccess {
   doctorName: string;
   title: string;
@@ -114,4 +139,8 @@ export interface DoctorAccess {
   daysRemaining: number;
   active: boolean;
   auditLog: AuditEntry[];
+  chainIntact?: boolean;
+  anchorIntact?: boolean | null;
+  notifications?: AccessNotificationItem[];
+  anomalies?: AccessAnomaly[];
 }

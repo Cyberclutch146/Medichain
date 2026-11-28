@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ReportList } from './ReportList';
 import { MOCK_REPORTS } from '../data/mockData';
 import type { LabReport } from '../types';
@@ -35,8 +35,17 @@ describe('ReportList', () => {
     expect(screen.queryByText(/0 reports stored/)).toBeNull();
   });
 
+  it('calls onDeleteReport when the cross button is clicked without opening the report', () => {
+    const onSelect = vi.fn();
+    const onDelete = vi.fn();
+    render(<ReportList reports={[MOCK_REPORTS[0]]} onSelectReport={onSelect} onDeleteReport={onDelete} />);
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${MOCK_REPORTS[0].title}` }));
+    expect(onDelete).toHaveBeenCalledWith(MOCK_REPORTS[0]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('has no axe violations', async () => {
-    const { container } = render(<ReportList reports={MOCK_REPORTS} onSelectReport={() => {}} />);
+    const { container } = render(<ReportList reports={MOCK_REPORTS} onSelectReport={() => {}} onDeleteReport={() => {}} />);
     expect(await axeViolations(container)).toEqual([]);
   });
 });

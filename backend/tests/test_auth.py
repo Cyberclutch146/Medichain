@@ -92,3 +92,10 @@ async def test_request_id_is_echoed(client):
     r = await client.get("/api/v1/me", headers={"X-Request-ID": "req-123"})
     assert r.headers["X-Request-ID"] == "req-123"
     assert r.json()["error"]["request_id"] == "req-123"
+
+
+async def test_exchange_syncs_phone_claim_from_phone_otp(client):
+    sub = str(uuid.uuid4())
+    r = await client.post("/api/v1/auth/session/exchange", headers=auth(make_token(sub, email=None, phone="+919876543210")))
+    assert r.status_code == 200
+    assert r.json()["phone"] == "+919876543210"

@@ -33,4 +33,24 @@ describe('HeroTrajectory', () => {
     const { container } = render(<HeroTrajectory points={HBA1C_TRAJECTORY} />);
     expect(await axeViolations(container)).toEqual([]);
   });
+
+  it('shows the RCV significance headline and personal baseline when provided', () => {
+    render(
+      <HeroTrajectory
+        points={HBA1C_TRAJECTORY}
+        significance={{
+          analyte: 'hba1c',
+          pct_change: -8.6,
+          verdict: 'exceeds_rcv_down',
+          comparability: { same_unit: true, same_lab: false },
+          text: 'This change is bigger than normal day-to-day variation.',
+          rcv: { method: 'symmetric', z: 1.96, up: 4.0, down: -4.0, cv_a: 0.8, cv_i: 1.2, cv_i_source: 'EFLM' },
+          personal_baseline: { count: 3, median: 7.4, spread: 0.5, band_low: 6.15, band_high: 8.65, outside_usual_band: false },
+        }}
+      />
+    );
+    expect(screen.getByText(/bigger than normal day-to-day variation/i)).toBeTruthy();
+    expect(screen.getByText(/Different labs/)).toBeTruthy();
+    expect(screen.getByText(/Usual band 6.15–8.65%/)).toBeTruthy();
+  });
 });

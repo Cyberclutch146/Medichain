@@ -149,3 +149,46 @@ def test_flags_compare_against_the_printed_range_only():
     assert extraction.flag_for(7.0, None, 7.0) == "high"  # HbA1c 7.0 is not "< 7.0"
     assert extraction.flag_for(60, 60, None) == "low"  # eGFR 60 is not "> 60"
     assert extraction.flag_for(99, 70, 99) == "normal" and extraction.flag_for(70, 70, 99) == "normal"
+
+
+async def test_expanded_panels_extract_with_loinc_ucum_and_eflm_cvs(client):
+    asha = make_token()
+    pdf = make_pdf(
+        [
+            "Comprehensive Health Check",
+            "Hemoglobin 13.2 g/dL 12.0 - 15.5",
+            "WBC Count 6.4 10*3/uL 4.0 - 11.0",
+            "Platelet Count 240 K/uL 150 - 450",
+            "ALT 28 U/L 7 - 56",
+            "AST 24 IU/L 10 - 40",
+            "Total Bilirubin 0.8 mg/dL 0.2 - 1.2",
+            "Blood Urea Nitrogen 14 mg/dL 7 - 20",
+            "Uric Acid 5.1 mg/dL 3.5 - 7.2",
+            "TSH 2.4 mIU/L 0.4 - 4.2",
+            "Free T4 1.1 ng/dL 0.8 - 1.8",
+            "Urine ACR 18 mg/g < 30",
+        ]
+    )
+    doc = await upload_report(client, asha, pdf)
+    body = (await extracted(client, asha, doc["id"])).json()
+    by_code = {o["analyte_code"]: o for o in body["observations"]}
+    assert {
+        "hemoglobin",
+        "wbc",
+        "platelets",
+        "alt",
+        "ast",
+        "bilirubin_total",
+        "bun",
+        "uric_acid",
+        "tsh",
+        "ft4",
+        "urine_acr",
+    }.issubset(set(by_code))
+    assert by_code["hemoglobin"]["loinc_code"] == "718-7"
+    assert by_code["tsh"]["unit"] == "uIU/mL"
+    assert by_code["tsh"]["ucum_unit"] == "u[IU]/mL"
+    assert by_code["wbc"]["unit"] == "10^3/uL"
+    assert by_code["platelets"]["ucum_unit"] == "10*3/uL"
+    assert by_code["urine_acr"]["loinc_code"] == "14959-1"
+    assert all(not o["needs_review"] for o in body["observations"])

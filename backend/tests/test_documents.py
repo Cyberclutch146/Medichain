@@ -126,3 +126,20 @@ async def test_no_phi_reaches_the_logs(client, caplog):
     await upload(client, asha, data=b"not a report", title="Asha Sharma bad upload")  # an error path too
     for secret in ("Asha Sharma", "asha.sharma@example.com", "HbA1c 7.4", "Glycemic panel, synthetic"):
         assert secret not in caplog.text
+
+
+async def test_patient_can_delete_own_document_and_strangers_cannot(client):
+    asha, ravi = make_token(), make_token()
+    doc = (await upload(client, asha, data=PNG, name="wrong.png", title="Wrong upload")).json()
+    doc_id = doc["id"]
+    assert list(Path(get_settings().storage_dir).rglob(doc_id))
+
+    assert (await client.delete(f"/api/v1/documents/{doc_id}", headers=auth(ravi))).status_code == 404
+    assert (await client.delete(f"/api/v1/documents/{doc_id}", headers=auth(make_token(role="doctor")))).status_code == 404
+
+    deleted = await client.delete(f"/api/v1/documents/{doc_id}", headers=auth(asha))
+    assert deleted.status_code == 204
+    assert not list(Path(get_settings().storage_dir).rglob(doc_id))
+    assert (await client.get(f"/api/v1/documents/{doc_id}", headers=auth(asha))).status_code == 404
+    mine = (await client.get("/api/v1/documents", headers=auth(asha))).json()
+    assert all(d["id"] != doc_id for d in mine)

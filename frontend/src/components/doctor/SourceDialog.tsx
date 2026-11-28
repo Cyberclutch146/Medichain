@@ -31,7 +31,10 @@ export function SourceDialog({ source, load, onClose }: { source: SheetSource | 
               <h2 id="source-title" className="mk-display text-[1.625rem] leading-tight tracking-[-0.015em]">
                 {source.title}
               </h2>
-              <p className="mk-caption mk-num text-muted">Page {source.page}</p>
+              <p className="mk-caption mk-num text-muted">
+                Page {source.page}
+                {source.bbox && source.bbox.length === 4 ? ' · Highlighted source region' : ''}
+              </p>
             </div>
             <button
               type="button"
@@ -42,7 +45,14 @@ export function SourceDialog({ source, load, onClose }: { source: SheetSource | 
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-          <OriginalFile key={source.documentId} documentId={source.documentId} title={source.title} page={source.page} load={load} />
+          <OriginalFile
+            key={`${source.documentId}-${source.page}`}
+            documentId={source.documentId}
+            title={source.title}
+            page={source.page}
+            bbox={source.bbox}
+            load={load}
+          />
         </>
       )}
     </dialog>
