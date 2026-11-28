@@ -16,18 +16,20 @@ pytestmark = pytest.mark.anyio
 
 async def test_twilio_phone_otp_send_verify_and_exchange_session(client, monkeypatch):
     monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC_TEST_SID")
-    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "test_auth_token")
+    monkeypatch.setenv("TWILIO_API_KEY_SID", "SK_TEST_KEY")
+    monkeypatch.setenv("TWILIO_API_KEY_SECRET", "test_api_key_secret")
     monkeypatch.setenv("TWILIO_FROM_NUMBER", "+17372212163")
     monkeypatch.setenv("PHONE_OTP_SECRET", "test-phone-otp-hmac-and-jwt-secret-key-32")
     get_settings.cache_clear()
 
     sent_payloads: list[dict] = []
 
-    async def fake_twilio_send(*, account_sid: str, auth_token: str, from_number: str, to_number: str, body: str) -> None:
+    async def fake_twilio_send(*, account_sid: str, auth_user: str, auth_secret: str, from_number: str, to_number: str, body: str) -> None:
         sent_payloads.append(
             {
                 "account_sid": account_sid,
-                "auth_token": auth_token,
+                "auth_user": auth_user,
+                "auth_secret": auth_secret,
                 "from_number": from_number,
                 "to_number": to_number,
                 "body": body,
@@ -48,6 +50,8 @@ async def test_twilio_phone_otp_send_verify_and_exchange_session(client, monkeyp
         assert len(sent_payloads) == 1
         sms = sent_payloads[0]
         assert sms["account_sid"] == "AC_TEST_SID"
+        assert sms["auth_user"] == "SK_TEST_KEY"
+        assert sms["auth_secret"] == "test_api_key_secret"
         assert sms["from_number"] == "+17372212163"
         assert sms["to_number"] == "+917439033504"
         assert "medichain verification otp" in sms["body"].lower()
@@ -82,6 +86,6 @@ async def test_twilio_phone_otp_send_verify_and_exchange_session(client, monkeyp
         replay = await client.post("/api/v1/auth/phone/verify", json={"phone": "+917439033504", "code": otp})
         assert replay.status_code == 401
     finally:
-        for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "PHONE_OTP_SECRET"):
+        for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_FROM_NUMBER", "PHONE_OTP_SECRET"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()

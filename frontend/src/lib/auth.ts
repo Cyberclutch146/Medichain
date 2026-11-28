@@ -21,7 +21,7 @@ export const DEV_LOGIN_ENABLED = process.env.NEXT_PUBLIC_DEV_LOGIN === 'true';
 const PHONE_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
 
 export function isTwilioPhoneOtpEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_PHONE_OTP_PROVIDER === 'twilio';
+  return process.env.NEXT_PUBLIC_PHONE_OTP_PROVIDER !== 'firebase';
 }
 
 const TOKEN_KEY = (role: AuthRole) => `medichain_token_${role}`;

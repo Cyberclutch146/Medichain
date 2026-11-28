@@ -40,7 +40,8 @@ def _otp_hash(secret: str, phone: str, otp: str) -> str:
 async def _post_twilio_message(
     *,
     account_sid: str,
-    auth_token: str,
+    auth_user: str,
+    auth_secret: str,
     from_number: str,
     to_number: str,
     body: str,
@@ -49,7 +50,7 @@ async def _post_twilio_message(
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post(
             url,
-            auth=(account_sid, auth_token),
+            auth=(auth_user, auth_secret),
             data={"To": to_number, "From": from_number, "Body": body},
         )
         if resp.status_code >= 400:
@@ -93,8 +94,13 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
 
     settings = get_settings()
     secret = phone_otp_signing_secret(settings)
-    if not (settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number and secret):
+    has_api_key = bool(settings.twilio_api_key_sid and settings.twilio_api_key_secret)
+    has_auth_token = bool(settings.twilio_auth_token)
+    if not (settings.twilio_account_sid and (has_api_key or has_auth_token) and settings.twilio_from_number and secret):
         raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
+
+    auth_user = settings.twilio_api_key_sid if has_api_key else settings.twilio_account_sid
+    auth_secret = settings.twilio_api_key_secret if has_api_key else settings.twilio_auth_token
 
     otp = f"{secrets.randbelow(900000) + 100000}"
     now = policy.now()
@@ -113,13 +119,28 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
     await db.flush()
 
     sms_text = f"This is your MediChain verification OTP: {otp}. Don't share with anyone."
-    await _post_twilio_message(
-        account_sid=settings.twilio_account_sid,
-        auth_token=settings.twilio_auth_token,
-        from_number=settings.twilio_from_number,
-        to_number=phone,
-        body=sms_text,
-    )
+    try:
+        await _post_twilio_message(
+            account_sid=settings.twilio_account_sid,
+            auth_user=auth_user,
+            auth_secret=auth_secret,
+            from_number=settings.twilio_from_number,
+            to_number=phone,
+            body=sms_text,
+        )
+    except HTTPException as exc:
+        detail_low = str(exc.detail).lower()
+        if has_api_key and has_auth_token and ("auth" in detail_low or "401" in detail_low):
+            await _post_twilio_message(
+                account_sid=settings.twilio_account_sid,
+                auth_user=settings.twilio_account_sid,
+                auth_secret=settings.twilio_auth_token,
+                from_number=settings.twilio_from_number,
+                to_number=phone,
+                body=sms_text,
+            )
+        else:
+            raise
     await db.commit()
     return PhoneSendOut(sent=True, phone=phone, expires_in_seconds=OTP_TTL_SECONDS)
 

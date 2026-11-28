@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     firebase_project_id: str | None = None
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None
+    twilio_api_key_sid: str | None = None
+    twilio_api_key_secret: str | None = None
     twilio_from_number: str | None = None
     phone_otp_secret: str | None = None
     cors_origins: list[str] = ["http://localhost:3000"]
