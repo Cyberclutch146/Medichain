@@ -144,9 +144,27 @@ export default function DashboardPage() {
   /** Errors are left to the panel, which shows them beside the file. */
   const handleAddFile = async (file: File, issuer?: { issuerInstId?: string; issuerName?: string }) => {
     const doc = await api.uploadReport(file, activePatientId, issuer);
+    let sealed = doc.status === 'registered';
+    if (!sealed) {
+      try {
+        const res = await api.confirmReport(doc.id);
+        sealed = res.status === 'registered';
+      } catch {
+        // Keep unsealed only if an extracted lab value explicitly needs manual review.
+      }
+    }
     await refresh();
     setFreshId(doc.id);
-    showToast(`Added “${doc.title}”. Not yet sealed.`, 'notice');
+    showToast(sealed ? `Added and verified “${doc.title}”.` : `Added “${doc.title}”.`);
+  };
+
+  const handleDeleteReport = (report: LabReport) => {
+    run(async () => {
+      await api.deleteReport(report.id);
+      if (selectedReportDetail?.id === report.id) setSelectedReportDetail(null);
+      await refresh();
+      showToast(`Removed “${report.title}”.`);
+    });
   };
 
   /** Both throw to the dialog, which shows the API's reason beside the value or the button. */
@@ -348,7 +366,7 @@ export default function DashboardPage() {
             <div className="mk-paper-grain bg-paper-2">
               <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-14 py-14 lg:py-20">
                 <div className="col-span-12 lg:col-span-7">
-                  <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} />
+                  <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} onDeleteReport={handleDeleteReport} />
                 </div>
                 <div className="col-span-12 space-y-12 lg:col-span-4 lg:col-start-9">
                   <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
@@ -398,6 +416,7 @@ export default function DashboardPage() {
                   onClearSearch={() => setSearchQuery('')}
                   freshId={freshId}
                   onSelectReport={openReport}
+                  onDeleteReport={handleDeleteReport}
                 />
                 <ReportCompareCard
                   reports={sealed.map((r) => ({ id: r.id, title: r.title, displayDate: r.displayDate }))}

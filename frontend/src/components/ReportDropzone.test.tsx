@@ -25,7 +25,7 @@ describe('ReportDropzone', () => {
     dropOn([file('panel.pdf', 'application/pdf')]);
     expect(onAddFile).toHaveBeenCalledTimes(1);
     expect(onAddFile.mock.calls[0][0].name).toBe('panel.pdf');
-    expect(await screen.findByText(/not verified yet/)).toBeTruthy();
+    expect(await screen.findByText(/verified and saved/i)).toBeTruthy();
   });
 
   it('shows why an upload failed', async () => {

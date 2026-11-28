@@ -51,10 +51,16 @@ class Settings(BaseSettings):
     ai_endpoint_url: str | None = None
     ai_api_key: str | None = None
 
-    # Upload document classifier gate: accepts only medical prescriptions or diagnostic lab reports.
+    # Upload document classifier gate: accepts lab reports, medical prescriptions, or medicine receipts.
     document_classifier_enabled: bool = False
     gemini_api_key: str | None = None
     gemini_classifier_model: str = "gemini-3-flash-preview"
+
+    # OpenRouter LLM integration for "Ask your record" assistant:
+    openrouter_api_key: str | None = None
+    openrouter_model: str = "nvidia/nemotron-3.5-lightning:free"
+    openrouter_vision_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
 
 @lru_cache

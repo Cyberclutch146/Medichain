@@ -84,7 +84,7 @@ export function PatientAssistantCard({ language = 'en', onAsk }: PatientAssistan
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={language === 'hi' ? 'जैसे: मेरा HbA1c कितना है?' : 'Ask about HbA1c, creatinine, or changes…'}
+            placeholder={language === 'hi' ? 'जैसे: मेरी रिपोर्ट या HbA1c के बारे में पूछें…' : 'Ask about your reports, lab values, or changes…'}
             className="min-h-[44px] flex-1 rounded-[3px] border border-rule-strong/50 bg-surface px-3.5 text-[0.9375rem] text-ink placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
           />
           <button type="submit" disabled={busy} className="mk-btn mk-btn--dark min-h-[44px]">
@@ -161,7 +161,7 @@ export function PatientAssistantCard({ language = 'en', onAsk }: PatientAssistan
         <ul className="mt-4 space-y-2 rounded-[3px] border border-rule-warm bg-white p-4">
           {result.answer.map((s, idx) => (
             <li key={idx} className="text-[0.9375rem] leading-relaxed text-ink">
-              <p>{s.text}</p>
+              <p className="whitespace-pre-line">{s.text}</p>
               {s.cites.length > 0 && (
                 <p className="mk-caption mt-0.5 text-verdigris-deep">
                   Based on {s.cites.length} confirmed {s.cites.length === 1 ? 'result' : 'results'} in your reports

@@ -1,4 +1,4 @@
-"""Strict medical document verification on upload: accepts only medical prescriptions or lab reports."""
+"""Strict medical document verification on upload: accepts lab reports, prescriptions, or medicine receipts."""
 
 from __future__ import annotations
 
@@ -15,20 +15,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.gateway import GatewayBlockedError, TransportFn, invoke_model
 
+ALLOWED_DOCUMENT_TYPES = frozenset({"lab_report", "prescription", "medicine_receipt"})
+
 PROMPT = (
-    "You are a strict medical prescription gatekeeper. "
-    "Examine the uploaded image or PDF and decide ONLY whether it is a genuine medical prescription "
-    "(a doctor's Rx / clinical prescription sheet with prescribed medicines, dosage/regimen, or doctor/clinic signature).\n"
-    "Reject EVERY other file or image: lab reports, blood test tables, web screenshots, search results, "
-    "random photos, selfies, receipts, invoices, ID cards, blank images, or non-prescription documents.\n"
-    'Respond strictly in JSON: {"is_prescription": true|false, "document_type": "prescription"|"other", "reason": "short one-sentence reason"}'
+    "You are a strict medical document gatekeeper. "
+    "Examine the uploaded image or PDF and classify it into ONE of these accepted medical categories:\n"
+    '1. "prescription": Medical prescriptions (a doctor\'s Rx / clinical prescription sheet, clinic letterhead, Rx symbol, prescribed medicines, dosage/regimen like Tab/Cap/Syp/1-0-1, or doctor signature — even if it also advises lab tests like CBC or KFT, it is still a "prescription" unless it contains actual lab test results).\n'
+    '2. "lab_report": Diagnostic or laboratory test reports containing measured test results, values, units, or reference ranges (blood/urine/stool/pathology tests, KFT, LFT, CBC, HbA1c, lipid profile, radiology/imaging reports).\n'
+    '3. "medicine_receipt": Pharmacy or medicine purchase receipts/bills (chemist cash memo, pharmacy invoice, or medicine bill listing dispensed medications/drugs, batch/MRP/quantity).\n'
+    'Reject EVERY other file or image as "other": random photos, selfies, nature/food/object pictures, '
+    "browser or app screenshots, search results, non-medical receipts/invoices (grocery, restaurant, electronics, travel), "
+    "ID cards, blank images, or non-medical documents.\n"
+    'Respond strictly in JSON: {"is_medical_document": true|false, "document_type": "lab_report"|"prescription"|"medicine_receipt"|"other", "reason": "short one-sentence reason"}'
 )
 
 
 @dataclass(frozen=True)
 class DocumentClassification:
     is_medical_document: bool
-    document_type: str  # "prescription" | "other"
+    document_type: str  # "lab_report" | "prescription" | "medicine_receipt" | "other"
     reason: str
 
 
@@ -107,7 +112,7 @@ async def verify_medical_document(
     transport: TransportFn | None = None,
     settings: Settings | None = None,
 ) -> DocumentClassification | None:
-    """When `document_classifier_enabled` is true, require file to be a medical prescription or lab report."""
+    """When `document_classifier_enabled` is true, require file to be a lab report, prescription, or medicine receipt."""
     cfg = settings or get_settings()
     if not cfg.document_classifier_enabled:
         return None
@@ -125,7 +130,7 @@ async def verify_medical_document(
         res = await invoke_model(
             db,
             purpose="document_classify",
-            prompt_version="doc-classify-v1",
+            prompt_version="doc-classify-v2",
             payload=payload,
             data_class="phi",
             transport=fn,
@@ -140,17 +145,20 @@ async def verify_medical_document(
         await db.commit()
         raise HTTPException(
             503,
-            "Could not verify whether this file is a medical prescription right now. Please try again.",
+            "Could not verify whether this file is a valid medical document right now. Please try again.",
         ) from None
 
     out = res.output
     doc_type = str(out.get("document_type") or "other").strip().lower()
-    is_rx = bool(out.get("is_prescription")) and doc_type == "prescription"
+    raw_flag = out.get("is_medical_document")
+    if raw_flag is None:
+        raw_flag = out.get("is_prescription")
+    is_allowed = bool(raw_flag) and doc_type in ALLOWED_DOCUMENT_TYPES
     reason = str(out.get("reason") or "").strip()
 
-    if not is_rx:
+    if not is_allowed:
         await db.commit()
-        detail = f"Only medical prescriptions are accepted. {reason}".strip()
+        detail = f"Only lab reports, medical prescriptions, and medicine receipts are accepted. {reason}".strip()
         raise HTTPException(422, detail)
 
-    return DocumentClassification(is_medical_document=True, document_type="prescription", reason=reason)
+    return DocumentClassification(is_medical_document=True, document_type=doc_type, reason=reason)

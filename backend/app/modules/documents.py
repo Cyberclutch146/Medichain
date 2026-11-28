@@ -8,7 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -16,7 +16,7 @@ from app.core import crypto, storage
 from app.core.config import get_settings
 from app.core.policy import aware, readable_document, resolve_patient_target
 from app.core.security import current_user, require_role
-from app.db.models import Document, Institution, User
+from app.db.models import ChainRegistration, ConsentDocument, Document, Institution, Observation, ObservationRevision, User
 from app.db.session import get_session
 from app.modules import audit, classifier, extraction, forensics, ocr
 from app.modules.institutions import resolve_institution
@@ -178,6 +178,38 @@ async def upload_document(
     await db.commit()
     await db.refresh(document)
     return await doc_out(db, document)
+
+
+@router.delete("/{document_id}", status_code=204)
+async def delete_document(
+    document_id: uuid.UUID,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> Response:
+    document, consent_id = await readable_document(db, user, document_id)
+    if consent_id is not None:
+        raise HTTPException(403, "Only the patient or a managing caregiver can delete this report")
+    _, on_behalf = await resolve_patient_target(db, user, document.patient_id, require_manage=True)
+
+    obs_ids = select(Observation.id).where(Observation.document_id == document.id)
+    await db.execute(delete(ObservationRevision).where(ObservationRevision.observation_id.in_(obs_ids)))
+    await db.execute(delete(Observation).where(Observation.document_id == document.id))
+    await db.execute(delete(ChainRegistration).where(ChainRegistration.document_id == document.id))
+    await db.execute(delete(ConsentDocument).where(ConsentDocument.document_id == document.id))
+    storage_key = document.storage_key
+    patient_id = document.patient_id
+    await db.delete(document)
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=patient_id,
+        document_id=document_id,
+        action="delete",
+        on_behalf_of=patient_id if on_behalf else None,
+    )
+    await db.commit()
+    await storage.delete(storage_key)
+    return Response(status_code=204)
 
 
 @router.patch("/{document_id}/issuer", response_model=DocumentOut)

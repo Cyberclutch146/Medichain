@@ -95,7 +95,7 @@ export function ReportDropzone({ onAddFile, institutions = [] }: ReportDropzoneP
         Add a report
       </h2>
       <p id={hintId} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-950/75 [text-wrap:pretty]">
-        PDF, PNG or JPEG up to 15 MB. A new report isn’t sealed until its values are confirmed.
+        Lab reports, prescriptions, or medicine receipts (PDF, PNG or JPEG up to 15 MB). Verified automatically on upload.
       </p>
 
       <div className="mt-4">
@@ -155,7 +155,7 @@ export function ReportDropzone({ onAddFile, institutions = [] }: ReportDropzoneP
       )}
       {!error && lastAdded && (
         <p key={lastAdded} className="mc-swap mt-5 text-[0.9375rem] text-ink">
-          <strong className="font-medium">{lastAdded}</strong> is in your vault, not verified yet.
+          <strong className="font-medium">{lastAdded}</strong> is verified and saved in your vault.
         </p>
       )}
     </section>

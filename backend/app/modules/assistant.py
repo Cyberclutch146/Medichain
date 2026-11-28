@@ -6,17 +6,29 @@ few question types are answered from the patient's confirmed values, every sente
 shortcut: keyword rules, not an LLM planner; questions outside the canned types get a polite
 "outside scope" with examples. Upgrade with the model gateway, `model_runs` and a gold set (R5, R8)."""
 
+import base64
+import io
+import json
+import os
 import re
 import uuid
 from datetime import UTC, date, datetime
+from typing import Any
 
-from fastapi import APIRouter, Depends
+import pdfplumber
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
+from app.core import crypto, storage
+from app.core.config import Settings, get_settings
+from app.core.gateway import GatewayBlockedError, TransportFn, invoke_model
+from app.core.openrouter import OpenRouterError, chat_completion
 from app.core.policy import aware, readable_scope
 from app.core.security import require_role
-from app.db.models import Observation, User
+from app.db.models import Document, Observation, User
 from app.db.session import get_session
 from app.modules import audit
 from app.modules.analytics import PATIENT_TEXT, confirmed, pct_change, rcv, verdict
@@ -215,6 +227,142 @@ def _about_all(by_test: dict[str, list[Observation]], since: date | None, lang: 
     return out
 
 
+def _pdf_text(data: bytes, limit: int = 6000) -> str:
+    try:
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            text = "\n".join((page.extract_text() or "").strip() for page in pdf.pages)
+            return text.strip()[:limit]
+    except Exception:
+        return ""
+
+
+async def _load_document_context(
+    db: AsyncSession,
+    patient_id: uuid.UUID,
+    docs: list[Document],
+    *,
+    max_docs: int = 4,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Decrypt up to `max_docs` recent files to supply PDF text and image attachments to OpenRouter."""
+    if not docs:
+        return [], []
+    try:
+        kek = await crypto.get_patient_kek(db, patient_id)
+    except Exception:
+        return [], []
+
+    pdf_snippets: list[str] = []
+    image_parts: list[dict[str, Any]] = []
+    for d in docs[:max_docs]:
+        try:
+            dek = crypto.unwrap_key(kek, d.enc_dek)
+            plaintext = crypto.decrypt(dek, await storage.get(d.storage_key), d.iv)
+        except Exception:
+            continue
+        if d.content_type == "application/pdf":
+            text = await run_in_threadpool(_pdf_text, plaintext)
+            if text:
+                pdf_snippets.append(f"Document '{d.title}' ({d.category}):\n{text}")
+        elif d.content_type in ("image/png", "image/jpeg"):
+            b64 = base64.b64encode(plaintext).decode("ascii")
+            image_parts.append({"type": "text", "text": f"Attached {d.category} image: {d.title}"})
+            image_parts.append({"type": "image_url", "image_url": {"url": f"data:{d.content_type};base64,{b64}"}})
+    return pdf_snippets, image_parts
+
+
+def _build_openrouter_messages(
+    *,
+    question: str,
+    lang: Language,
+    by_test: dict[str, list[Observation]],
+    docs: list[Document],
+    pdf_snippets: list[str] | None = None,
+    image_parts: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    obs_lines = []
+    for code, rows in by_test.items():
+        for o in rows:
+            obs_lines.append(
+                f"- id={o.id} test={BY_CODE[code].name} value={_value(o)} "
+                f"range={o.ref_text or 'none'} flag={o.flag or 'none'} date={_day(o.observed_at)}"
+            )
+    doc_lines = [
+        f"- title={d.title} category={d.category} date={d.doc_date.isoformat() if d.doc_date else 'unknown'} status={d.status}"
+        for d in docs
+    ]
+    system_prompt = (
+        "You are MediChain AI's patient record assistant ('Ask your record'). "
+        f"Respond in {'Hindi' if lang == 'hi' else 'English'}. "
+        "Read all attached report images, PDF text, and confirmed lab observations carefully. "
+        "When the patient asks for an overview, concept, or details of their uploaded reports, prescriptions, or medicine receipts, "
+        "give a thorough, well-structured explanation covering all visible test names, values, units, reference ranges, out-of-range flags, "
+        "prescribed items/dosages, or receipt items, plus a plain-language summary of what the report is measuring overall.\n"
+        "Strict rules:\n"
+        "- Never invent numbers, dates, or items not visible in the attached files or confirmed observations.\n"
+        "- Never diagnose conditions, prescribe medications, or suggest changing/stopping doses.\n"
+        "- When referencing a confirmed observation row with an `id=`, include its exact UUID in that sentence's `cites` list.\n"
+        'Respond strictly in JSON: {"sentences": [{"text": "...", "cites": ["<uuid>"]}], "follow_ups": ["..."]}'
+    )
+    context_sections = [
+        "Confirmed lab observations:\n" + ("\n".join(obs_lines) if obs_lines else "(none)"),
+        "Uploaded medical documents:\n" + ("\n".join(doc_lines) if doc_lines else "(none)"),
+    ]
+    if pdf_snippets:
+        context_sections.append("Extracted PDF contents:\n" + "\n\n".join(pdf_snippets))
+    context_sections.append(f"Patient question: {question}")
+    context_block = "\n\n".join(context_sections)
+
+    user_content: str | list[dict[str, Any]] = (
+        [{"type": "text", "text": context_block}, *image_parts] if image_parts else context_block
+    )
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_content},
+    ]
+
+
+def _default_openrouter_transport(cfg: Settings) -> TransportFn:
+    async def transport(payload: dict[str, Any]) -> dict[str, Any]:
+        return await chat_completion(
+            payload["messages"],
+            model=payload.get("model") or cfg.openrouter_model,
+            settings=cfg,
+        )
+
+    return transport
+
+
+def _parse_openrouter_answer(raw_text: str, valid_ids: set[uuid.UUID]) -> tuple[list[Sentence], list[str]]:
+    cleaned = raw_text.strip()
+    m = re.search(r"\{.*\}", cleaned, re.DOTALL)
+    if m:
+        try:
+            data = json.loads(m.group(0))
+            if isinstance(data, dict) and isinstance(data.get("sentences"), list):
+                sentences: list[Sentence] = []
+                for item in data["sentences"]:
+                    if not isinstance(item, dict):
+                        continue
+                    sentence_text = str(item.get("text") or "").strip()
+                    if not sentence_text:
+                        continue
+                    cites: list[uuid.UUID] = []
+                    for raw_cid in item.get("cites") or []:
+                        try:
+                            cid = uuid.UUID(str(raw_cid))
+                        except ValueError:
+                            continue
+                        if cid in valid_ids and cid not in cites:
+                            cites.append(cid)
+                    sentences.append(Sentence(text=sentence_text, cites=cites))
+                follow_ups = [str(f).strip() for f in (data.get("follow_ups") or []) if str(f).strip()][:3]
+                if sentences:
+                    return sentences, follow_ups
+        except ValueError:
+            pass
+    return [Sentence(text=cleaned, cites=[])], []
+
+
 @router.post("/query", response_model=AnswerOut)
 async def query(body: Question, user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)) -> AnswerOut:
     lang: Language = body.lang or await patient_language(db, user.id)
@@ -231,9 +379,9 @@ async def query(body: Question, user: User = Depends(require_role("patient")), d
 
     code = next((c for alias, c in ALIASES if re.search(rf"\b{re.escape(alias)}\b", text)), None)
     wants_change = any(w in text for w in CHANGE_WORDS) or ("बदलाव" in text or "बदला" in text)
-    if code is None and not wants_change:
-        msg = REFUSALS_HI["outside_scope"] if lang == "hi" else "I can answer questions about the test values in your reports."
-        return AnswerOut(refusal=Refusal(kind="outside_scope", text=msg), follow_ups=examples, scope_note=scope_note)
+
+    cfg = get_settings()
+    openrouter_key = (cfg.openrouter_api_key or os.getenv("OPENROUTER_API_KEY") or "").strip()
 
     # The scope comes from policy before any tool runs; the question can't name another patient (R6).
     doc_ids, consent_id = await readable_scope(db, user, user.id)
@@ -241,11 +389,55 @@ async def query(body: Question, user: User = Depends(require_role("patient")), d
     since = _since(text)
     if since:
         q = q.where(Observation.observed_at >= datetime.combine(since, datetime.min.time(), UTC))
-    if code:
-        q = q.where(Observation.analyte_code == code)
-    by_test: dict[str, list[Observation]] = {}
+    all_by_test: dict[str, list[Observation]] = {}
+    valid_ids: set[uuid.UUID] = set()
     for o in await db.scalars(q.order_by(Observation.observed_at, Observation.id)):
-        by_test.setdefault(o.analyte_code, []).append(o)
+        all_by_test.setdefault(o.analyte_code, []).append(o)
+        valid_ids.add(o.id)
+    by_test = ({code: all_by_test[code]} if code in all_by_test else {}) if code else all_by_test
+
+    if openrouter_key:
+        docs_q = select(Document).where(Document.patient_id == user.id)
+        if doc_ids is not None:
+            docs_q = docs_q.where(Document.id.in_(doc_ids))
+        docs = list((await db.scalars(docs_q.order_by(Document.created_at.desc()))).all())
+        pdf_snippets, image_parts = await _load_document_context(db, user.id, docs)
+        chosen_model = cfg.openrouter_vision_model if image_parts else cfg.openrouter_model
+        messages = _build_openrouter_messages(
+            question=body.question.strip(),
+            lang=lang,
+            by_test=all_by_test,
+            docs=docs,
+            pdf_snippets=pdf_snippets,
+            image_parts=image_parts,
+        )
+        try:
+            res = await invoke_model(
+                db,
+                purpose="assistant_chat",
+                prompt_version="openrouter-v2" if image_parts else "openrouter-v1",
+                payload={"messages": messages, "model": chosen_model},
+                data_class="phi",
+                transport=_default_openrouter_transport(cfg),
+                settings=cfg,
+            )
+            await audit.record(db, actor_id=user.id, patient_id=user.id, action="assistant_query", consent_id=consent_id)
+            await db.commit()
+            sentences, follow_ups = _parse_openrouter_answer(str(res.output.get("text") or ""), valid_ids)
+            return AnswerOut(answer=sentences, follow_ups=follow_ups, scope_note=scope_note, mode="openrouter")
+        except GatewayBlockedError:
+            if code is None and not wants_change:
+                await db.commit()
+                raise HTTPException(503, "AI gateway is not cleared for PHI routing.") from None
+        except OpenRouterError as exc:
+            if code is None and not wants_change:
+                await db.commit()
+                raise HTTPException(exc.status_code, str(exc)) from None
+
+    if code is None and not wants_change:
+        msg = REFUSALS_HI["outside_scope"] if lang == "hi" else "I can answer questions about the test values in your reports."
+        return AnswerOut(refusal=Refusal(kind="outside_scope", text=msg), follow_ups=examples, scope_note=scope_note)
+
     await audit.record(db, actor_id=user.id, patient_id=user.id, action="assistant_query", consent_id=consent_id)
     await db.commit()
 

@@ -331,6 +331,9 @@ def main() -> None:
     show_chain(api_json("/dev/token", {"as": "patient"})["access_token"])
 
     step(8, total, "Starting the frontend")
+    next_dir = FRONTEND / ".next"
+    if (next_dir / "BUILD_ID").exists() or (next_dir / "server" / "chunks").exists():
+        shutil.rmtree(next_dir, ignore_errors=True)
     web_env = {**os.environ, "NEXT_PUBLIC_API_URL": os.environ.get("NEXT_PUBLIC_API_URL", f"{API}/api/v1"), "FORCE_COLOR": "1"}
     # The repo's own Next, by path: `npm run dev` would fall back to any `next` in a parent folder.
     web = start("web", "magenta", [node, str(NEXT_BIN), "dev", "--port", str(WEB_PORT)], FRONTEND, web_env)

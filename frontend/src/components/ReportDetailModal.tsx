@@ -156,7 +156,7 @@ export function ReportDetailModal({
   if (report) lastReport.current = report;
   const shown = report ?? lastReport.current; // keep content during the exit transition
   const blockedId = useId();
-  const reviewing = Boolean(shown?.review && onConfirm && onCorrect);
+  const reviewing = Boolean(shown?.review?.length && onConfirm && onCorrect);
   const blocked = Boolean(shown?.review?.some((i) => i.needsReview));
   useEffect(() => setConfirmError(null), [shown?.id]);
 

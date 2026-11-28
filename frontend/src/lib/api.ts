@@ -20,6 +20,7 @@ const NETWORKS: Record<string, string> = { 'polygon-amoy': 'Polygon Amoy testnet
 export interface ApiDocument {
   id: string;
   title: string;
+  category?: string;
   doc_date: string | null;
   status: string;
   issuer_inst_id?: string | null;
@@ -240,6 +241,7 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
   return {
     id: doc.id,
     title: doc.title,
+    category: doc.category,
     date,
     displayDate: formatDay(date),
     labName: doc.issuer_name ?? LAB_UNKNOWN,
@@ -271,6 +273,7 @@ export function toTrajectory(series: ApiSeries, titles: Map<string, string>, lab
 const OWN_READS = new Set(['list', 'view', 'download', 'view_extraction', 'verify', 'view_series', 'compare', 'view_significance', 'assistant_query']);
 const ACTIONS: Record<string, (title?: string) => string> = {
   upload: (t) => (t ? `Added “${t}”` : 'Added a report'),
+  delete: (t) => (t ? `Removed “${t}”` : 'Removed a report'),
   confirm: (t) => (t ? `Confirmed and sealed “${t}”` : 'Confirmed and sealed a report'),
   consent_grant: () => 'Granted access',
   consent_revoke: () => 'Stopped access',
@@ -623,6 +626,10 @@ export function correctValue(observationId: string, value: number, unit: string)
 /** Confirms the values and seals the report; `registration_pending` when the chain is unreachable. */
 export function confirmReport(documentId: string): Promise<{ status: string }> {
   return call<{ status: string }>(`/documents/${documentId}/confirm`, { method: 'POST' });
+}
+
+export function deleteReport(documentId: string): Promise<void> {
+  return call<void>(`/documents/${documentId}`, { method: 'DELETE' });
 }
 
 export function grantAccess(doctorId: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {

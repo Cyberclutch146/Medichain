@@ -116,3 +116,90 @@ async def test_ordinary_questions_are_not_mistaken_for_refusals(client, asha):
     assert body["refusal"] is None and body["answer"][1]["text"].startswith("Before that, it was 8.1%")
     body = (await ask(client, asha["token"], "Is my sonography normal?")).json()
     assert body["refusal"]["kind"] == "outside_scope"  # not "other_person"
+
+
+async def test_openrouter_answers_with_citations_and_falls_back_or_errors_cleanly(client, asha, monkeypatch):
+    from app.core.config import get_settings
+    from app.core.openrouter import OpenRouterError
+    from app.modules import assistant
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-4o")
+    monkeypatch.setenv("AI_GATEWAY_PROVIDER", "vertex_gemini")
+    monkeypatch.setenv("AI_PROVIDER_TIER", "baa_enterprise")
+    get_settings.cache_clear()
+
+    async def fake_chat_ok(messages, *, model=None, temperature=0.2, settings=None):
+        assert model == "openai/gpt-4o"
+        assert any("HbA1c" in m["content"] for m in messages)
+        return {
+            "text": f'{{"sentences": [{{"text": "Your latest HbA1c is 7.4%.", "cites": ["{asha["sept"]["hba1c"]}", "not-a-uuid"]}}], "follow_ups": ["How did my creatinine change?"]}}',
+            "model": "openai/gpt-4o",
+            "tokens_in": 120,
+            "tokens_out": 24,
+        }
+
+    monkeypatch.setattr(assistant, "chat_completion", fake_chat_ok)
+    try:
+        res = await ask(client, asha["token"], "Summarize my latest HbA1c please")
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["mode"] == "openrouter"
+        assert body["answer"] == [{"text": "Your latest HbA1c is 7.4%.", "cites": [asha["sept"]["hba1c"]]}]
+        assert body["follow_ups"] == ["How did my creatinine change?"]
+
+        # OpenRouter failure on a rules-supported question falls back to deterministic rules:
+        async def fake_chat_fail(*_args, **_kwargs):
+            raise OpenRouterError("OpenRouter rate limit reached (429).", status_code=503)
+
+        monkeypatch.setattr(assistant, "chat_completion", fake_chat_fail)
+        fallback = await ask(client, asha["token"], "What is my latest A1c?")
+        assert fallback.status_code == 200
+        assert fallback.json()["mode"] == "rules"
+
+        # OpenRouter failure on an open-ended question returns a clean HTTP error:
+        err = await ask(client, asha["token"], "Give me a brief overview of my uploaded documents")
+        assert err.status_code == 503
+        assert "429" in err.json()["error"]["message"]
+    finally:
+        for k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "AI_GATEWAY_PROVIDER", "AI_PROVIDER_TIER"):
+            monkeypatch.delenv(k, raising=False)
+        get_settings.cache_clear()
+
+
+async def test_openrouter_attaches_uploaded_images_and_uses_vision_model(client, monkeypatch):
+    from app.core.config import get_settings
+    from app.modules import assistant
+    from .test_documents import PNG, upload
+
+    token = make_token()
+    await upload(client, token, data=PNG, name="cbc_report.png", title="CBC Report")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
+    monkeypatch.setenv("OPENROUTER_VISION_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+    monkeypatch.setenv("AI_GATEWAY_PROVIDER", "vertex_gemini")
+    monkeypatch.setenv("AI_PROVIDER_TIER", "baa_enterprise")
+    get_settings.cache_clear()
+
+    async def fake_vision(messages, *, model=None, temperature=0.2, settings=None):
+        assert model == "nvidia/nemotron-3.5-super-vl:free"
+        user_content = messages[1]["content"]
+        assert isinstance(user_content, list)
+        assert any(part.get("type") == "image_url" for part in user_content)
+        return {
+            "text": '{"sentences": [{"text": "Your CBC report shows Hemoglobin 12 g/dL (normal).", "cites": []}], "follow_ups": []}',
+            "model": model,
+            "tokens_in": 300,
+            "tokens_out": 20,
+        }
+
+    monkeypatch.setattr(assistant, "chat_completion", fake_vision)
+    try:
+        res = await ask(client, token, "give me a overview of my report")
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["mode"] == "openrouter"
+        assert "Hemoglobin 12 g/dL" in body["answer"][0]["text"]
+    finally:
+        for k in ("OPENROUTER_API_KEY", "OPENROUTER_VISION_MODEL", "AI_GATEWAY_PROVIDER", "AI_PROVIDER_TIER"):
+            monkeypatch.delenv(k, raising=False)
+        get_settings.cache_clear()

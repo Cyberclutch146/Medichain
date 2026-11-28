@@ -55,6 +55,7 @@ export interface ForensicSignal {
 export interface LabReport {
   id: string;
   title: string;
+  category?: string;
   date: string;
   displayDate: string;
   labName: string;
