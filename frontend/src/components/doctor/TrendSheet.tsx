@@ -73,6 +73,12 @@ export function TrendSheet({ rows, onOpenSource }: TrendSheetProps) {
                   <p className="mk-num text-[0.875rem] text-ink-950/80">
                     {row.change} since {row.previous.date}, from {row.previous.value} {row.unit}
                   </p>
+                  {row.significance && (
+                    <p className="mk-caption mt-0.5 text-ink-950/75">
+                      {row.significance.text}
+                      {row.significance.comparability.same_lab === false ? ' Different labs — compare with care.' : ''}
+                    </p>
+                  )}
                   {row.previous.corrected && <Corrected />}
                   <SourceLink row={row} value={row.previous} onOpen={onOpenSource} />
                 </div>

@@ -2,11 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { BiomarkerPoint } from '../types';
+import type { ApiSignificance } from '../lib/api';
 import { chartDomain } from '../lib/trend';
 import { SealMark } from './marketing/marks';
 
 interface HeroTrajectoryProps {
   points: BiomarkerPoint[];
+  significance?: ApiSignificance | null;
 }
 
 const TARGET = 7.0; // HbA1c target for managed type 2 diabetes, as printed on the lab reports
@@ -17,7 +19,7 @@ const PAD_BOTTOM = 18;
 // The dealt moment: the line draws, then the newest result seals. Once per page load (Plan 06, M6).
 let drawnThisLoad = false;
 
-export function HeroTrajectory({ points }: HeroTrajectoryProps) {
+export function HeroTrajectory({ points, significance = null }: HeroTrajectoryProps) {
   const [selectedIdx, setSelectedIdx] = useState(points.length - 1);
   const [draw] = useState(() => !drawnThisLoad);
   useEffect(() => {
@@ -53,9 +55,22 @@ export function HeroTrajectory({ points }: HeroTrajectoryProps) {
   return (
     <section aria-labelledby="trend-title">
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-ink pb-4">
-        <h2 id="trend-title" className="mk-display text-[clamp(1.625rem,2.6vw,2.25rem)] font-[400] leading-tight tracking-[-0.015em]">
-          HbA1c since {points[0].displayDate}
-        </h2>
+        <div>
+          <h2 id="trend-title" className="mk-display text-[clamp(1.625rem,2.6vw,2.25rem)] font-[400] leading-tight tracking-[-0.015em]">
+            HbA1c since {points[0].displayDate}
+          </h2>
+          {significance && (
+            <p className="mt-1.5 text-[0.9375rem] text-ink-950/80">
+              {significance.text}
+              {significance.comparability.same_lab === false && ' (Different labs — compare with care.)'}
+              {significance.personal_baseline && (
+                <span className="ml-2 text-muted">
+                  Usual band {significance.personal_baseline.band_low}–{significance.personal_baseline.band_high}%.
+                </span>
+              )}
+            </p>
+          )}
+        </div>
         <p key={current.date} className="mc-swap flex items-baseline gap-3" aria-live="polite">
           <span className="mk-display mk-num text-[2.25rem] leading-none tracking-[-0.02em]">
             {current.value.toFixed(1)}

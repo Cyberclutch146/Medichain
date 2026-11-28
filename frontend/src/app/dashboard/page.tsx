@@ -40,6 +40,7 @@ export default function DashboardPage() {
   const [enter, setEnter] = useState(true); // the masthead entrance plays once, on first load
   const [reports, setReports] = useState<LabReport[]>([]);
   const [trajectory, setTrajectory] = useState<BiomarkerPoint[]>([]);
+  const [significance, setSignificance] = useState<api.ApiSignificance | null>(null);
   const [firstName, setFirstName] = useState('');
   const [userName, setUserName] = useState('');
   const [consents, setConsents] = useState<api.ApiConsent[]>([]);
@@ -72,6 +73,7 @@ export default function DashboardPage() {
     ]);
     setReports(record.reports);
     setTrajectory(record.trajectory);
+    setSignificance(record.significance);
     setFirstName(record.firstName);
     setUserName(record.name);
     setProfile(record.profile);
@@ -288,6 +290,9 @@ export default function DashboardPage() {
                   ? `Same as ${first.displayDate}.`
                   : `${Math.abs(trend.delta).toFixed(1)} points ${trend.delta < 0 ? 'lower' : 'higher'} than ${first.displayDate}.`}
               </p>
+              {significance && (
+                <p className="mk-caption mt-1 text-verdigris-deep">{significance.text}</p>
+              )}
               {latestSealed && (
                 <figcaption className="mt-4 flex items-center gap-2.5 border-t border-dashed border-ink-950/25 pt-4 text-verdigris-deep">
                   <SealMark size={26} delay={enter ? 1250 : 0} animate={enter} />
@@ -322,7 +327,7 @@ export default function DashboardPage() {
           <>
             <div className="mk-paper-grain bg-paper">
               <div className="mk-container py-14 lg:py-20">
-                <HeroTrajectory points={trajectory} />
+                <HeroTrajectory points={trajectory} significance={significance} />
               </div>
             </div>
             <div className="mk-paper-grain bg-paper-2">
@@ -452,6 +457,7 @@ export default function DashboardPage() {
         onShareWithDoctor={handleShareWithDoctor}
         notice={shareNotice}
         doctorName={doctorAccess.doctorName}
+        significanceNote={significance?.text ?? null}
         loadOriginal={api.fetchOriginal}
         onCorrect={handleCorrect}
         onConfirm={handleConfirm}

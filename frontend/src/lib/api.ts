@@ -73,6 +73,24 @@ export interface ApiVerification {
 export interface ApiSeries {
   unit: string;
   points: { document_id: string; observed_at: string; value_num: number; flag: string | null }[];
+  personal_baseline?: ApiPersonalBaseline | null;
+}
+export interface ApiPersonalBaseline {
+  count: number;
+  median: number;
+  spread: number;
+  band_low: number;
+  band_high: number;
+  outside_usual_band: boolean;
+}
+export interface ApiSignificance {
+  analyte: string;
+  pct_change: number;
+  verdict: 'exceeds_rcv_up' | 'exceeds_rcv_down' | 'within_rcv';
+  comparability: { same_unit: boolean | null; same_lab: boolean | null };
+  text: string;
+  rcv: { method: string; z: number; up: number; down: number; cv_a: number; cv_i: number; cv_i_source: string };
+  personal_baseline?: ApiPersonalBaseline | null;
 }
 export interface ApiConsent {
   id: string;
@@ -341,6 +359,7 @@ export interface SheetRow {
   previous: SheetValue | null;
   /** latest − previous, signed, with the unit; null with one result. */
   change: string | null;
+  significance?: ApiSignificance | null;
 }
 
 /** The doctor's one-page sheet: every value cites its report and page (AI rule R2). */
@@ -426,8 +445,23 @@ export interface LiveRecord {
   profile: ApiPatientProfile;
   reports: LabReport[];
   trajectory: BiomarkerPoint[];
+  significance: ApiSignificance | null;
   consents: ApiConsent[];
   access: DoctorAccess;
+}
+
+export async function fetchSignificance(
+  analyte: string,
+  patientId?: string | null,
+  as: Role = 'patient'
+): Promise<ApiSignificance | null> {
+  const qp = new URLSearchParams({ analyte });
+  if (patientId) qp.set('patient_id', patientId);
+  try {
+    return await call<ApiSignificance>(`/analytics/significance?${qp.toString()}`, {}, as);
+  } catch {
+    return null;
+  }
 }
 
 export async function loadRecord(now = new Date(), patientId?: string | null): Promise<LiveRecord> {
@@ -448,6 +482,7 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
   const titles = new Map(docs.map((d) => [d.id, d.title]));
   const labs = new Map(docs.flatMap((d) => (d.issuer_name ? [[d.id, d.issuer_name] as const] : [])));
   const series = await call<ApiSeries>(`/analytics/series?analyte=hba1c${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`);
+  const significance = series.points.length >= 2 ? await fetchSignificance('hba1c', patientId, 'patient') : null;
   const consents = await call<ApiConsent[]>('/consents');
   const log = await call<{ events: ApiEvent[] }>(`/access-log?limit=50${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`); // last, so it includes the reads above
   return {
@@ -457,6 +492,7 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
     profile,
     reports,
     trajectory: toTrajectory(series, titles, labs),
+    significance,
     consents,
     access: toDoctorAccess(consents, log.events, titles, profile.user_id, now),
   };
@@ -630,10 +666,18 @@ export async function loadPatientFile(patientId: string): Promise<PatientFile> {
     .sort((a, b) => b.date.localeCompare(a.date));
   const titles = new Map(docs.map((d) => [d.id, d.title]));
   const labs = new Map(docs.flatMap((d) => (d.issuer_name ? [[d.id, d.issuer_name] as const] : [])));
+  const rows = toSheet(summary, titles, labs);
+  await Promise.all(
+    rows.map(async (row) => {
+      if (row.count >= 2) {
+        row.significance = await fetchSignificance(row.code, patientId, 'doctor');
+      }
+    })
+  );
   return {
     name: summary.full_name ?? 'Patient',
     accessUntil: summary.access_until,
-    rows: toSheet(summary, titles, labs),
+    rows,
     reports,
   };
 }

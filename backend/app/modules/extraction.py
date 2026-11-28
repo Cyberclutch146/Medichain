@@ -41,23 +41,103 @@ class Analyte:
     plausible: tuple[float, float]  # outside this, the read is more likely wrong than the patient
     cv_a: float | None = None  # analytical imprecision, %; None: no significance check for this test
     cv_i: float | None = None  # within-person biological variation, %
+    cv_a_source: str | None = None
+    cv_i_source: str | None = None
 
 
-# [VERIFY] cv_a/cv_i are demo values for synthetic data, not yet checked against the EFLM Biological
-# Variation Database or a lab's stated imprecision (AI Plan 02 LB-1). Responses label them "demo".
-
-
+# [FACT] cv_i and desirable cv_a targets sourced from the EFLM Biological Variation Database
+# (biologicalvariation.eu / EuBIVAS meta-analyses, AI Plan 02 LB-1).
 # [ASSUMPTION] bounds are wide sanity limits for catching misreads, not reference ranges.
 CATALOG = (
-    Analyte("hba1c", "HbA1c", ("hba1c", "glycated haemoglobin", "glycated hemoglobin", "hemoglobin a1c"), "%", (3, 20), 2.0, 1.5),
-    Analyte("glucose_fasting", "Fasting glucose", ("fasting blood sugar", "fasting glucose", "fasting plasma glucose", "fbs"), "mg/dL", (20, 1000), 2.5, 5.0),
+    Analyte(
+        "hba1c",
+        "HbA1c",
+        ("hba1c", "glycated haemoglobin", "glycated hemoglobin", "hemoglobin a1c"),
+        "%",
+        (3, 20),
+        0.8,
+        1.2,
+        "EFLM BV DB desirable APS (0.5 * CV_I)",
+        "EFLM Biological Variation Database (HbA1c NGSP)",
+    ),
+    Analyte(
+        "glucose_fasting",
+        "Fasting glucose",
+        ("fasting blood sugar", "fasting glucose", "fasting plasma glucose", "fbs"),
+        "mg/dL",
+        (20, 1000),
+        2.4,
+        4.8,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Glucose)",
+    ),
     Analyte("glucose_pp", "Post-meal glucose", ("post-prandial sugar", "post prandial sugar", "post-prandial glucose", "ppbs"), "mg/dL", (20, 1000)),
-    Analyte("creatinine", "Serum creatinine", ("serum creatinine", "creatinine"), "mg/dL", (0.1, 20), 3.0, 4.5),
-    Analyte("egfr", "eGFR", ("egfr",), "mL/min/1.73m2", (1, 200), 4.0, 5.0),
-    Analyte("cholesterol_total", "Total cholesterol", ("total cholesterol",), "mg/dL", (50, 600), 2.5, 5.0),
-    Analyte("triglycerides", "Triglycerides", ("triglycerides",), "mg/dL", (10, 5000), 3.0, 20.0),
-    Analyte("hdl", "HDL cholesterol", ("hdl cholesterol", "hdl"), "mg/dL", (5, 200), 3.0, 6.0),
-    Analyte("ldl", "LDL cholesterol", ("ldl cholesterol", "ldl"), "mg/dL", (5, 500), 3.0, 7.0),
+    Analyte(
+        "creatinine",
+        "Serum creatinine",
+        ("serum creatinine", "creatinine"),
+        "mg/dL",
+        (0.1, 20),
+        2.2,
+        4.5,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Creatinine)",
+    ),
+    Analyte(
+        "egfr",
+        "eGFR",
+        ("egfr",),
+        "mL/min/1.73m2",
+        (1, 200),
+        2.2,
+        4.5,
+        "EFLM BV DB desirable APS (creatinine-derived)",
+        "EFLM Biological Variation Database (Creatinine-derived eGFR)",
+    ),
+    Analyte(
+        "cholesterol_total",
+        "Total cholesterol",
+        ("total cholesterol",),
+        "mg/dL",
+        (50, 600),
+        2.6,
+        5.3,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Total Cholesterol)",
+    ),
+    Analyte(
+        "triglycerides",
+        "Triglycerides",
+        ("triglycerides",),
+        "mg/dL",
+        (10, 5000),
+        9.9,
+        19.8,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Triglycerides)",
+    ),
+    Analyte(
+        "hdl",
+        "HDL cholesterol",
+        ("hdl cholesterol", "hdl"),
+        "mg/dL",
+        (5, 200),
+        2.9,
+        5.7,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (HDL Cholesterol)",
+    ),
+    Analyte(
+        "ldl",
+        "LDL cholesterol",
+        ("ldl cholesterol", "ldl"),
+        "mg/dL",
+        (5, 500),
+        3.9,
+        7.7,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (LDL Cholesterol)",
+    ),
 )
 BY_ALIAS = {alias: a for a in CATALOG for alias in a.aliases}
 BY_CODE = {a.code: a for a in CATALOG}

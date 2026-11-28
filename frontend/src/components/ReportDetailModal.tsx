@@ -19,6 +19,7 @@ interface ReportDetailModalProps {
   notice?: string | null;
   onManageConsent?: () => void;
   doctorName?: string;
+  significanceNote?: string | null;
   /** Live data: fetches the stored file. Without it, the original view shows the mock header. */
   loadOriginal?: LoadFile;
   /** Live data: with these, an unsealed report opens on its values to check, with confirm as the action. */
@@ -108,6 +109,7 @@ export function ReportDetailModal({
   notice,
   onManageConsent,
   doctorName,
+  significanceNote,
   loadOriginal,
   onCorrect,
   onConfirm,
@@ -197,6 +199,9 @@ export function ReportDetailModal({
               <div className="mt-6">
                 <h3 className="mk-caption font-medium text-muted">Summary</h3>
                 <p className="mt-2 text-[1rem] leading-relaxed text-ink-950/90">{shown.summary}</p>
+                {significanceNote && shown.verifiedAuthentic && (
+                  <p className="mt-2 text-[0.9375rem] text-verdigris-deep">{significanceNote}</p>
+                )}
               </div>
 
               {reviewing ? (

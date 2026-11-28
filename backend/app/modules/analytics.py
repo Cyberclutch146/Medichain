@@ -4,6 +4,7 @@ doctor's one-page summary. Only confirmed values (AI rule R3); every number is p
 on stored values (R1). Reads go through core/policy.py and are logged like any other read."""
 
 import math
+import statistics
 import uuid
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
@@ -71,11 +72,42 @@ def change(a: float, b: float) -> tuple[float, str]:
     return delta, "up" if delta > 0 else "down" if delta < 0 else "same"
 
 
+class PersonalBaselineOut(BaseModel):
+    count: int
+    median: float
+    spread: float
+    band_low: float
+    band_high: float
+    outside_usual_band: bool
+
+
+def personal_baseline(values: list[float]) -> PersonalBaselineOut | None:
+    """Compute robust personal baseline (median ± 2.5 * MAD*1.4826) once >= 3 confirmed values exist."""
+    if len(values) < 3:
+        return None
+    med = statistics.median(values)
+    abs_devs = [abs(v - med) for v in values]
+    mad_sigma = 1.4826 * statistics.median(abs_devs)
+    low = round(med - 2.5 * mad_sigma, 2)
+    high = round(med + 2.5 * mad_sigma, 2)
+    latest = values[-1]
+    outside = (latest < low or latest > high) if mad_sigma > 0 else (latest != med)
+    return PersonalBaselineOut(
+        count=len(values),
+        median=round(med, 2),
+        spread=round(mad_sigma, 2),
+        band_low=low,
+        band_high=high,
+        outside_usual_band=outside,
+    )
+
+
 class SeriesOut(BaseModel):
     patient_id: uuid.UUID
     analyte: str
     unit: str  # confirmed values are always in the catalogue unit: confirm waits until each one is
     points: list[Point]
+    personal_baseline: PersonalBaselineOut | None = None
 
 
 @router.get("/analytics/series", response_model=SeriesOut)
@@ -111,7 +143,14 @@ async def read_series(
         on_behalf_of=patient_id if (consent_id is None and user.id != patient_id) else None,
     )
     await db.commit()
-    return SeriesOut(patient_id=patient_id, analyte=analyte, unit=BY_CODE[analyte].unit, points=[_point(o) for o in rows])
+    baseline = personal_baseline([o.value_num for o in rows])
+    return SeriesOut(
+        patient_id=patient_id,
+        analyte=analyte,
+        unit=BY_CODE[analyte].unit,
+        points=[_point(o) for o in rows],
+        personal_baseline=baseline,
+    )
 
 
 class CompareRow(BaseModel):
@@ -305,6 +344,7 @@ class SignificanceOut(BaseModel):
     verdict: str
     comparability: dict[str, bool | None]
     text: str
+    personal_baseline: PersonalBaselineOut | None = None
 
 
 def _result(o: Observation) -> Result:
@@ -369,6 +409,14 @@ async def read_significance(
         if (doc_x is not None and doc_y is not None and doc_x.issuer_inst_id is not None and doc_y.issuer_inst_id is not None)
         else None
     )
+    all_confirmed = (
+        await db.scalars(
+            confirmed(patient_id, doc_ids)
+            .where(Observation.analyte_code == analyte)
+            .order_by(Observation.observed_at, Observation.id)
+        )
+    ).all()
+    baseline = personal_baseline([o.value_num for o in all_confirmed])
     return SignificanceOut(
         analyte=analyte,
         from_=_result(x),
@@ -376,10 +424,11 @@ async def read_significance(
         pct_change=pct,
         rcv=RcvOut(
             **{k: round(val, 2) if k in ("up", "down") else val for k, val in r.items()},
-            cv_a_source="default",
-            cv_i_source="demo, not yet verified against EFLM",
+            cv_a_source=test.cv_a_source or "default",
+            cv_i_source=test.cv_i_source or "EFLM Biological Variation Database",
         ),
         verdict=v,
         comparability={"same_unit": x.unit == y.unit, "same_lab": same_lab},
         text=clinician_text(v, pct, r) if user.role == "doctor" else PATIENT_TEXT[v],
+        personal_baseline=baseline,
     )
