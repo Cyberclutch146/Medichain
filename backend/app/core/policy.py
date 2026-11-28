@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Consent, ConsentDocument, Document, User
+from app.db.models import Consent, ConsentDocument, DoctorProfile, Document, User
 
 NOT_FOUND = "Document not found"  # same answer for "missing" and "not yours": existence is never revealed
 
@@ -37,12 +37,20 @@ async def active_consents(db: AsyncSession, patient_id: uuid.UUID, grantee_id: u
     return [c for c in rows if consent_status(c) == "active"]
 
 
+async def is_verified_doctor(db: AsyncSession, actor: User) -> bool:
+    """A clinician may receive consent or read patient records only once verified."""
+    if actor.role != "doctor":
+        return False
+    prof = await db.get(DoctorProfile, actor.id)
+    return prof is not None and prof.verification_status == "verified"
+
+
 async def can_read(db: AsyncSession, actor: User, document: Document) -> tuple[bool, uuid.UUID | None]:
-    """(allowed, consent_id). The patient reads their own records; a doctor reads what an active,
-    unrevoked, unexpired consent covers. Nobody else, admins included."""
+    """(allowed, consent_id). The patient reads their own records; a verified doctor reads what an
+    active, unrevoked, unexpired consent covers. Nobody else, admins included."""
     if document.patient_id == actor.id:
         return True, None
-    if actor.role != "doctor":
+    if not await is_verified_doctor(db, actor):
         return False, None
     for c in await active_consents(db, document.patient_id, actor.id):
         if c.all_documents or await db.get(ConsentDocument, (c.id, document.id)):
@@ -65,7 +73,7 @@ async def readable_scope(db: AsyncSession, actor: User, patient_id: uuid.UUID) -
     all of them; consent_id). Same rules as can_read; 404 when the actor may read nothing."""
     if patient_id == actor.id:
         return None, None
-    consents = await active_consents(db, patient_id, actor.id) if actor.role == "doctor" else []
+    consents = await active_consents(db, patient_id, actor.id) if await is_verified_doctor(db, actor) else []
     if not consents:
         raise HTTPException(404, "Patient not found")
     for c in consents:

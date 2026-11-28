@@ -4,6 +4,7 @@ token's `app_metadata`, which Supabase lets the server set and the user cannot e
 import uuid
 from functools import lru_cache
 
+import httpx
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -82,3 +83,20 @@ def require_role(*roles: str):
         return user
 
     return check
+
+
+async def set_supabase_role(user_id: uuid.UUID, role: str) -> None:
+    """Update app_metadata.role in Supabase Auth when admin credentials are configured."""
+    s = get_settings()
+    if not (s.supabase_url and s.supabase_service_key):
+        return
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.put(
+            f"{s.supabase_url}/auth/v1/admin/users/{user_id}",
+            headers={
+                "Authorization": f"Bearer {s.supabase_service_key}",
+                "apikey": s.supabase_service_key,
+            },
+            json={"app_metadata": {"role": role}},
+        )
+        r.raise_for_status()

@@ -454,6 +454,30 @@ export async function revokeAccess(consentIds: string[]): Promise<void> {
   for (const id of consentIds) await call(`/consents/${id}`, { method: 'DELETE' });
 }
 
+export interface ApiDoctorProfile {
+  user_id: string;
+  full_name: string | null;
+  registration_number: string;
+  council: string;
+  specialty: string | null;
+  verification_status: 'pending' | 'verified' | 'rejected';
+  verified_at: string | null;
+  share_code: string;
+}
+
+export function applyAsDoctor(payload: {
+  full_name: string;
+  registration_number: string;
+  council: string;
+  specialty?: string;
+}): Promise<ApiDoctorProfile> {
+  return call<ApiDoctorProfile>('/doctors/apply', { method: 'POST', ...json(payload) }, 'doctor');
+}
+
+export function fetchMyDoctorProfile(): Promise<ApiDoctorProfile> {
+  return call<ApiDoctorProfile>('/doctors/me', {}, 'doctor');
+}
+
 export interface DoctorPatient {
   id: string;
   name: string;

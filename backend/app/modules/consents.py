@@ -73,8 +73,8 @@ async def _out(db: AsyncSession, c: Consent) -> ConsentOut:
 @router.post("/consents", status_code=201, response_model=ConsentOut)
 async def grant_consent(body: ConsentIn, user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)):
     grantee = await db.get(User, body.grantee_id)
-    if grantee is None or grantee.role != "doctor":
-        raise HTTPException(400, "Access can only be granted to a registered doctor")
+    if grantee is None or not await policy.is_verified_doctor(db, grantee):
+        raise HTTPException(400, "Access can only be granted to a verified doctor")
     if body.document_ids is not None:
         owned = set((await db.scalars(select(Document.id).where(Document.id.in_(body.document_ids), Document.patient_id == user.id))).all())
         if owned != set(body.document_ids):
@@ -162,6 +162,8 @@ class PatientOut(BaseModel):
 
 @router.get("/doctor/patients", response_model=list[PatientOut])
 async def doctor_patients(user: User = Depends(require_role("doctor")), db: AsyncSession = Depends(get_session)):
+    if not await policy.is_verified_doctor(db, user):
+        raise HTTPException(403, "Doctor verification is required")
     rows = await db.scalars(select(Consent).where(Consent.grantee_id == user.id, Consent.revoked_at.is_(None)))
     until: dict[uuid.UUID, datetime] = {}
     for c in rows:
@@ -175,6 +177,8 @@ async def doctor_patients(user: User = Depends(require_role("doctor")), db: Asyn
 async def doctor_patient_documents(
     patient_id: uuid.UUID, user: User = Depends(require_role("doctor")), db: AsyncSession = Depends(get_session)
 ):
+    if not await policy.is_verified_doctor(db, user):
+        raise HTTPException(403, "Doctor verification is required")
     consents = await policy.active_consents(db, patient_id, user.id)
     if not consents:
         raise HTTPException(404, "Patient not found")

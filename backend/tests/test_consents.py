@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.core import policy
+from app.db.models import DoctorProfile
+from app.db.session import SessionLocal
 
 from .conftest import auth, make_token
 from .test_documents import upload
@@ -17,8 +19,24 @@ def soon(days: float = 7) -> str:
     return (datetime.now(UTC) + timedelta(days=days)).isoformat()
 
 
-async def sign_in(client, token) -> str:
-    return (await client.post("/api/v1/auth/session/exchange", headers=auth(token))).json()["id"]
+async def sign_in(client, token, *, verify_doctor: bool = True) -> str:
+    body = (await client.post("/api/v1/auth/session/exchange", headers=auth(token))).json()
+    if verify_doctor and body["role"] == "doctor":
+        uid = uuid.UUID(body["id"])
+        async with SessionLocal() as db:
+            if await db.get(DoctorProfile, uid) is None:
+                db.add(
+                    DoctorProfile(
+                        user_id=uid,
+                        registration_number=f"NMC-{uid.hex[:6].upper()}",
+                        council="NMC",
+                        verification_status="verified",
+                        verified_at=datetime.now(UTC),
+                        share_code=f"DR-{uid.hex[:6].upper()}",
+                    )
+                )
+                await db.commit()
+    return body["id"]
 
 
 async def grant(client, patient, doctor_id, document_ids=None, days=7):

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Header } from '../../components/Header';
 import { TrendSheet } from '../../components/doctor/TrendSheet';
 import { SourceDialog } from '../../components/doctor/SourceDialog';
+import { DoctorApplicationCard } from '../../components/DoctorApplicationCard';
 import { SignInCard } from '../../components/SignInCard';
 import { SealMark } from '../../components/marketing/marks';
 import { clearStoredToken, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
@@ -23,6 +24,8 @@ const loadAsDoctor: (documentId: string) => ReturnType<typeof api.fetchOriginal>
 export default function DoctorPage() {
   const [tab, setTab] = useState<DoctorTab>('summary');
   const [doctor, setDoctor] = useState<{ name: string; patients: api.DoctorPatient[] } | null>(null);
+  const [doctorProfile, setDoctorProfile] = useState<api.ApiDoctorProfile | null>(null);
+  const [needsApplication, setNeedsApplication] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [file, setFile] = useState<api.PatientFile | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
@@ -31,16 +34,33 @@ export default function DoctorPage() {
 
   const loadWorkspace = React.useCallback(() => {
     setError(null);
+    setNeedsApplication(false);
     return api
       .loadDoctor()
       .then((d) => {
         setNeedsSignIn(false);
         setDoctor(d);
         setSelected(d.patients[0]?.id ?? null);
+        api.fetchMyDoctorProfile().then(setDoctorProfile).catch(() => {});
       })
-      .catch((e) => {
-        if (e instanceof api.AuthRequiredError) setNeedsSignIn(true);
-        else setError(errorMessage(e));
+      .catch(async (e) => {
+        if (e instanceof api.AuthRequiredError) {
+          setNeedsSignIn(true);
+          return;
+        }
+        try {
+          const prof = await api.fetchMyDoctorProfile();
+          setDoctorProfile(prof);
+          if (prof.verification_status !== 'verified') {
+            setNeedsApplication(true);
+            return;
+          }
+        } catch {
+          // no doctor application yet
+          setNeedsApplication(true);
+          return;
+        }
+        setError(errorMessage(e));
       });
   }, []);
 
@@ -56,6 +76,8 @@ export default function DoctorPage() {
   const handleSignOut = () => {
     clearStoredToken('doctor');
     setDoctor(null);
+    setDoctorProfile(null);
+    setNeedsApplication(false);
     setSelected(null);
     setFile(null);
     setNeedsSignIn(true);
@@ -75,16 +97,18 @@ export default function DoctorPage() {
   }, [selected]);
 
   const firstName = file?.name.split(' ')[0] ?? 'the patient';
-  const title = file?.name ?? 'Your patients';
+  const title = needsApplication ? 'Doctor verification' : (file?.name ?? 'Your patients');
   const line = needsSignIn
     ? 'Sign in as a verified doctor to view patients who shared their records with you.'
-    : error
-      ? error
-      : file
-        ? `Shared with you until ${formatDay(file.accessUntil)}: ${plural(file.reports.length, 'report')}. Every view is logged in ${firstName}’s access log.`
-        : doctor && doctor.patients.length === 0
-          ? 'No patient has shared their record with you yet.'
-          : 'Loading…';
+    : needsApplication
+      ? 'Apply with your medical council registration to receive shared patient records.'
+      : error
+        ? error
+        : file
+          ? `Shared with you until ${formatDay(file.accessUntil)}: ${plural(file.reports.length, 'report')}. Every view is logged in ${firstName}’s access log.`
+          : doctor && doctor.patients.length === 0
+            ? 'No patient has shared their record with you yet.'
+            : 'Loading…';
 
   return (
     <>
@@ -113,6 +137,18 @@ export default function DoctorPage() {
           {needsSignIn && (
             <div className="col-span-12">
               <SignInCard role="doctor" onSignedIn={loadWorkspace} />
+            </div>
+          )}
+          {needsApplication && !needsSignIn && (
+            <div className="col-span-12">
+              <DoctorApplicationCard
+                existing={doctorProfile}
+                onSubmit={async (payload) => {
+                  const saved = await api.applyAsDoctor(payload);
+                  setDoctorProfile(saved);
+                  return saved;
+                }}
+              />
             </div>
           )}
           {doctor && doctor.patients.length > 0 && (
