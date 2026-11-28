@@ -1,14 +1,24 @@
-"""Auth and profile routes (Tech Spec §7): session exchange and /me."""
+"""Auth and profile routes (Tech Spec §7): session exchange, /me, and account rights."""
 
+import io
+import json
+import re
 import uuid
+import zipfile
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import current_user
-from app.db.models import User
+from app.core import crypto, storage
+from app.core.policy import aware
+from app.core.security import current_user, require_role
+from app.db.models import Document, Observation, User
 from app.db.session import get_session
+from app.modules import audit
+from app.modules.extraction import BY_CODE
 
 router = APIRouter(tags=["auth"])
 
@@ -46,3 +56,86 @@ async def update_me(body: ProfileUpdate, user: User = Depends(current_user), db:
         setattr(user, field, value)
     await db.commit()
     return user
+
+
+_EXT_BY_TYPE = {"application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg"}
+
+
+def _safe_name(title: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "_", title).strip("_")
+    return (cleaned or "report")[:48]
+
+
+@router.get("/me/export")
+async def export_me(user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)) -> Response:
+    """Export all of the patient's decrypted original documents and confirmed observations as a zip."""
+    docs = (await db.scalars(select(Document).where(Document.patient_id == user.id).order_by(Document.created_at))).all()
+    obs_rows = (
+        await db.scalars(
+            select(Observation)
+            .where(Observation.patient_id == user.id, Observation.status == "confirmed")
+            .order_by(Observation.observed_at, Observation.id)
+        )
+    ).all()
+    await audit.record(db, actor_id=user.id, patient_id=user.id, action="export")
+    await db.commit()
+
+    kek = crypto.master_kek()
+    buf = io.BytesIO()
+    manifest_docs = []
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for d in docs:
+            ext = _EXT_BY_TYPE.get(d.content_type, "bin")
+            path = f"documents/{d.id}_{_safe_name(d.title)}.{ext}"
+            dek = crypto.unwrap_key(kek, d.enc_dek)
+            plaintext = crypto.decrypt(dek, await storage.get(d.storage_key), d.iv)
+            zf.writestr(path, plaintext)
+            manifest_docs.append(
+                {
+                    "id": str(d.id),
+                    "title": d.title,
+                    "category": d.category,
+                    "doc_date": d.doc_date.isoformat() if d.doc_date else None,
+                    "content_type": d.content_type,
+                    "size_bytes": d.size_bytes,
+                    "sha256": d.sha256,
+                    "status": d.status,
+                    "created_at": aware(d.created_at).isoformat(),
+                    "file_path": path,
+                }
+            )
+        observations_payload = [
+            {
+                "id": str(o.id),
+                "document_id": str(o.document_id),
+                "analyte_code": o.analyte_code,
+                "name": BY_CODE[o.analyte_code].name if o.analyte_code in BY_CODE else o.analyte_code,
+                "value_num": o.value_num,
+                "value_text": o.value_text,
+                "unit": o.unit,
+                "ref_text": o.ref_text,
+                "ref_low": o.ref_low,
+                "ref_high": o.ref_high,
+                "flag": o.flag,
+                "observed_at": aware(o.observed_at).isoformat(),
+                "method": o.method,
+                "source_page": o.source_page,
+                "bbox": o.bbox,
+                "user_corrected": o.user_corrected,
+            }
+            for o in obs_rows
+        ]
+        manifest = {
+            "exported_at": datetime.now(UTC).isoformat(),
+            "patient_id": str(user.id),
+            "documents": manifest_docs,
+            "confirmed_observations_count": len(observations_payload),
+        }
+        zf.writestr("manifest.json", json.dumps(manifest, indent=2))
+        zf.writestr("observations.json", json.dumps(observations_payload, indent=2))
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="medichain-export.zip"', "Cache-Control": "no-store"},
+    )
