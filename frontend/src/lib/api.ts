@@ -57,7 +57,8 @@ export interface ApiSeries {
 }
 export interface ApiConsent {
   id: string;
-  grantee_id: string;
+  grantee_id: string | null;
+  grantee_phone?: string | null;
   grantee_name: string | null;
   all_documents: boolean;
   document_ids: string[];
@@ -448,6 +449,20 @@ export function confirmReport(documentId: string): Promise<{ status: string }> {
 export function grantAccess(doctorId: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
   const expires_at = new Date(Date.now() + days * DAY_MS).toISOString();
   return call<ApiConsent>('/consents', { method: 'POST', ...json({ grantee_id: doctorId, expires_at, ...(documentIds ? { document_ids: documentIds } : {}) }) });
+}
+
+export function lookupDoctor(code: string): Promise<ApiDoctorProfile> {
+  return call<ApiDoctorProfile>(`/doctors/lookup?code=${encodeURIComponent(code.trim())}`);
+}
+
+export function grantAccessByCode(shareCode: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
+  const expires_at = new Date(Date.now() + days * DAY_MS).toISOString();
+  return call<ApiConsent>('/consents', { method: 'POST', ...json({ share_code: shareCode.trim(), expires_at, ...(documentIds ? { document_ids: documentIds } : {}) }) });
+}
+
+export function inviteDoctorByPhone(doctorPhone: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {
+  const expires_at = new Date(Date.now() + days * DAY_MS).toISOString();
+  return call<ApiConsent>('/consents', { method: 'POST', ...json({ doctor_phone: doctorPhone.trim(), expires_at, ...(documentIds ? { document_ids: documentIds } : {}) }) });
 }
 
 export async function revokeAccess(consentIds: string[]): Promise<void> {

@@ -158,7 +158,8 @@ class Consent(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
-    grantee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    grantee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    grantee_phone: Mapped[str | None] = mapped_column(String(20), index=True)
     purpose: Mapped[str] = mapped_column(String(64), default="consultation")
     all_documents: Mapped[bool] = mapped_column(Boolean, default=False)
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

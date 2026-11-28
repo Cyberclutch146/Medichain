@@ -27,6 +27,8 @@ def consent_status(c: Consent) -> str:
     t = now()
     if aware(c.expires_at) <= t:
         return "expired"
+    if c.grantee_id is None:
+        return "pending"
     return "active" if aware(c.starts_at) <= t else "scheduled"
 
 

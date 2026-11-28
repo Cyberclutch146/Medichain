@@ -7,18 +7,22 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy, security
 from app.core.security import current_user, require_role
-from app.db.models import DoctorProfile, User
+from app.db.models import Consent, DoctorProfile, User
 from app.db.session import get_session
 from app.modules import audit
 
 router = APIRouter(tags=["doctors"])
 
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def normalize_phone(phone: str) -> str:
+    return "".join(ch for ch in phone.strip() if ch.isdigit() or ch == "+")
 
 
 def _share_code() -> str:
@@ -108,6 +112,28 @@ async def my_doctor_profile(
     return _out(prof, user)
 
 
+@router.get("/doctors/lookup", response_model=DoctorProfileOut)
+async def lookup_doctor(
+    code: str = Query(..., min_length=2, max_length=64),
+    _: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> DoctorProfileOut:
+    """Look up a verified doctor by share code or medical registration number (no UUIDs)."""
+    q = code.strip()
+    prof = await db.scalar(
+        select(DoctorProfile).where(
+            DoctorProfile.verification_status == "verified",
+            or_(DoctorProfile.share_code == q.upper(), DoctorProfile.registration_number == q),
+        )
+    )
+    if prof is None:
+        raise HTTPException(404, "No verified doctor matches that code or registration number")
+    doc_user = await db.get(User, prof.user_id)
+    if doc_user is None or doc_user.deleted_at is not None:
+        raise HTTPException(404, "No verified doctor matches that code or registration number")
+    return _out(prof, doc_user)
+
+
 @router.get("/admin/doctors", response_model=list[DoctorProfileOut])
 async def list_doctor_applications(
     status: Literal["pending", "verified", "rejected"] | None = Query(None),
@@ -144,6 +170,20 @@ async def verify_doctor(
     if decision == "verified":
         target.role = "doctor"
         await security.set_supabase_role(doctor_id, "doctor")
+        if target.phone:
+            norm = normalize_phone(target.phone)
+            pending = (
+                await db.scalars(
+                    select(Consent).where(
+                        Consent.grantee_id.is_(None),
+                        Consent.grantee_phone == norm,
+                        Consent.revoked_at.is_(None),
+                    )
+                )
+            ).all()
+            for c in pending:
+                if policy.aware(c.expires_at) > policy.now():
+                    c.grantee_id = target.id
         action = "doctor_verify"
     else:
         action = "doctor_reject"

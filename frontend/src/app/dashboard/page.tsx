@@ -105,7 +105,8 @@ export default function DashboardPage() {
       if (e instanceof api.AuthRequiredError) setNeedsSignIn(true);
       else showToast(errorMessage(e), 'notice');
     });
-  const doctorId = consents[0]?.grantee_id ?? api.DEMO_DOCTOR.id;
+  const doctorId = consents.find((c) => c.grantee_id)?.grantee_id ?? api.DEMO_DOCTOR.id;
+  const pendingInvites = consents.filter((c) => c.status === 'pending');
 
   const selectTab = (tab: DashboardTab) => {
     setEnter(false);
@@ -370,7 +371,23 @@ export default function DashboardPage() {
         {ready && currentTab === 'doctor' && (
           <div className="mk-paper-grain bg-paper">
             <div className="mk-container max-w-[56rem] py-14 lg:py-20">
-              <DoctorAccessCard access={doctorAccess} onRevokeAccess={handleRevokeDoctorAccess} onGrantAccess={handleGrantDoctorAccess} />
+              <DoctorAccessCard
+                access={doctorAccess}
+                onRevokeAccess={handleRevokeDoctorAccess}
+                onGrantAccess={handleGrantDoctorAccess}
+                onLookupDoctor={api.lookupDoctor}
+                onShareByCode={async (code) => {
+                  await api.grantAccessByCode(code);
+                  await refresh();
+                  showToast('Granted 7-day consultation access.');
+                }}
+                onInviteByPhone={async (phone) => {
+                  await api.inviteDoctorByPhone(phone);
+                  await refresh();
+                  showToast('Invite created. Access activates once your doctor signs up and passes verification.');
+                }}
+                pendingInvites={pendingInvites}
+              />
             </div>
           </div>
         )}

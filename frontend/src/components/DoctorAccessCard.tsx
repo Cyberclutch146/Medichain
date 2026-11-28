@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { DoctorAccess } from '../types';
+import type { ApiConsent, ApiDoctorProfile } from '../lib/api';
 import { formatDay, shortName } from '../lib/consent';
 import { Arrow } from './marketing/marks';
 
@@ -69,14 +70,56 @@ interface DoctorAccessCardProps {
   access: DoctorAccess;
   onRevokeAccess: () => void;
   onGrantAccess: () => void;
+  onLookupDoctor?: (code: string) => Promise<ApiDoctorProfile>;
+  onShareByCode?: (code: string) => Promise<void>;
+  onInviteByPhone?: (phone: string) => Promise<void>;
+  pendingInvites?: ApiConsent[];
 }
 
-export function DoctorAccessCard({ access, onRevokeAccess, onGrantAccess }: DoctorAccessCardProps) {
+export function DoctorAccessCard({
+  access,
+  onRevokeAccess,
+  onGrantAccess,
+  onLookupDoctor,
+  onShareByCode,
+  onInviteByPhone,
+  pendingInvites = [],
+}: DoctorAccessCardProps) {
   const [showConfirm, setShowConfirm] = useState(false);
+  const [mode, setMode] = useState<'code' | 'phone'>('code');
+  const [query, setQuery] = useState('');
+  const [foundDoctor, setFoundDoctor] = useState<ApiDoctorProfile | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const actionRef = useRef<HTMLButtonElement>(null);
   const prevActive = useRef(access.active);
   // Audit entries present at mount render statically; later ones expand in (Design Plan 06, M7).
   const seenIds = useRef(new Set(access.auditLog.map((e) => e.id)));
+
+  const handleFindOrInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = query.trim();
+    if (!val) {
+      setLookupError(mode === 'code' ? 'Enter a doctor share code or registration number.' : 'Enter your doctor’s mobile number.');
+      return;
+    }
+    setBusy(true);
+    setLookupError(null);
+    try {
+      if (mode === 'code' && onLookupDoctor) {
+        const doc = await onLookupDoctor(val);
+        setFoundDoctor(doc);
+      } else if (mode === 'phone' && onInviteByPhone) {
+        await onInviteByPhone(val);
+        setQuery('');
+      }
+    } catch (err) {
+      setFoundDoctor(null);
+      setLookupError(err instanceof Error ? err.message : 'Could not complete request.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // After a grant or revoke the pressed button disappears; keep focus on the next action.
   useEffect(() => {
@@ -164,6 +207,93 @@ export function DoctorAccessCard({ access, onRevokeAccess, onGrantAccess }: Doct
       </div>
 
       <div className="mt-12">
+        {(onLookupDoctor || onInviteByPhone) && (
+          <div className="mb-10 border-t border-rule-warm pt-8">
+            <h3 className="mk-display text-[1.25rem] leading-tight text-ink">Find or invite a doctor</h3>
+            <p className="mt-1.5 text-[0.9375rem] text-ink-950/75">
+              {mode === 'code'
+                ? 'Enter your doctor’s share code or medical registration number.'
+                : 'Doctor not on MediChain yet? Invite them by mobile number — access stays pending until they verify.'}
+            </p>
+            <form onSubmit={handleFindOrInvite} className="mt-4 flex flex-wrap items-end gap-3" noValidate>
+              <div className="min-w-[14rem] flex-1">
+                <label htmlFor="doctor-find-input" className="mk-caption block font-medium text-muted">
+                  {mode === 'code' ? 'Share code or registration number' : 'Doctor’s mobile number'}
+                </label>
+                <input
+                  id="doctor-find-input"
+                  type={mode === 'phone' ? 'tel' : 'text'}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={mode === 'code' ? 'DR-DEMO01' : '+91 98200 11223'}
+                  className="mt-1.5 min-h-[48px] w-full rounded-[3px] border border-rule-strong/50 bg-surface px-4 text-[0.9375rem] text-ink focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
+                />
+              </div>
+              <button type="submit" disabled={busy} className="mk-btn mk-btn--dark min-h-[48px]">
+                {busy ? 'Working…' : mode === 'code' ? 'Find doctor' : 'Send invite'}
+                <Arrow size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode(mode === 'code' ? 'phone' : 'code');
+                  setQuery('');
+                  setFoundDoctor(null);
+                  setLookupError(null);
+                }}
+                className="mk-link min-h-[44px] text-[0.9375rem] text-ink"
+              >
+                {mode === 'code' ? 'Invite by phone instead' : 'Use share code instead'}
+              </button>
+            </form>
+
+            {lookupError && (
+              <p role="alert" className="mt-3 text-[0.9375rem] text-vermilion">
+                {lookupError}
+              </p>
+            )}
+
+            {foundDoctor && onShareByCode && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-y border-rule-warm py-4">
+                <div>
+                  <p className="text-[0.9375rem] font-medium text-ink">{foundDoctor.full_name ?? 'Verified doctor'}</p>
+                  <p className="mk-caption text-muted">
+                    {[foundDoctor.specialty, foundDoctor.council, foundDoctor.registration_number].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await onShareByCode(foundDoctor.share_code);
+                      setFoundDoctor(null);
+                      setQuery('');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="mk-btn mk-btn--dark min-h-[44px]"
+                >
+                  Share for {GRANT_DAYS} days
+                  <Arrow size={16} />
+                </button>
+              </div>
+            )}
+
+            {pendingInvites.length > 0 && (
+              <ul className="mt-4 space-y-2">
+                {pendingInvites.map((inv) => (
+                  <li key={inv.id} className="mk-caption text-muted">
+                    Pending verification: {inv.grantee_name ?? inv.grantee_phone} (expires {formatDay(inv.expires_at)})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
         <h3 className="mk-caption font-medium text-muted">Access log</h3>
         <ol className="mt-3 border-t border-rule-warm">
           {access.auditLog.map((log) => {

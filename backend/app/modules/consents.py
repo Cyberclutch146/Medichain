@@ -5,15 +5,16 @@ import uuid
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy
 from app.core.security import current_user, require_role
-from app.db.models import AccessEvent, Consent, ConsentDocument, Document, User
+from app.db.models import AccessEvent, Consent, ConsentDocument, DoctorProfile, Document, User
 from app.db.session import get_session
 from app.modules import audit
+from app.modules.doctors import normalize_phone
 from app.modules.documents import DocumentOut
 
 router = APIRouter(tags=["consent"])
@@ -22,11 +23,19 @@ MAX_DAYS = 90  # [ASSUMPTION] longest single grant; a doctor needing more asks a
 
 
 class ConsentIn(BaseModel):
-    grantee_id: uuid.UUID
+    grantee_id: uuid.UUID | None = None
+    share_code: str | None = Field(None, min_length=2, max_length=64)
+    doctor_phone: str | None = Field(None, min_length=6, max_length=24)
     expires_at: datetime
     purpose: str = Field("consultation", max_length=64)
     # None shares every report, now and later; a list shares only those reports.
     document_ids: list[uuid.UUID] | None = Field(None, min_length=1)
+
+    @model_validator(mode="after")
+    def has_target(self):
+        if self.grantee_id is None and not self.share_code and not self.doctor_phone:
+            raise ValueError("Provide grantee_id, share_code, or doctor_phone")
+        return self
 
     @field_validator("expires_at")
     @classmethod
@@ -42,7 +51,8 @@ class ConsentIn(BaseModel):
 class ConsentOut(BaseModel):
     id: uuid.UUID
     patient_id: uuid.UUID
-    grantee_id: uuid.UUID
+    grantee_id: uuid.UUID | None
+    grantee_phone: str | None = None
     grantee_name: str | None  # so the patient can see who they shared with
     purpose: str
     all_documents: bool
@@ -55,11 +65,13 @@ class ConsentOut(BaseModel):
 
 async def _out(db: AsyncSession, c: Consent) -> ConsentOut:
     ids = (await db.scalars(select(ConsentDocument.document_id).where(ConsentDocument.consent_id == c.id))).all()
+    grantee = await db.get(User, c.grantee_id) if c.grantee_id else None
     return ConsentOut(
         id=c.id,
         patient_id=c.patient_id,
         grantee_id=c.grantee_id,
-        grantee_name=(await db.get(User, c.grantee_id)).full_name,
+        grantee_phone=c.grantee_phone,
+        grantee_name=grantee.full_name if grantee else (f"Invited ({c.grantee_phone})" if c.grantee_phone else None),
         purpose=c.purpose,
         all_documents=c.all_documents,
         document_ids=list(ids),
@@ -72,16 +84,44 @@ async def _out(db: AsyncSession, c: Consent) -> ConsentOut:
 
 @router.post("/consents", status_code=201, response_model=ConsentOut)
 async def grant_consent(body: ConsentIn, user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)):
-    grantee = await db.get(User, body.grantee_id)
-    if grantee is None or not await policy.is_verified_doctor(db, grantee):
-        raise HTTPException(400, "Access can only be granted to a verified doctor")
+    grantee: User | None = None
+    grantee_phone: str | None = None
+
+    if body.grantee_id is not None:
+        grantee = await db.get(User, body.grantee_id)
+        if grantee is None or not await policy.is_verified_doctor(db, grantee):
+            raise HTTPException(400, "Access can only be granted to a verified doctor")
+    elif body.share_code is not None:
+        q = body.share_code.strip()
+        prof = await db.scalar(
+            select(DoctorProfile).where(
+                DoctorProfile.verification_status == "verified",
+                (DoctorProfile.share_code == q.upper()) | (DoctorProfile.registration_number == q),
+            )
+        )
+        if prof is None:
+            raise HTTPException(404, "No verified doctor matches that code")
+        grantee = await db.get(User, prof.user_id)
+        if grantee is None or not await policy.is_verified_doctor(db, grantee):
+            raise HTTPException(400, "Access can only be granted to a verified doctor")
+    elif body.doctor_phone is not None:
+        grantee_phone = normalize_phone(body.doctor_phone)
+        if len(grantee_phone) < 7:
+            raise HTTPException(422, "Enter a valid phone number")
+        candidates = (await db.scalars(select(User).where(User.phone == grantee_phone, User.deleted_at.is_(None)))).all()
+        for cand in candidates:
+            if await policy.is_verified_doctor(db, cand):
+                grantee = cand
+                break
+
     if body.document_ids is not None:
         owned = set((await db.scalars(select(Document.id).where(Document.id.in_(body.document_ids), Document.patient_id == user.id))).all())
         if owned != set(body.document_ids):
             raise HTTPException(404, policy.NOT_FOUND)
     consent = Consent(
         patient_id=user.id,
-        grantee_id=grantee.id,
+        grantee_id=grantee.id if grantee else None,
+        grantee_phone=grantee_phone,
         purpose=body.purpose,
         all_documents=body.document_ids is None,
         starts_at=policy.now(),
