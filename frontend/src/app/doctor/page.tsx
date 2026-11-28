@@ -4,13 +4,14 @@ import React, { useEffect, useState } from 'react';
 import { Header } from '../../components/Header';
 import { TrendSheet } from '../../components/doctor/TrendSheet';
 import { SourceDialog } from '../../components/doctor/SourceDialog';
+import { SignInCard } from '../../components/SignInCard';
 import { SealMark } from '../../components/marketing/marks';
+import { clearStoredToken, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
 import { formatDay } from '../../lib/consent';
 import * as api from '../../lib/api';
 
 type DoctorTab = 'summary' | 'reports';
 
-const live = Boolean(api.API_URL);
 const { plural, errorMessage } = api;
 const loadAsDoctor: (documentId: string) => ReturnType<typeof api.fetchOriginal> = (id) => api.fetchOriginal(id, 'doctor');
 
@@ -24,19 +25,41 @@ export default function DoctorPage() {
   const [doctor, setDoctor] = useState<{ name: string; patients: api.DoctorPatient[] } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [file, setFile] = useState<api.PatientFile | null>(null);
-  const [error, setError] = useState<string | null>(live ? null : 'The doctor’s view needs the local API. Set NEXT_PUBLIC_API_URL in frontend/.env.local.');
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<api.SheetSource | null>(null);
 
-  useEffect(() => {
-    if (!live) return;
-    api
+  const loadWorkspace = React.useCallback(() => {
+    setError(null);
+    return api
       .loadDoctor()
       .then((d) => {
+        setNeedsSignIn(false);
         setDoctor(d);
         setSelected(d.patients[0]?.id ?? null);
       })
-      .catch((e) => setError(errorMessage(e)));
+      .catch((e) => {
+        if (e instanceof api.AuthRequiredError) setNeedsSignIn(true);
+        else setError(errorMessage(e));
+      });
   }, []);
+
+  useEffect(() => {
+    const tok = getStoredToken('doctor') ?? consumeMagicLinkHash('doctor');
+    if (!tok) {
+      setNeedsSignIn(true);
+      return;
+    }
+    loadWorkspace();
+  }, [loadWorkspace]);
+
+  const handleSignOut = () => {
+    clearStoredToken('doctor');
+    setDoctor(null);
+    setSelected(null);
+    setFile(null);
+    setNeedsSignIn(true);
+  };
 
   useEffect(() => {
     if (!selected) return;
@@ -53,13 +76,15 @@ export default function DoctorPage() {
 
   const firstName = file?.name.split(' ')[0] ?? 'the patient';
   const title = file?.name ?? 'Your patients';
-  const line = error
-    ? error
-    : file
-      ? `Shared with you until ${formatDay(file.accessUntil)}: ${plural(file.reports.length, 'report')}. Every view is logged in ${firstName}’s access log.`
-      : doctor && doctor.patients.length === 0
-        ? 'No patient has shared their record with you yet.'
-        : 'Loading…';
+  const line = needsSignIn
+    ? 'Sign in as a verified doctor to view patients who shared their records with you.'
+    : error
+      ? error
+      : file
+        ? `Shared with you until ${formatDay(file.accessUntil)}: ${plural(file.reports.length, 'report')}. Every view is logged in ${firstName}’s access log.`
+        : doctor && doctor.patients.length === 0
+          ? 'No patient has shared their record with you yet.'
+          : 'Loading…';
 
   return (
     <>
@@ -75,6 +100,7 @@ export default function DoctorPage() {
         currentTab={tab}
         onSelectTab={setTab}
         userName={doctor?.name ?? ''}
+        onSignOut={doctor ? handleSignOut : undefined}
       >
         <div className="pb-12 pt-10">
           <h1 className="mk-display text-[clamp(2.25rem,4.6vw,3.75rem)] font-[360] leading-[0.98] tracking-[-0.03em] text-paper">{title}</h1>
@@ -84,6 +110,11 @@ export default function DoctorPage() {
 
       <main id="main" className="mk-paper-grain bg-paper">
         <div className="mk-container grid grid-cols-12 gap-x-6 gap-y-12 py-14 lg:py-20">
+          {needsSignIn && (
+            <div className="col-span-12">
+              <SignInCard role="doctor" onSignedIn={loadWorkspace} />
+            </div>
+          )}
           {doctor && doctor.patients.length > 0 && (
             // One patient: on a phone the list would only push the summary below the fold.
             <nav aria-labelledby="patients-title" className={`col-span-12 lg:col-span-3 ${doctor.patients.length === 1 ? 'hidden lg:block' : ''}`}>

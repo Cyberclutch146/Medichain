@@ -1,15 +1,16 @@
 import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem, ReviewItem } from '../types';
+import { clearStoredToken, consumeMagicLinkHash, getStoredToken, setStoredToken, type AuthRole } from './auth';
 import { formatDay, formatStamp } from './consent';
 import { sha256Hex } from './sha256';
 
 /**
  * The MediChain API client and the mapping from its JSON to the dashboard's view types.
- * Set NEXT_PUBLIC_API_URL (e.g. http://localhost:8000/api/v1) to use it; unset, the dashboard
- * stays on mock data. Every number shown comes from the API unchanged (AI rule R1).
+ * API mode is the default for /dashboard and /doctor. Every number shown comes from the API
+ * unchanged (AI rule R1).
  */
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
 export const LAB_UNKNOWN = 'Lab not recorded';
-// Mirrors backend app/dev.py DEMO: the doctor a fresh demo grants access to.
+// Demo doctor fallback used only when no consent exists yet.
 export const DEMO_DOCTOR = { id: '00000000-0000-4000-8000-0000000d0c01', name: 'Dr. Meera Rao (demo)' };
 
 const DAY_MS = 86_400_000;
@@ -312,9 +313,14 @@ export function toSheet(summary: ApiSummary, titles: Map<string, string>): Sheet
 
 // ---- Network ----
 
-export type Role = 'patient' | 'doctor';
-// shortcut: demo dev tokens, kept in memory per role; real Supabase sign-in replaces signIn().
-const tokens: Record<Role, string | null> = { patient: null, doctor: null };
+export type Role = AuthRole;
+
+export class AuthRequiredError extends Error {
+  constructor() {
+    super('Please sign in to continue.');
+    this.name = 'AuthRequiredError';
+  }
+}
 
 async function errorText(r: Response): Promise<string> {
   try {
@@ -324,23 +330,34 @@ async function errorText(r: Response): Promise<string> {
   }
 }
 
-async function signIn(as: Role): Promise<string> {
+/** Demo-only token exchange; enabled on the backend only when DEV_LOGIN=true. */
+export async function devSignIn(as: Role): Promise<string> {
   const r = await fetch(`${API_URL}/dev/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ as }) });
-  if (!r.ok) throw new Error(r.status === 404 ? 'The API has no demo sign-in. Set DEV_LOGIN=true in backend/.env.' : await errorText(r));
+  if (!r.ok) throw new Error(r.status === 404 ? 'Demo sign-in is disabled on this server.' : await errorText(r));
   const token = (await r.json()).access_token as string;
-  tokens[as] = token;
+  setStoredToken(as, token);
+  return token;
+}
+
+function requireToken(as: Role): string {
+  const token = getStoredToken(as) ?? consumeMagicLinkHash(as);
+  if (!token) throw new AuthRequiredError();
   return token;
 }
 
 async function call<T>(path: string, init: RequestInit = {}, as: Role = 'patient'): Promise<T> {
-  const t = tokens[as] ?? (await signIn(as));
+  const t = requireToken(as);
   const r = await fetch(`${API_URL}${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${t}` } });
-  if (r.status === 401 && tokens[as]) {
-    tokens[as] = null; // expired demo token: sign in once more
-    return call(path, init, as);
+  if (r.status === 401) {
+    clearStoredToken(as);
+    throw new AuthRequiredError();
   }
   if (!r.ok) throw new Error(await errorText(r));
   return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+export function exchangeSession(as: Role = 'patient'): Promise<{ id: string; role: string; email: string | null; full_name: string | null; phone: string | null }> {
+  return call('/auth/session/exchange', { method: 'POST' }, as);
 }
 
 const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -399,8 +416,12 @@ export function saveProfile(payload: {
 
 /** The original file, as an object URL the caller revokes when done. */
 export async function fetchOriginal(documentId: string, as: Role = 'patient'): Promise<{ url: string; type: string }> {
-  const t = tokens[as] ?? (await signIn(as));
+  const t = requireToken(as);
   const r = await fetch(`${API_URL}/documents/${documentId}/file`, { headers: { Authorization: `Bearer ${t}` } });
+  if (r.status === 401) {
+    clearStoredToken(as);
+    throw new AuthRequiredError();
+  }
   if (!r.ok) throw new Error(await errorText(r));
   const blob = await r.blob();
   return { url: URL.createObjectURL(blob), type: blob.type };

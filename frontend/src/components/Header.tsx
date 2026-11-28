@@ -21,12 +21,13 @@ interface HeaderProps<T extends string> {
   onSelectTab: (tab: T) => void;
   /** Who is signed in, shown at the top right. */
   userName: string;
+  onSignOut?: () => void;
   /** Tab-specific headline content shown under the nav. */
   children: ReactNode;
 }
 
 /** Ink masthead: the landing page's photograph world, nav, and each tab's headline. */
-export function Header<T extends string>({ tabs, currentTab, onSelectTab, userName, children }: HeaderProps<T>) {
+export function Header<T extends string>({ tabs, currentTab, onSelectTab, userName, onSignOut, children }: HeaderProps<T>) {
   const navRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
   const barRef = useRef<HTMLSpanElement>(null);
@@ -77,7 +78,18 @@ export function Header<T extends string>({ tabs, currentTab, onSelectTab, userNa
           <Link href="/" aria-label="MediChain home" className="-m-1 flex min-h-[44px] items-center p-1">
             <Wordmark />
           </Link>
-          <span className="mk-caption text-mist">{userName}</span>
+          <div className="flex items-center gap-4">
+            <span className="mk-caption text-mist">{userName}</span>
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="mk-caption min-h-[44px] px-2 text-paper/80 underline decoration-paper/40 underline-offset-4 transition-colors hover:text-paper"
+              >
+                Sign out
+              </button>
+            )}
+          </div>
         </div>
 
         <nav aria-label="Dashboard sections" className="relative border-b border-paper/15">

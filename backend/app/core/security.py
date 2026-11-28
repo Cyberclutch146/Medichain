@@ -51,15 +51,17 @@ async def sync_user(db: AsyncSession, claims: dict) -> User:
         user_id = uuid.UUID(str(claims.get("sub")))
     except ValueError:
         raise HTTPException(401, "Invalid token subject") from None
-    role, email = role_from_claims(claims), claims.get("email")
+    role, email, phone = role_from_claims(claims), claims.get("email"), claims.get("phone")
     user = await db.get(User, user_id)
     if user is None:
-        user = User(id=user_id, role=role, email=email)
+        user = User(id=user_id, role=role, email=email, phone=phone)
         db.add(user)
     elif user.deleted_at is not None:
         raise HTTPException(401, "Account has been deleted")
-    elif (user.role, user.email) != (role, email):
+    elif (user.role, user.email, phone and user.phone) != (role, email, phone and phone):
         user.role, user.email = role, email
+        if phone:
+            user.phone = phone
     else:
         return user
     await db.commit()
