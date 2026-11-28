@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     twilio_api_key_sid: str | None = None
     twilio_api_key_secret: str | None = None
     twilio_from_number: str | None = None
+    twilio_verify_service_sid: str | None = None
     phone_otp_secret: str | None = None
     cors_origins: list[str] = ["http://localhost:3000"]
 

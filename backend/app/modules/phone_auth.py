@@ -1,4 +1,4 @@
-"""Twilio SMS OTP authentication routes: send 6-digit OTP via Twilio Messages API and verify."""
+"""Twilio SMS OTP authentication routes: Twilio Verify v2 (recommended) or Messages API + HMAC challenges."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.security import PHONE_OTP_ISSUER, phone_otp_signing_secret
 from app.db.models import PhoneOtpChallenge, User
 from app.db.session import get_session
@@ -35,6 +35,39 @@ SESSION_TTL_SECONDS = 7 * 24 * 3600
 
 def _otp_hash(secret: str, phone: str, otp: str) -> str:
     return hmac.new(secret.encode("utf-8"), f"{phone}:{otp}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _twilio_auth_pairs(settings: Settings) -> list[tuple[str, str]]:
+    pairs: list[tuple[str, str]] = []
+    if settings.twilio_api_key_sid and settings.twilio_api_key_secret:
+        pairs.append((settings.twilio_api_key_sid, settings.twilio_api_key_secret))
+    if settings.twilio_account_sid and settings.twilio_auth_token:
+        pairs.append((settings.twilio_account_sid, settings.twilio_auth_token))
+    return pairs
+
+
+async def _call_with_auth_fallback(settings: Settings, fn):
+    pairs = _twilio_auth_pairs(settings)
+    if not pairs:
+        raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
+    last_exc: HTTPException | None = None
+    for idx, (auth_user, auth_secret) in enumerate(pairs):
+        try:
+            return await fn(auth_user=auth_user, auth_secret=auth_secret)
+        except HTTPException as exc:
+            last_exc = exc
+            if idx + 1 < len(pairs) and exc.status_code in (401, 403, 502):
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+
+
+def _twilio_error_msg(resp: httpx.Response, fallback: str) -> str:
+    try:
+        return resp.json().get("message") or fallback
+    except Exception:
+        return fallback
 
 
 async def _post_twilio_message(
@@ -54,11 +87,48 @@ async def _post_twilio_message(
             data={"To": to_number, "From": from_number, "Body": body},
         )
         if resp.status_code >= 400:
-            try:
-                msg = resp.json().get("message") or f"Twilio rejected SMS request ({resp.status_code})"
-            except Exception:
-                msg = f"Twilio rejected SMS request ({resp.status_code})"
-            raise HTTPException(502, msg)
+            raise HTTPException(502, _twilio_error_msg(resp, f"Twilio rejected SMS request ({resp.status_code})"))
+
+
+async def _post_twilio_verify_start(
+    *,
+    verify_service_sid: str,
+    auth_user: str,
+    auth_secret: str,
+    to_number: str,
+) -> None:
+    url = f"https://verify.twilio.com/v2/Services/{verify_service_sid}/Verifications"
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.post(
+            url,
+            auth=(auth_user, auth_secret),
+            data={"To": to_number, "Channel": "sms"},
+        )
+        if resp.status_code >= 400:
+            raise HTTPException(502, _twilio_error_msg(resp, f"Twilio Verify failed ({resp.status_code})"))
+
+
+async def _post_twilio_verify_check(
+    *,
+    verify_service_sid: str,
+    auth_user: str,
+    auth_secret: str,
+    to_number: str,
+    code: str,
+) -> bool:
+    url = f"https://verify.twilio.com/v2/Services/{verify_service_sid}/VerificationCheck"
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.post(
+            url,
+            auth=(auth_user, auth_secret),
+            data={"To": to_number, "Code": code},
+        )
+        if resp.status_code == 404:
+            return False
+        if resp.status_code >= 400:
+            raise HTTPException(502, _twilio_error_msg(resp, f"Twilio Verify check failed ({resp.status_code})"))
+        body = resp.json()
+        return body.get("status") == "approved" and bool(body.get("valid"))
 
 
 class PhoneSendIn(BaseModel):
@@ -94,13 +164,23 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
 
     settings = get_settings()
     secret = phone_otp_signing_secret(settings)
-    has_api_key = bool(settings.twilio_api_key_sid and settings.twilio_api_key_secret)
-    has_auth_token = bool(settings.twilio_auth_token)
-    if not (settings.twilio_account_sid and (has_api_key or has_auth_token) and settings.twilio_from_number and secret):
+    if not secret or not _twilio_auth_pairs(settings):
         raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
 
-    auth_user = settings.twilio_api_key_sid if has_api_key else settings.twilio_account_sid
-    auth_secret = settings.twilio_api_key_secret if has_api_key else settings.twilio_auth_token
+    if settings.twilio_verify_service_sid:
+        await _call_with_auth_fallback(
+            settings,
+            lambda *, auth_user, auth_secret: _post_twilio_verify_start(
+                verify_service_sid=settings.twilio_verify_service_sid,
+                auth_user=auth_user,
+                auth_secret=auth_secret,
+                to_number=phone,
+            ),
+        )
+        return PhoneSendOut(sent=True, phone=phone, expires_in_seconds=OTP_TTL_SECONDS)
+
+    if not (settings.twilio_account_sid and settings.twilio_from_number):
+        raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
 
     otp = f"{secrets.randbelow(900000) + 100000}"
     now = policy.now()
@@ -119,27 +199,17 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
     await db.flush()
 
     sms_text = f"This is your MediChain verification OTP: {otp}. Don't share with anyone."
-    try:
-        await _post_twilio_message(
+    await _call_with_auth_fallback(
+        settings,
+        lambda *, auth_user, auth_secret: _post_twilio_message(
             account_sid=settings.twilio_account_sid,
             auth_user=auth_user,
             auth_secret=auth_secret,
             from_number=settings.twilio_from_number,
             to_number=phone,
             body=sms_text,
-        )
-    except HTTPException:
-        if has_api_key and has_auth_token:
-            await _post_twilio_message(
-                account_sid=settings.twilio_account_sid,
-                auth_user=settings.twilio_account_sid,
-                auth_secret=settings.twilio_auth_token,
-                from_number=settings.twilio_from_number,
-                to_number=phone,
-                body=sms_text,
-            )
-        else:
-            raise
+        ),
+    )
     await db.commit()
     return PhoneSendOut(sent=True, phone=phone, expires_in_seconds=OTP_TTL_SECONDS)
 
@@ -156,25 +226,40 @@ async def verify_phone_otp(body: PhoneVerifyIn, db: AsyncSession = Depends(get_s
     if not secret:
         raise HTTPException(503, "Phone OTP verification is not configured on this server.")
 
-    challenge = await db.scalar(
-        select(PhoneOtpChallenge)
-        .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.consumed_at.is_(None))
-        .order_by(PhoneOtpChallenge.created_at.desc())
-        .limit(1)
-    )
-    now = policy.now()
-    if challenge is None or policy.aware(challenge.expires_at) <= now:
-        raise HTTPException(401, "Incorrect or expired SMS verification code. Request a new code.")
-    if challenge.attempts >= MAX_ATTEMPTS:
-        raise HTTPException(429, "Too many incorrect OTP attempts. Please request a new SMS code.")
+    if settings.twilio_verify_service_sid:
+        ok = await _call_with_auth_fallback(
+            settings,
+            lambda *, auth_user, auth_secret: _post_twilio_verify_check(
+                verify_service_sid=settings.twilio_verify_service_sid,
+                auth_user=auth_user,
+                auth_secret=auth_secret,
+                to_number=phone,
+                code=code,
+            ),
+        )
+        if not ok:
+            raise HTTPException(401, "Incorrect or expired SMS verification code.")
+    else:
+        challenge = await db.scalar(
+            select(PhoneOtpChallenge)
+            .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.consumed_at.is_(None))
+            .order_by(PhoneOtpChallenge.created_at.desc())
+            .limit(1)
+        )
+        now = policy.now()
+        if challenge is None or policy.aware(challenge.expires_at) <= now:
+            raise HTTPException(401, "Incorrect or expired SMS verification code. Request a new code.")
+        if challenge.attempts >= MAX_ATTEMPTS:
+            raise HTTPException(429, "Too many incorrect OTP attempts. Please request a new SMS code.")
 
-    expected_hash = _otp_hash(secret, phone, code)
-    if not hmac.compare_digest(challenge.otp_hash, expected_hash):
-        challenge.attempts += 1
-        await db.commit()
-        raise HTTPException(401, "Incorrect SMS verification code.")
+        expected_hash = _otp_hash(secret, phone, code)
+        if not hmac.compare_digest(challenge.otp_hash, expected_hash):
+            challenge.attempts += 1
+            await db.commit()
+            raise HTTPException(401, "Incorrect SMS verification code.")
 
-    challenge.consumed_at = now
+        challenge.consumed_at = now
+
     user = await db.scalar(
         select(User).where(User.phone == phone, User.deleted_at.is_(None)).order_by(User.created_at.asc()).limit(1)
     )

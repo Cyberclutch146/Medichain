@@ -118,3 +118,38 @@ async def test_twilio_falls_back_to_auth_token_when_api_key_lacks_assertions(cli
         for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_FROM_NUMBER", "PHONE_OTP_SECRET"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()
+
+
+async def test_twilio_verify_service_send_and_check_flow(client, monkeypatch):
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC_TEST_SID")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "test_auth_token")
+    monkeypatch.setenv("TWILIO_VERIFY_SERVICE_SID", "VA_TEST_SERVICE")
+    monkeypatch.setenv("PHONE_OTP_SECRET", "test-phone-otp-hmac-and-jwt-secret-key-32")
+    get_settings.cache_clear()
+
+    async def fake_start(*, verify_service_sid: str, auth_user: str, auth_secret: str, to_number: str) -> None:
+        assert verify_service_sid == "VA_TEST_SERVICE"
+        assert to_number == "+917439033504"
+
+    async def fake_check(*, verify_service_sid: str, auth_user: str, auth_secret: str, to_number: str, code: str) -> bool:
+        assert verify_service_sid == "VA_TEST_SERVICE"
+        return code == "482910"
+
+    monkeypatch.setattr(phone_auth, "_post_twilio_verify_start", fake_start)
+    monkeypatch.setattr(phone_auth, "_post_twilio_verify_check", fake_check)
+    try:
+        r_send = await client.post("/api/v1/auth/phone/send", json={"phone": "+917439033504"})
+        assert r_send.status_code == 200 and r_send.json()["sent"] is True
+
+        bad = await client.post("/api/v1/auth/phone/verify", json={"phone": "+917439033504", "code": "000000"})
+        assert bad.status_code == 401
+
+        ok = await client.post("/api/v1/auth/phone/verify", json={"phone": "+917439033504", "code": "482910"})
+        assert ok.status_code == 200, ok.text
+        tok = ok.json()["access_token"]
+        me = await client.get("/api/v1/me", headers={"Authorization": f"Bearer {tok}"})
+        assert me.status_code == 200 and me.json()["phone"] == "+917439033504"
+    finally:
+        for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SERVICE_SID", "PHONE_OTP_SECRET"):
+            monkeypatch.delenv(k, raising=False)
+        get_settings.cache_clear()
