@@ -52,7 +52,7 @@ flowchart LR
 |:---|:---|
 | **Sign-in** | `core/security.py` verifies Supabase access tokens: a shared HS256 secret (`SUPABASE_JWT_SECRET`) or JWKS from `SUPABASE_URL`. The role comes **only** from `app_metadata.role` (`patient`, `doctor`, `lab`, `admin`); anything else maps to `patient`. Each request syncs the user row. |
 | **Single read gate** | Every read of documents, observations, summaries or analytics goes through `core/policy.py` (`can_read`, `readable_document`, `readable_scope`, `consent_status`). It writes an `access_events` row **in the same transaction, before data leaves**. A missing document and someone else's document both return 404. Doctors read only what an active, unrevoked, unexpired consent covers. Admins have no document access. |
-| **Encryption** | Each file gets a random 256-bit key (AES-256-GCM). That key is wrapped with `MASTER_KEK`, as is the per-document commitment salt. Storage only ever holds ciphertext. The original bytes are returned decrypted, with `Cache-Control: no-store`. |
+| **Encryption** | Each file gets a random 256-bit key (AES-256-GCM), wrapped with the patient's own key, as is the per-document commitment salt; each patient key (`user_keys`) is wrapped with `MASTER_KEK`, so deleting it crypto-shreds that patient. Storage only ever holds ciphertext. The original bytes are returned decrypted, with `Cache-Control: no-store`. To replace `MASTER_KEK`, stop the API and run `NEW_MASTER_KEK=… uv run python scripts/rotate_master_kek.py`, then set `MASTER_KEK` to the new key; it re-wraps the patient keys in one transaction. |
 | **Visitor log** | `access_events` is append-only and hash-chained per patient: `event_hash = sha256(prev_hash ‖ canonical(event))`. Appends are serialised: Postgres uses an advisory lock, and SQLite takes the write lock first, because without it concurrent appends forked the chain. `GET /access-log` reports `chain_intact`. |
 | **No PHI in logs** | SQLAlchemy runs with `hide_parameters`. The aiosqlite and pdfminer DEBUG logs are silenced because they leaked values. Validation errors echo field names only. The assistant never stores or logs the question. |
 | **Demo guards** (`app/dev.py`) | `DEV_LOGIN`, `CHAIN_RPC_URL=memory` and `CHAIN_ID=31337` (a Hardhat node) are all refused unless the database is SQLite. A Hardhat default key is refused on any other chain id. An invalid relayer key is refused without echoing it. |
@@ -230,7 +230,7 @@ Already implemented in `verifyInclusion` and in the test vectors `contracts/test
 |:---|:---|
 | `DATABASE_URL` | `sqlite+aiosqlite:///./medichain-dev.db` locally, or `postgresql+asyncpg://…` |
 | `SUPABASE_JWT_SECRET` or `SUPABASE_URL` | Token verification: an HS256 secret, or the JWKS source |
-| `MASTER_KEK` | 32 random bytes in base64; wraps every file key and salt |
+| `MASTER_KEK` | 32 random bytes in base64; wraps every patient key. Rotate with `scripts/rotate_master_kek.py` |
 | `SUPABASE_SERVICE_KEY`, `STORAGE_BUCKET` | Optional; without them, ciphertext goes to `./storage` |
 | `CHAIN_RPC_URL`, `RELAYER_PRIVATE_KEY`, `REGISTRY_ADDRESS`, `CHAIN_NETWORK` | Without the first three, confirmed reports stay `registration_pending`. `memory` means the in-process EVM |
 | `CHAIN_ID` (80002), `CHAIN_BLOCK_TIME_S` (2), `RPC_MAX_PER_MINUTE` (60), `ANCHOR_GAS_LIMIT` (63000), `MAX_FEE_GWEI` (200), `CHAIN_CONFIRMATIONS` (0; for the future worker) | The RPC budget and safety checks; defaults in brackets |

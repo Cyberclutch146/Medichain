@@ -168,3 +168,31 @@ async def test_a_guardian_cannot_strand_a_dependant_by_deleting_their_account(cl
     r = await client.delete("/api/v1/me", headers=auth(guardian))
     assert r.status_code == 409
     assert (await client.get("/api/v1/me", headers=auth(guardian))).status_code == 200  # nothing was deleted
+
+
+async def test_master_key_rotation_keeps_every_file_readable(client):
+    import os
+
+    import pytest as _pytest
+    from cryptography.exceptions import InvalidTag
+
+    from app.core.config import get_settings
+
+    asha = make_token()
+    doc_id = await report(client, asha, SEPT, "2026-09-04")
+    old, new = crypto.master_kek(), os.urandom(32)
+
+    async with SessionLocal() as db:
+        with _pytest.raises(InvalidTag):  # a wrong current key changes nothing
+            await crypto.rewrap_patient_keys(db, os.urandom(32), new)
+        assert await crypto.rewrap_patient_keys(db, old, new) >= 1
+        await db.commit()
+
+    settings = get_settings()
+    previous = settings.master_kek
+    settings.master_kek = __import__("base64").b64encode(new).decode()
+    try:
+        r = await client.get(f"/api/v1/documents/{doc_id}/file", headers=auth(asha))
+        assert r.status_code == 200 and r.content == SEPT
+    finally:
+        settings.master_kek = previous

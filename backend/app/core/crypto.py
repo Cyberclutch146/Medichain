@@ -7,6 +7,7 @@ import os
 import uuid
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -66,3 +67,13 @@ async def ensure_patient_kek(db: AsyncSession, patient_id: uuid.UUID) -> bytes:
     db.add(UserKey(user_id=patient_id, kek_enc=wrap_key(master_kek(), kek)))
     await db.flush()
     return kek
+
+
+async def rewrap_patient_keys(db: AsyncSession, old: bytes, new: bytes) -> int:
+    """MASTER_KEK rotation: re-wrap every per-patient KEK from `old` to `new`. Every key is
+    unwrapped before any row changes, so a wrong `old` key changes nothing. The caller commits."""
+    rows = (await db.scalars(select(UserKey))).all()
+    keks = [unwrap_key(old, row.kek_enc) for row in rows]  # InvalidTag here on a wrong old key
+    for row, kek in zip(rows, keks):
+        row.kek_enc = wrap_key(new, kek)
+    return len(rows)
