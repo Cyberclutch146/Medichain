@@ -1,8 +1,7 @@
 """The chain client against a real Hardhat node: `npm run node` in contracts/, then pytest.
 
 Skipped when no node answers, unless REQUIRE_HARDHAT=1 (CI). That setting also enables the restart
-test, which RESETS the node: never point it at a node whose state you want to keep (while `med` is
-running, restart it afterwards)."""
+test, which needs a fresh node (CI starts one) and skips on any other."""
 
 import os
 
@@ -78,11 +77,16 @@ def test_a_real_revert_keeps_its_reason_and_a_stale_nonce_recovers(chain):
 
 
 @pytest.mark.anyio
-@pytest.mark.skipif(not REQUIRED, reason="resets the node; runs with REQUIRE_HARDHAT=1")
+@pytest.mark.skipif(not REQUIRED, reason="needs a fresh node; runs with REQUIRE_HARDHAT=1")
 async def test_a_restarted_node_is_redeployed_at_the_same_address(chain, client):
-    requests.post(URL, json={"jsonrpc": "2.0", "id": 1, "method": "hardhat_reset", "params": []}, timeout=10).raise_for_status()
-    # Account 0's first deployment, where `med` puts the demo registry.
-    local = at("0x5FbDB2315678afecb367f032d93F642f64180aa3", chainlib.hardhat_account(1))
+    """A fresh node stands in for a restarted one. Hardhat 3 has no `hardhat_reset` (it answers
+    with a JSON-RPC error inside an HTTP 200, which this test used to miss), so on a node where
+    account 0 already deployed, e.g. the one `med` runs, the test skips instead of failing."""
+    registry = "0x5FbDB2315678afecb367f032d93F642f64180aa3"  # account 0's first deployment, where `med` puts the demo registry
+    code = requests.post(URL, json={"jsonrpc": "2.0", "id": 1, "method": "eth_getCode", "params": [registry, "latest"]}, timeout=10).json()["result"]
+    if code not in ("0x", "0x0"):
+        pytest.skip("needs a fresh Hardhat node: account 0 has already deployed on this one (is `med` running?)")
+    local = at(registry, chainlib.hardhat_account(1))
     with pytest.raises(chainlib.ContractMissing):
         local.ensure_checked()
 
