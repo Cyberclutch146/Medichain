@@ -156,10 +156,11 @@ async def test_openrouter_answers_with_citations_and_falls_back_or_errors_cleanl
         assert fallback.status_code == 200
         assert fallback.json()["mode"] == "rules"
 
-        # OpenRouter failure on an open-ended question returns a clean HTTP error:
+        # On an open-ended question it falls back too, and no provider detail reaches the patient:
         err = await ask(client, asha["token"], "Give me a brief overview of my uploaded documents")
-        assert err.status_code == 503
-        assert "429" in err.json()["error"]["message"]
+        assert err.status_code == 200
+        assert err.json()["refusal"]["kind"] == "outside_scope"
+        assert "429" not in err.text and "OpenRouter" not in err.text
     finally:
         for k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "PHI_APPROVED_PROVIDERS"):
             monkeypatch.delenv(k, raising=False)
@@ -172,7 +173,7 @@ async def test_openrouter_attaches_uploaded_images_and_uses_vision_model(client,
     from .test_documents import PNG, upload
 
     token = make_token()
-    await upload(client, token, data=PNG, name="cbc_report.png", title="CBC Report")
+    doc_id = (await upload(client, token, data=PNG, name="cbc_report.png", title="CBC Report")).json()["id"]
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
     monkeypatch.setenv("OPENROUTER_VISION_MODEL", "nvidia/nemotron-3.5-super-vl")
     monkeypatch.setenv("PHI_APPROVED_PROVIDERS", '["openrouter"]')
@@ -184,7 +185,8 @@ async def test_openrouter_attaches_uploaded_images_and_uses_vision_model(client,
         assert isinstance(user_content, list)
         assert any(part.get("type") == "image_url" for part in user_content)
         return {
-            "text": '{"sentences": [{"text": "Your CBC report shows Hemoglobin 12 g/dL (normal).", "cites": []}], "follow_ups": []}',
+            "text": '{"sentences": [{"text": "Your CBC report shows Hemoglobin 12 g/dL (normal).", "cites": ["%s"]}, '
+            '{"text": "You should start iron tablets.", "cites": []}], "follow_ups": []}' % doc_id,
             "model": model,
             "tokens_in": 300,
             "tokens_out": 20,
@@ -196,7 +198,14 @@ async def test_openrouter_attaches_uploaded_images_and_uses_vision_model(client,
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["mode"] == "openrouter"
-        assert "Hemoglobin 12 g/dL" in body["answer"][0]["text"]
+        assert body["answer"] == [{"text": "Your CBC report shows Hemoglobin 12 g/dL (normal).", "cites": [doc_id]}]  # the uncited advice is dropped
+
+        async def fake_prose(*_a, **_k):
+            return {"text": "Your report looks fine, take more vitamin D.", "model": "m"}
+
+        monkeypatch.setattr(assistant, "chat_completion", fake_prose)
+        prose = (await ask(client, token, "give me a overview of my report")).json()
+        assert prose["mode"] == "rules" and "vitamin" not in str(prose)  # not JSON with citations: never shown
     finally:
         for k in ("OPENROUTER_API_KEY", "OPENROUTER_VISION_MODEL", "PHI_APPROVED_PROVIDERS"):
             monkeypatch.delenv(k, raising=False)

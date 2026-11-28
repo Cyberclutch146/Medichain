@@ -123,12 +123,13 @@ flowchart LR
   - The output has fixed patient and clinician wording, and `comparability.same_lab: null`, because labs aren't stored yet.
 - **Doctor summary:** per test, the latest confirmed value, the one before and the change, each citing its report and page. Lab-flagged tests come first. JSON only; no PDF yet.
 
-### 6.3 Assistant (`modules/assistant.py`; rules only, no LLM)
+### 6.3 Assistant (`modules/assistant.py`; rules, plus an optional model)
 
 1. **Red flags:** English, Hindi and Hinglish phrases return an urgency card.
 2. **Refusals:** dosing, medicine changes, diagnosis and other people's records get fixed wording.
 3. **Answers:** canned answers built by code from confirmed values, each sentence citing its observations: latest value, change with RCV, and "what changed since ‹month›".
 4. **Anything else:** example questions.
+5. **Optional model (OpenRouter):** with `OPENROUTER_API_KEY` set and `openrouter` approved for patient data (see the AI gate above), the model reads confirmed values and up to 4 recent files. Only sentences that cite a valid observation or document id are shown (R2); when none remain, or the model is blocked or fails, the rules answer is given instead (R10), and the reason stays in the server log. The decrypted read is audited either way.
 
 The dashboard asks the API; `lib/assistant.ts` keeps a local copy of the rules that only tests use now.
 

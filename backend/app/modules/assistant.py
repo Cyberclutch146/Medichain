@@ -8,6 +8,7 @@ shortcut: keyword rules, not an LLM planner; questions outside the canned types 
 
 import base64
 import io
+import logging
 import json
 import os
 import re
@@ -16,7 +17,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import pdfplumber
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,6 +47,7 @@ from app.modules.i18n import (
     patient_language,
 )
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 SCOPE_NOTE = "I can explain your reports. I can't give medical advice."
@@ -287,7 +289,7 @@ def _build_openrouter_messages(
                 f"range={o.ref_text or 'none'} flag={o.flag or 'none'} date={_day(o.observed_at)}"
             )
     doc_lines = [
-        f"- title={d.title} category={d.category} date={d.doc_date.isoformat() if d.doc_date else 'unknown'} status={d.status}"
+        f"- id={d.id} title={d.title} category={d.category} date={d.doc_date.isoformat() if d.doc_date else 'unknown'} status={d.status}"
         for d in docs
     ]
     system_prompt = (
@@ -300,7 +302,7 @@ def _build_openrouter_messages(
         "Strict rules:\n"
         "- Never invent numbers, dates, or items not visible in the attached files or confirmed observations.\n"
         "- Never diagnose conditions, prescribe medications, or suggest changing/stopping doses.\n"
-        "- When referencing a confirmed observation row with an `id=`, include its exact UUID in that sentence's `cites` list.\n"
+        "- Every sentence must cite its source: the exact `id=` UUID of the confirmed observation or uploaded document it comes from, in that sentence's `cites` list. Sentences without a valid citation are not shown.\n"
         'Respond strictly in JSON: {"sentences": [{"text": "...", "cites": ["<uuid>"]}], "follow_ups": ["..."]}'
     )
     context_sections = [
@@ -354,13 +356,14 @@ def _parse_openrouter_answer(raw_text: str, valid_ids: set[uuid.UUID]) -> tuple[
                             continue
                         if cid in valid_ids and cid not in cites:
                             cites.append(cid)
-                    sentences.append(Sentence(text=sentence_text, cites=cites))
+                    if cites:  # R2: a claim without a checked source is never shown
+                        sentences.append(Sentence(text=sentence_text, cites=cites))
                 follow_ups = [str(f).strip() for f in (data.get("follow_ups") or []) if str(f).strip()][:3]
                 if sentences:
                     return sentences, follow_ups
         except ValueError:
             pass
-    return [Sentence(text=cleaned, cites=[])], []
+    return [], []  # nothing checkable: the caller falls back to the rules answer (R10)
 
 
 @router.post("/query", response_model=AnswerOut)
@@ -411,6 +414,10 @@ async def query(body: Question, user: User = Depends(require_role("patient")), d
             pdf_snippets=pdf_snippets,
             image_parts=image_parts,
         )
+        # The files were decrypted for the model: that is a read, logged whatever the model does.
+        await audit.record(db, actor_id=user.id, patient_id=user.id, action="assistant_query", consent_id=consent_id)
+        audited = True
+        sentences: list[Sentence] = []
         try:
             res = await invoke_model(
                 db,
@@ -423,25 +430,23 @@ async def query(body: Question, user: User = Depends(require_role("patient")), d
                 transport=_default_openrouter_transport(cfg),
                 settings=cfg,
             )
-            await audit.record(db, actor_id=user.id, patient_id=user.id, action="assistant_query", consent_id=consent_id)
-            await db.commit()
-            sentences, follow_ups = _parse_openrouter_answer(str(res.output.get("text") or ""), valid_ids)
+            sentences, follow_ups = _parse_openrouter_answer(str(res.output.get("text") or ""), valid_ids | {d.id for d in docs})
+        except (GatewayBlockedError, OpenRouterError) as exc:
+            # Patients get the rules answer below (R10); the reason stays in the server log.
+            log.warning("assistant model call not used (%s)", type(exc).__name__)
+        await db.commit()
+        if sentences:
             return AnswerOut(answer=sentences, follow_ups=follow_ups, scope_note=scope_note, mode="openrouter")
-        except GatewayBlockedError:
-            if code is None and not wants_change:
-                await db.commit()
-                raise HTTPException(503, "AI gateway is not cleared for PHI routing.") from None
-        except OpenRouterError as exc:
-            if code is None and not wants_change:
-                await db.commit()
-                raise HTTPException(exc.status_code, str(exc)) from None
+    else:
+        audited = False
 
     if code is None and not wants_change:
         msg = REFUSALS_HI["outside_scope"] if lang == "hi" else "I can answer questions about the test values in your reports."
         return AnswerOut(refusal=Refusal(kind="outside_scope", text=msg), follow_ups=examples, scope_note=scope_note)
 
-    await audit.record(db, actor_id=user.id, patient_id=user.id, action="assistant_query", consent_id=consent_id)
-    await db.commit()
+    if not audited:
+        await audit.record(db, actor_id=user.id, patient_id=user.id, action="assistant_query", consent_id=consent_id)
+        await db.commit()
 
     if code is None:
         return AnswerOut(answer=_about_all(by_test, since, lang), scope_note=scope_note)
