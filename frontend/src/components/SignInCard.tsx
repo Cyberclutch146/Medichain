@@ -5,6 +5,8 @@ import { Arrow } from './marketing/marks';
 import {
   completeEmailLinkSignIn,
   DEV_LOGIN_ENABLED,
+  mountPhoneRecaptcha,
+  resetPhoneRecaptcha,
   sendEmailOtp,
   sendPhoneOtp,
   signInWithEmailPassword,
@@ -40,9 +42,26 @@ export function SignInCard({
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'request' | 'verify'>('request');
+  const [captchaVerified, setCaptchaVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!firebaseEnabled || channel !== 'phone' || step !== 'request') return;
+    let active = true;
+    setCaptchaVerified(false);
+    mountPhoneRecaptcha('firebase-recaptcha-container', {
+      onVerified: () => active && setCaptchaVerified(true),
+      onExpired: () => active && setCaptchaVerified(false),
+    }).catch((err) => {
+      if (active) setError(errorMessage(err));
+    });
+    return () => {
+      active = false;
+      resetPhoneRecaptcha('firebase-recaptcha-container');
+    };
+  }, [channel, firebaseEnabled, step]);
 
   useEffect(() => {
     if (!firebaseEnabled) return;
@@ -69,8 +88,12 @@ export function SignInCard({
     setMessage(null);
     try {
       if (channel === 'phone') {
-        await sendPhoneOtp(target);
-        setMessage(`We sent a 6-digit verification code to ${target}.`);
+        if (isFirebaseConfigured() && !captchaVerified) {
+          setError('Complete the reCAPTCHA check above before requesting the SMS code.');
+          return;
+        }
+        await sendPhoneOtp(target, 'firebase-recaptcha-container');
+        setMessage(`We sent a 6-digit SMS verification code to ${target}.`);
         setStep('verify');
       } else if (emailMode === 'password') {
         if (password.length < 6) {
@@ -92,6 +115,13 @@ export function SignInCard({
       }
     } catch (err) {
       setError(errorMessage(err));
+      if (channel === 'phone' && firebaseEnabled) {
+        setCaptchaVerified(false);
+        mountPhoneRecaptcha('firebase-recaptcha-container', {
+          onVerified: () => setCaptchaVerified(true),
+          onExpired: () => setCaptchaVerified(false),
+        }).catch(() => {});
+      }
     } finally {
       setBusy(false);
     }
@@ -155,7 +185,6 @@ export function SignInCard({
       aria-labelledby="signin-title"
       className="mx-auto max-w-[34rem] rounded-[3px] border border-rule-warm bg-paper p-6 shadow-[0_40px_80px_-50px_rgb(var(--color-ink-950-rgb)/0.45)] sm:p-10"
     >
-      <div id="firebase-recaptcha-container" />
       <h2 id="signin-title" className="mk-display text-[1.75rem] font-[400] leading-tight tracking-[-0.015em] text-ink">
         {role === 'doctor' ? 'Doctor sign-in' : 'Sign in to your record'}
       </h2>
@@ -183,6 +212,15 @@ export function SignInCard({
               className="mt-1.5 min-h-[48px] w-full rounded-[3px] border border-rule-strong/50 bg-surface px-4 text-[0.9375rem] text-ink focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
             />
           </div>
+
+          {channel === 'phone' && firebaseEnabled && (
+            <div className="space-y-1.5">
+              <p className="mk-caption font-medium text-muted">
+                {captchaVerified ? 'reCAPTCHA verified — ready to send SMS code.' : 'Verify you are human to receive SMS OTP'}
+              </p>
+              <div id="firebase-recaptcha-container" className="min-h-[78px]" />
+            </div>
+          )}
 
           {channel === 'email' && emailMode === 'password' && (
             <div className="space-y-3">

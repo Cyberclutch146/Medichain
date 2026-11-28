@@ -25,6 +25,7 @@ const memoryTokens: Record<AuthRole, string | null> = { patient: null, doctor: n
 
 let pendingConfirmation: ConfirmationResult | null = null;
 let recaptchaVerifier: RecaptchaVerifier | null = null;
+let recaptchaSeq = 0;
 
 export function getStoredToken(role: AuthRole = 'patient'): string | null {
   if (typeof window === 'undefined') return memoryTokens[role];
@@ -111,10 +112,7 @@ async function supabaseError(r: Response): Promise<string> {
   }
 }
 
-function getOrCreateRecaptcha(containerId = 'firebase-recaptcha-container'): RecaptchaVerifier {
-  if (typeof window === 'undefined') {
-    throw new Error('Phone verification requires a browser window.');
-  }
+export function resetPhoneRecaptcha(containerId = 'firebase-recaptcha-container'): void {
   if (recaptchaVerifier) {
     try {
       recaptchaVerifier.clear();
@@ -123,28 +121,97 @@ function getOrCreateRecaptcha(containerId = 'firebase-recaptcha-container'): Rec
     }
     recaptchaVerifier = null;
   }
-  let el = document.getElementById(containerId);
-  if (!el) {
-    el = document.createElement('div');
-    el.id = containerId;
-    document.body.appendChild(el);
+  if (typeof document !== 'undefined') {
+    const host = document.getElementById(containerId);
+    if (host) host.innerHTML = '';
   }
-  recaptchaVerifier = new RecaptchaVerifier(getFirebaseAuth(), el, { size: 'invisible' });
-  return recaptchaVerifier;
 }
 
-export async function sendPhoneOtp(phone: string, recaptchaContainerId?: string): Promise<void> {
+function formatFirebasePhoneError(err: unknown): Error {
+  const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+  if (code === 'auth/invalid-phone-number') {
+    return new Error('Enter a valid mobile number with country code, for example +919876543210.');
+  }
+  if (code === 'auth/too-many-requests') {
+    return new Error('Too many SMS attempts. Please wait a minute before trying again.');
+  }
+  if (code === 'auth/billing-not-enabled') {
+    return new Error('Firebase Phone SMS requires billing or a Firebase Console test phone number on this project.');
+  }
+  if (code === 'auth/captcha-check-failed' || code === 'auth/invalid-app-credential') {
+    return new Error('reCAPTCHA verification failed. Please complete the reCAPTCHA check and try again.');
+  }
+  if (code === 'auth/invalid-verification-code' || code === 'auth/code-expired') {
+    return new Error('Incorrect or expired SMS verification code. Check the 6-digit code or request a new one.');
+  }
+  return err instanceof Error ? err : new Error('Phone verification failed.');
+}
+
+function createFreshSlot(containerId: string): HTMLElement {
+  let host = document.getElementById(containerId);
+  if (!host) {
+    host = document.createElement('div');
+    host.id = containerId;
+    document.body.appendChild(host);
+  }
+  host.innerHTML = '';
+  const slot = document.createElement('div');
+  slot.id = `fb-recaptcha-slot-${++recaptchaSeq}`;
+  host.appendChild(slot);
+  return slot;
+}
+
+/**
+ * Renders a fresh visible reCAPTCHA v2 checkbox inside `containerId` (always using a brand-new
+ * child node so Firebase never throws "reCAPTCHA has already been rendered in this element").
+ */
+export async function mountPhoneRecaptcha(
+  containerId = 'firebase-recaptcha-container',
+  callbacks?: { onVerified?: () => void; onExpired?: () => void }
+): Promise<void> {
+  if (typeof window === 'undefined' || !isFirebaseConfigured()) return;
+  resetPhoneRecaptcha(containerId);
+  const slot = createFreshSlot(containerId);
+  const auth = getFirebaseAuth();
+  const verifier = new RecaptchaVerifier(auth, slot, {
+    size: 'normal',
+    callback: () => callbacks?.onVerified?.(),
+    'expired-callback': () => callbacks?.onExpired?.(),
+    'error-callback': () => callbacks?.onExpired?.(),
+  });
+  recaptchaVerifier = verifier;
+  try {
+    await verifier.render();
+  } catch (err) {
+    resetPhoneRecaptcha(containerId);
+    throw formatFirebasePhoneError(err);
+  }
+}
+
+export async function sendPhoneOtp(phone: string, recaptchaContainerId = 'firebase-recaptcha-container'): Promise<void> {
+  const normalizedPhone = phone.replace(/[\s()-]/g, '');
   if (isFirebaseConfigured()) {
     void initFirebaseAnalytics();
     const auth = getFirebaseAuth();
-    const verifier = getOrCreateRecaptcha(recaptchaContainerId);
-    pendingConfirmation = await signInWithPhoneNumber(auth, phone, verifier);
-    return;
+    let verifier = recaptchaVerifier;
+    if (!verifier) {
+      resetPhoneRecaptcha(recaptchaContainerId);
+      const slot = createFreshSlot(recaptchaContainerId);
+      verifier = new RecaptchaVerifier(auth, slot, { size: 'invisible' });
+      recaptchaVerifier = verifier;
+    }
+    try {
+      pendingConfirmation = await signInWithPhoneNumber(auth, normalizedPhone, verifier);
+      return;
+    } catch (err) {
+      resetPhoneRecaptcha(recaptchaContainerId);
+      throw formatFirebasePhoneError(err);
+    }
   }
   const r = await fetch(`${SUPABASE_URL}/auth/v1/otp`, {
     method: 'POST',
     headers: supabaseHeaders(),
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify({ phone: normalizedPhone }),
   });
   if (!r.ok) throw new Error(await supabaseError(r));
 }
@@ -152,13 +219,18 @@ export async function sendPhoneOtp(phone: string, recaptchaContainerId?: string)
 export async function verifyPhoneOtp(phone: string, token: string, role: AuthRole = 'patient'): Promise<string> {
   if (isFirebaseConfigured()) {
     if (!pendingConfirmation) {
-      throw new Error('Request a verification code first.');
+      throw new Error('Request an SMS verification code first.');
     }
-    const cred = await pendingConfirmation.confirm(token);
-    pendingConfirmation = null;
-    const idToken = await cred.user.getIdToken();
-    setStoredToken(role, idToken);
-    return idToken;
+    try {
+      const cred = await pendingConfirmation.confirm(token);
+      pendingConfirmation = null;
+      resetPhoneRecaptcha();
+      const idToken = await cred.user.getIdToken();
+      setStoredToken(role, idToken);
+      return idToken;
+    } catch (err) {
+      throw formatFirebasePhoneError(err);
+    }
   }
   const r = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
     method: 'POST',

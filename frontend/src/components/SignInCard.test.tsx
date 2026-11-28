@@ -83,4 +83,40 @@ describe('SignInCard', () => {
       expect(authLib.signInWithEmailPassword).toHaveBeenCalledWith('asha@example.com', 'secret123', 'patient', false);
     });
   });
+
+  it('mounts reCAPTCHA widget cleanly for Firebase phone OTP and completes SMS login', async () => {
+    const user = userEvent.setup();
+    const onSignedIn = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(authLib, 'completeEmailLinkSignIn').mockResolvedValue(null);
+    const mountSpy = vi.spyOn(authLib, 'mountPhoneRecaptcha').mockImplementation(async (_id, cbs) => {
+      cbs?.onVerified?.();
+    });
+    vi.spyOn(authLib, 'resetPhoneRecaptcha').mockImplementation(() => {});
+    vi.spyOn(authLib, 'sendPhoneOtp').mockResolvedValue(undefined);
+    vi.spyOn(authLib, 'verifyPhoneOtp').mockResolvedValue('fb-sms-tok');
+    vi.spyOn(apiLib, 'exchangeSession').mockResolvedValue({
+      id: 'u-sms',
+      role: 'patient',
+      email: null,
+      full_name: null,
+      phone: '+917439033504',
+    });
+
+    render(<SignInCard role="patient" onSignedIn={onSignedIn} demoEnabled={false} firebaseEnabled={true} />);
+    await waitFor(() => expect(mountSpy).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText(/reCAPTCHA verified/i)).toBeTruthy());
+
+    await user.type(screen.getByLabelText(/mobile number/i), '+917439033504');
+    await user.click(screen.getByRole('button', { name: /send verification code/i }));
+
+    await waitFor(() => expect(authLib.sendPhoneOtp).toHaveBeenCalledWith('+917439033504', 'firebase-recaptcha-container'));
+    await waitFor(() => expect(screen.getByLabelText(/6-digit verification code/i)).toBeTruthy());
+    await user.type(screen.getByLabelText(/6-digit verification code/i), '123456');
+    await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+
+    await waitFor(() => {
+      expect(authLib.verifyPhoneOtp).toHaveBeenCalledWith('+917439033504', '123456', 'patient');
+      expect(onSignedIn).toHaveBeenCalled();
+    });
+  });
 });
