@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException
 from app import dev
 from app.core import chain as chainlib
 from app.core.config import get_settings
-from app.modules import analytics, assistant, auth, caregivers, chain, consents, doctors, documents, extraction, institutions, issuer, ocr, phone_auth
+from app.modules import analytics, assistant, auth, caregivers, chain, consents, doctors, documents, extraction, institutions, instructions, issuer, ocr, phone_auth
 
 
 def _error(request: Request, status: int, code: str, message: str) -> JSONResponse:
@@ -90,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(ocr.router, prefix="/api/v1")
     app.include_router(analytics.router, prefix="/api/v1")
     app.include_router(assistant.router, prefix="/api/v1")
+    app.include_router(instructions.router, prefix="/api/v1")
     if settings.dev_login:
         app.include_router(dev.router, prefix="/api/v1")
 

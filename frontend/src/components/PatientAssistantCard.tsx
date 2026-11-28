@@ -85,9 +85,9 @@ export function PatientAssistantCard({ language = 'en', onAsk }: PatientAssistan
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={language === 'hi' ? 'जैसे: मेरी रिपोर्ट या HbA1c के बारे में पूछें…' : 'Ask about your reports, lab values, or changes…'}
-            className="min-h-[44px] flex-1 rounded-[3px] border border-rule-strong/50 bg-surface px-3.5 text-[0.9375rem] text-ink placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
+            className="min-h-[44px] min-w-0 flex-1 rounded-[3px] border border-rule-strong/50 bg-surface px-3.5 text-[0.9375rem] text-ink placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
           />
-          <button type="submit" disabled={busy} className="mk-btn mk-btn--dark min-h-[44px]">
+          <button type="submit" disabled={busy} className="mk-btn mk-btn--dark min-h-[44px] shrink-0">
             {busy ? '…' : language === 'hi' ? 'पूछें' : 'Ask'}
             <Arrow size={16} />
           </button>

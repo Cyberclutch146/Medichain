@@ -210,3 +210,92 @@ async def test_openrouter_attaches_uploaded_images_and_uses_vision_model(client,
         for k in ("OPENROUTER_API_KEY", "OPENROUTER_VISION_MODEL", "PHI_APPROVED_PROVIDERS"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()
+
+
+async def test_kairo_topic_firewall_and_on_topic_chat(client, asha, monkeypatch):
+    from app.core.config import get_settings
+    from app.modules import assistant
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-4o")
+    monkeypatch.setenv("PHI_APPROVED_PROVIDERS", '["openrouter"]')
+    get_settings.cache_clear()
+
+    # Deterministic off-topic firewall works even before calling OpenRouter:
+    off = await client.post("/api/v1/assistant/kairo", json={"message": "Write code to sort an array in Python"})
+    assert off.status_code == 200, off.text
+    assert off.json()["name"] == "KAIRO"
+    assert off.json()["in_scope"] is False
+    assert off.json()["refusal"]["kind"] == "outside_scope"
+
+    # Model-enforced firewall refusal when LLM flags off-topic:
+    async def fake_kairo(messages, *, model=None, temperature=0.2, settings=None):
+        user_msg = str(messages[-1]["content"])
+        if "capital" in user_msg.lower():
+            return {
+                "text": '{"in_scope": false, "reply": "I am KAIRO and only answer MediChain and medical record questions.", "follow_ups": []}',
+                "model": model,
+                "tokens_in": 40,
+                "tokens_out": 20,
+            }
+        return {
+            "text": '{"in_scope": true, "reply": "Your latest confirmed HbA1c is 7.4% from 4 Sep 2026.", "follow_ups": ["What does HbA1c measure?"]}',
+            "model": model,
+            "tokens_in": 90,
+            "tokens_out": 25,
+        }
+
+    monkeypatch.setattr(assistant, "chat_completion", fake_kairo)
+    try:
+        llm_block = await client.post("/api/v1/assistant/kairo", json={"message": "What is the capital of France?"})
+        assert llm_block.status_code == 200
+        assert llm_block.json()["in_scope"] is False
+        assert llm_block.json()["refusal"]["kind"] == "outside_scope"
+
+        ok = await client.post(
+            "/api/v1/assistant/kairo",
+            headers=auth(asha["token"]),
+            json={"message": "Explain my HbA1c result"},
+        )
+        assert ok.status_code == 200, ok.text
+        body = ok.json()
+        assert body["name"] == "KAIRO"
+        assert body["in_scope"] is True
+        assert "7.4%" in body["reply"]
+    finally:
+        for k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "PHI_APPROVED_PROVIDERS"):
+            monkeypatch.delenv(k, raising=False)
+        get_settings.cache_clear()
+
+
+async def test_kairo_sends_no_records_to_an_unapproved_model_and_hides_provider_errors(client, asha, monkeypatch):
+    from app.core.config import get_settings
+    from app.core.openrouter import OpenRouterError
+    from app.modules import assistant
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free")  # free: never gets records
+    get_settings.cache_clear()
+    seen: list[str] = []
+
+    async def fake(messages, *, model=None, temperature=0.2, settings=None):
+        seen.append(str(messages))
+        return {"text": '{"in_scope": true, "reply": "HbA1c measures average blood sugar.", "follow_ups": []}', "model": model}
+
+    monkeypatch.setattr(assistant, "chat_completion", fake)
+    try:
+        ok = await client.post("/api/v1/assistant/kairo", headers=auth(asha["token"]), json={"message": "What does HbA1c measure?"})
+        assert ok.status_code == 200, ok.text
+        assert "7.4" not in seen[-1] and "Patient confirmed observations" not in seen[-1]
+
+        async def broken(*_a, **_k):
+            raise OpenRouterError("OpenRouter API key was rejected (401). Check OPENROUTER_API_KEY.", status_code=502)
+
+        monkeypatch.setattr(assistant, "chat_completion", broken)
+        err = await client.post("/api/v1/assistant/kairo", json={"message": "What does HbA1c measure?"})
+        assert err.status_code == 503
+        assert "OPENROUTER" not in err.text and "401" not in err.text
+    finally:
+        for k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL"):
+            monkeypatch.delenv(k, raising=False)
+        get_settings.cache_clear()

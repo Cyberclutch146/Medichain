@@ -45,6 +45,8 @@ def check_settings(s: Settings) -> None:
     local = s.database_url.startswith("sqlite")
     if s.dev_login and not local:
         raise RuntimeError("DEV_LOGIN is for a local SQLite demo only; unset it for any shared database")
+    if s.auto_verify_doctors and not local:
+        raise RuntimeError("AUTO_VERIFY_DOCTORS approves every doctor application; it is for a local SQLite demo only")
     if s.dev_login and not s.supabase_jwt_secret:
         raise RuntimeError("DEV_LOGIN needs SUPABASE_JWT_SECRET (any local string) to sign demo tokens")
     if s.chain_rpc_url == MEMORY_CHAIN and not local:

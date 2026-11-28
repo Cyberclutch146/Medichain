@@ -111,3 +111,36 @@ async def test_unverified_pending_and_rejected_doctors_are_refused_consent_and_r
         actor = await db.get(User, uuid.UUID(pending_doc_id))
         assert doc_row is not None and actor is not None
         assert await policy.can_read(db, actor, doc_row) == (False, None)
+
+
+async def test_auto_verify_doctors_connects_share_code_immediately(client, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("AUTO_VERIFY_DOCTORS", "true")
+    get_settings.cache_clear()
+    try:
+        doc_tok = make_token()
+        asha = make_token()
+        applied = await client.post(
+            "/api/v1/doctors/apply",
+            headers=auth(doc_tok),
+            json={"full_name": "Dr. Ani Agarwal", "registration_number": "456", "council": "NMC"},
+        )
+        assert applied.status_code == 201, applied.text
+        prof = applied.json()
+        assert prof["verification_status"] == "verified"
+
+        found = await client.get("/api/v1/doctors/lookup", params={"code": prof["share_code"]}, headers=auth(asha))
+        assert found.status_code == 200, found.text
+        assert found.json()["share_code"] == prof["share_code"]
+    finally:
+        monkeypatch.delenv("AUTO_VERIFY_DOCTORS", raising=False)
+        get_settings.cache_clear()
+
+
+def test_auto_verify_doctors_is_refused_outside_a_local_sqlite_demo():
+    from app import dev
+    from app.core.config import Settings
+
+    with pytest.raises(RuntimeError, match="AUTO_VERIFY_DOCTORS"):
+        dev.check_settings(Settings(database_url="postgresql+asyncpg://db.example.test/medichain", auto_verify_doctors=True))

@@ -15,6 +15,7 @@ from app.db.models import AccessEvent, AccessNotification, Consent, ConsentDocum
 from app.db.session import get_session
 from app.modules import audit
 from app.core.security import normalize_phone
+from app.modules.doctors import phone_variants
 from app.modules.documents import DocumentOut, docs_out
 
 router = APIRouter(tags=["consent"])
@@ -111,7 +112,11 @@ async def grant_consent(body: ConsentIn, user: User = Depends(require_role("pati
         grantee_phone = normalize_phone(body.doctor_phone)
         if len(grantee_phone) < 7:
             raise HTTPException(422, "Enter a valid phone number")
-        candidates = (await db.scalars(select(User).where(User.phone == grantee_phone, User.deleted_at.is_(None)))).all()
+        candidates = (
+            await db.scalars(
+                select(User).where(User.phone.in_(phone_variants(grantee_phone)), User.deleted_at.is_(None))
+            )
+        ).all()
         for cand in candidates:
             if await policy.is_verified_doctor(db, cand):
                 grantee = cand

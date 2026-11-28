@@ -134,7 +134,7 @@ async def test_delete_me_crypto_shreds_account_and_preserves_id_only_audit_chain
 async def test_delete_me_leaves_no_email_or_report_title_behind(client):
     from sqlalchemy import select
 
-    from app.db.models import AccessNotification
+    from app.db.models import AccessNotification, DoctorInstruction
 
     from .test_consents import grant, sign_in
 
@@ -149,10 +149,14 @@ async def test_delete_me_leaves_no_email_or_report_title_behind(client):
     async with SessionLocal() as db:
         assert (await db.scalars(select(AccessNotification).where(AccessNotification.patient_id == uuid.UUID(asha_id)))).all()
 
+    note = await client.post(f"/api/v1/doctor/patients/{asha_id}/instructions", headers=auth(rao), data={"message": "Repeat HbA1c in 3 months."})
+    assert note.status_code == 201, note.text
+
     assert (await client.delete("/api/v1/me", headers=auth(asha))).status_code == 204
     async with SessionLocal() as db:
         left = (await db.scalars(select(AccessNotification).where(AccessNotification.patient_id == uuid.UUID(asha_id)))).all()
         assert left == []
+        assert (await db.scalars(select(DoctorInstruction).where(DoctorInstruction.patient_id == uuid.UUID(asha_id)))).all() == []
 
 
 async def test_a_guardian_cannot_strand_a_dependant_by_deleting_their_account(client):

@@ -24,6 +24,7 @@ from app.db.models import (
     ChainRegistration,
     Consent,
     ConsentDocument,
+    DoctorInstruction,
     DoctorProfile,
     Document,
     InstitutionMember,
@@ -350,8 +351,12 @@ async def delete_me(user: User = Depends(current_user), db: AsyncSession = Depen
     await db.execute(delete(PatientProfile).where(PatientProfile.user_id == user.id))
     await db.execute(delete(DoctorProfile).where(DoctorProfile.user_id == user.id))
     await db.execute(delete(InstitutionMember).where(InstitutionMember.user_id == user.id))
-    # Receipts hold the patient's email and report titles in plain text.
+    # Receipts hold the patient's email and report titles in plain text; doctors' notes hold
+    # clinical text (their voice notes are under the key destroyed above, and their blobs go too).
     await db.execute(delete(AccessNotification).where(AccessNotification.patient_id == user.id))
+    notes = (await db.scalars(select(DoctorInstruction).where(DoctorInstruction.patient_id == user.id))).all()
+    storage_keys += [n.audio_storage_key for n in notes if n.audio_storage_key]
+    await db.execute(delete(DoctorInstruction).where(DoctorInstruction.patient_id == user.id))
     await db.execute(delete(UserKey).where(UserKey.user_id == user.id))
 
     user.email = None

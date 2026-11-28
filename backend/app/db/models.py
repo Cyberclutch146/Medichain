@@ -4,7 +4,7 @@ Types are portable (Uuid, LargeBinary, JSON) so tests run on SQLite and producti
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Uuid, func, text
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -309,4 +309,21 @@ class PhoneOtpChallenge(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DoctorInstruction(Base):
+    """Written review notes and optional encrypted voice note sent by a verified doctor to a patient."""
+
+    __tablename__ = "doctor_instructions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    doctor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    message: Mapped[str | None] = mapped_column(Text)
+    audio_storage_key: Mapped[str | None] = mapped_column(String(200))
+    audio_content_type: Mapped[str | None] = mapped_column(String(64))
+    audio_enc_dek: Mapped[bytes | None] = mapped_column(LargeBinary)
+    audio_iv: Mapped[bytes | None] = mapped_column(LargeBinary)
+    audio_duration_sec: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

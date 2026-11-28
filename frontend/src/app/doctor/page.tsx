@@ -6,9 +6,10 @@ import { TrendSheet } from '../../components/doctor/TrendSheet';
 import { SourceDialog } from '../../components/doctor/SourceDialog';
 import { ClinicQrCard } from '../../components/doctor/ClinicQrCard';
 import { ReportCompareCard } from '../../components/ReportCompareCard';
+import { DoctorInstructionBox } from '../../components/doctor/DoctorInstructionBox';
 import { DoctorApplicationCard } from '../../components/DoctorApplicationCard';
 import { SignInCard } from '../../components/SignInCard';
-import { SealMark } from '../../components/marketing/marks';
+import { SealMark, Arrow } from '../../components/marketing/marks';
 import { clearStoredToken, completeEmailLinkSignIn, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
 import { formatDay } from '../../lib/consent';
 import * as api from '../../lib/api';
@@ -17,6 +18,7 @@ type DoctorTab = 'summary' | 'reports';
 
 const { plural, errorMessage } = api;
 const loadAsDoctor: (documentId: string) => ReturnType<typeof api.fetchOriginal> = (id) => api.fetchOriginal(id, 'doctor');
+const loadInstructionAudioAsDoctor = (instructionId: string) => api.fetchInstructionAudio(instructionId, 'doctor');
 
 /**
  * The doctor's workspace (Implementation Plans slice 7): patients who shared their record, and
@@ -31,6 +33,7 @@ export default function DoctorPage() {
   const [needsApplication, setNeedsApplication] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [file, setFile] = useState<api.PatientFile | null>(null);
+  const [instructions, setInstructions] = useState<api.ApiDoctorInstruction[]>([]);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<api.SheetSource | null>(null);
@@ -95,10 +98,15 @@ export default function DoctorPage() {
     if (!selected) return;
     let gone = false; // a slower answer for the previous patient must not replace this one
     setFile(null);
+    setInstructions([]);
     api
       .loadPatientFile(selected)
       .then((f) => !gone && setFile(f))
       .catch((e) => !gone && setError(errorMessage(e)));
+    api
+      .fetchDoctorInstructions(selected)
+      .then((list) => !gone && setInstructions(list))
+      .catch(() => !gone && setInstructions([]));
     return () => {
       gone = true;
     };
@@ -154,6 +162,9 @@ export default function DoctorPage() {
                 onSubmit={async (payload) => {
                   const saved = await api.applyAsDoctor(payload);
                   setDoctorProfile(saved);
+                  if (saved.verification_status === 'verified') {
+                    await loadWorkspace();
+                  }
                   return saved;
                 }}
               />
@@ -233,33 +244,74 @@ export default function DoctorPage() {
                 </>
               ) : (
                 <>
-                  <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
-                    Shared reports
-                  </h2>
-                  <ul className="mt-6 border-t border-rule-warm">
-                    {file.reports.map((r) => (
-                      <li key={r.id} className="border-b border-rule-warm">
-                        <button
-                          type="button"
-                          onClick={() => setSource({ documentId: r.id, title: r.title, page: 1 })}
-                          aria-label={`Open ${r.title}, issued ${r.displayDate}, ${r.sealed ? 'sealed' : 'not yet confirmed by the patient'}`}
-                          className="grid min-h-[64px] w-full grid-cols-12 items-center gap-x-4 py-4 text-left transition-colors hover:bg-paper-2"
-                        >
-                          <span className="mk-caption mk-num col-span-4 font-code text-muted sm:col-span-3">{r.displayDate}</span>
-                          <span className="col-span-8 text-[0.9375rem] text-ink sm:col-span-6">{r.title}</span>
-                          <span className={`col-span-12 mt-1 flex items-center gap-1.5 text-[0.8125rem] font-medium sm:col-span-3 sm:mt-0 sm:justify-end ${r.sealed ? 'text-verdigris-deep' : 'text-muted'}`}>
-                            {r.sealed ? <SealMark size={20} animate={false} /> : null}
-                            {r.sealed ? 'Sealed' : 'Not confirmed yet'}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink pb-4">
+                    <div>
+                      <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+                        Shared reports
+                      </h2>
+                      <p className="mk-caption mt-1 text-muted">
+                        Select any report to inspect the original file.
+                      </p>
+                    </div>
+                    <span className="mk-caption mk-num text-muted">
+                      {plural(file.reports.length, 'report')} shared
+                    </span>
+                  </div>
+                  <ul className="border-t-0">
+                    {file.reports.map((r) => {
+                      const catLabel =
+                        r.category === 'prescription'
+                          ? 'Prescription'
+                          : r.category === 'medicine_receipt'
+                            ? 'Medicine receipt'
+                            : r.category === 'lab_report'
+                              ? 'Lab report'
+                              : null;
+                      return (
+                        <li key={r.id} className="border-b border-ink-950/10">
+                          <button
+                            type="button"
+                            onClick={() => setSource({ documentId: r.id, title: r.title, page: 1 })}
+                            aria-label={`Open ${r.title}, issued ${r.displayDate}, ${r.sealed ? 'sealed' : 'not yet confirmed by the patient'}`}
+                            className="group grid min-h-[68px] w-full grid-cols-[1fr_auto] items-center gap-x-5 gap-y-1 rounded-[3px] px-3 py-4 text-left transition-colors duration-quick hover:bg-surface/80 focus-visible:outline-offset-0 sm:grid-cols-[7.5rem_1fr_auto]"
+                          >
+                            <span className="mk-caption mk-num hidden font-code text-muted sm:block">{r.displayDate}</span>
+                            <span className="min-w-0">
+                              <span className="mk-display block break-words text-[1.125rem] leading-snug text-ink">{r.title}</span>
+                              <span className="mk-caption mt-0.5 block text-muted">
+                                <span className="mk-num font-code sm:hidden">{r.displayDate} · </span>
+                                {catLabel ? `${catLabel} · ` : ''}
+                                {r.labName}
+                              </span>
+                            </span>
+                            <span className="flex items-center gap-3">
+                              <span className={`flex items-center gap-1.5 text-[0.8125rem] font-medium whitespace-nowrap ${r.sealed ? 'text-verdigris-deep' : 'text-muted'}`}>
+                                {r.sealed ? <SealMark size={20} animate={false} /> : null}
+                                {r.sealed ? 'Sealed' : 'Not confirmed yet'}
+                              </span>
+                              <Arrow size={16} className="text-muted transition-transform duration-quick ease-enter group-hover:translate-x-[3px] group-hover:text-ink" />
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                   <ReportCompareCard
                     reports={file.reports.filter((r) => r.sealed).map((r) => ({ id: r.id, title: r.title, displayDate: r.displayDate }))}
                     onCompare={(aId, bId) => api.compareReports(aId, bId, 'doctor')}
                   />
                 </>
+              )}
+              {selected && (
+                <DoctorInstructionBox
+                  patientName={firstName}
+                  instructions={instructions}
+                  loadAudio={loadInstructionAudioAsDoctor}
+                  onSend={async (payload) => {
+                    const created = await api.sendDoctorInstruction(selected, payload);
+                    setInstructions((prev) => [...prev, created]);
+                  }}
+                />
               )}
             </section>
           )}

@@ -88,8 +88,9 @@ flowchart LR
 | Consent | `POST`/`GET /consents`, `DELETE /consents/{id}`, `GET /access-log` | Patient; doctors can list grants they received |
 | Doctor | `GET /doctor/patients`, `/doctor/patients/{id}/documents`, `/doctor/patients/{id}/summary` | Doctor with an active consent |
 | Analytics | `GET /analytics/series`, `/analytics/compare`, `/analytics/significance` | Owner, or doctor with consent (`patient_id` required for doctors) |
-| Assistant | `POST /assistant/query` | Patient |
-| Demo | `POST /dev/token` | Only when `DEV_LOGIN=true` |
+| Assistant | `POST /assistant/query`; `POST /assistant/kairo` (KAIRO chat widget) | `query`: patient. `kairo`: anyone, signed in or not; a patient's records are added only when `openrouter` is approved for patient data and the model isn't `:free`. Its replies are uncited free text, so it must not get records until it cites like `query` (R2). Provider errors show as one generic 503 |
+| Doctor notes | `POST`/`GET /doctor/patients/{id}/instructions`, `GET /instructions`, `GET /instructions/{id}/audio` | Write and list own notes: verified doctor with an active consent. Read: the patient, their caregivers, or the writing doctor while consent lasts. Voice notes are encrypted under the patient's key; account deletion removes the notes |
+| Demo | `POST /dev/token` | Only when `DEV_LOGIN=true`. `AUTO_VERIFY_DOCTORS=true` approves every doctor application at once; like `DEV_LOGIN`, startup refuses it unless the database is SQLite |
 
 **AI gate (`core/gateway.py`):** every model call names its real destination (`openrouter`, `gemini_api`, or `AI_GATEWAY_PROVIDER` for `AI_ENDPOINT_URL`) and model. Patient data goes out only to providers in `PHI_APPROVED_PROVIDERS` (empty by default), never to `:free` models; `local` (no network call) always may. `model_runs` records that provider and the model that answered. OCR always treats a patient's file as PHI. When the upload classifier is not approved it is skipped and the upload kept.
 

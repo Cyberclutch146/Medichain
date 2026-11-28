@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     # registry on an in-process EVM instead of a testnet; CHAIN_ID=31337 means a local Hardhat node.
     # Both are refused unless the database is SQLite.
     dev_login: bool = False
+    auto_verify_doctors: bool = False  # local SQLite demo only (app/dev.py): every doctor application is approved
 
     # Model gateway (C1, AI rule R4): real patient data (PHI) goes only to a provider named here,
     # e.g. ["document_ai"]. Each call names its real destination ("openrouter", "gemini_api", or
