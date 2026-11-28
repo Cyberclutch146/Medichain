@@ -8,6 +8,7 @@ import { ReportList } from '../../components/ReportList';
 import { ReportDetailModal } from '../../components/ReportDetailModal';
 import { ReceiptDrawer } from '../../components/ReceiptDrawer';
 import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCard';
+import { OnboardingCard, type OnboardingValues } from '../../components/OnboardingCard';
 import { Toast, type ToastMessage } from '../../components/Toast';
 import { SealMark } from '../../components/marketing/marks';
 import { MOCK_REPORTS, HBA1C_TRAJECTORY, INITIAL_DOCTOR_ACCESS } from '../../data/mockData';
@@ -33,6 +34,7 @@ export default function DashboardPage() {
   const [firstName, setFirstName] = useState(live ? '' : 'Asha');
   const [userName, setUserName] = useState(live ? '' : 'Asha Sharma');
   const [consents, setConsents] = useState<api.ApiConsent[]>([]);
+  const [profile, setProfile] = useState<api.ApiPatientProfile | null>(null);
   const [ready, setReady] = useState(!live);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export default function DashboardPage() {
     setTrajectory(record.trajectory);
     setFirstName(record.firstName);
     setUserName(record.name);
+    setProfile(record.profile);
     setConsents(record.consents);
     setDoctorAccess(record.access);
     setSelectedReportDetail((open) => (open ? (record.reports.find((r) => r.id === open.id) ?? null) : null)); // an open report shows its new state
@@ -100,6 +103,12 @@ export default function DashboardPage() {
     const { status } = await api.confirmReport(report.id);
     await refresh();
     if (status !== 'registered') return 'Your values are confirmed, but the chain didn’t answer, so the seal is waiting. Press Confirm and seal again to retry.';
+  };
+
+  const handleSaveOnboarding = async (values: OnboardingValues) => {
+    await api.saveProfile(values);
+    await refresh();
+    showToast('Your health profile is saved.');
   };
 
   const handleRevokeDoctorAccess = () => {
@@ -258,6 +267,17 @@ export default function DashboardPage() {
       </Header>
 
       <main id="main" key={currentTab} className="mc-swap">
+        {ready && live && profile && !profile.onboarding_complete && (
+          <div className="mk-paper-grain bg-paper-2">
+            <div className="mk-container py-10">
+              <OnboardingCard
+                initialName={profile.full_name ?? ''}
+                initialLanguage={profile.preferred_language}
+                onSubmit={handleSaveOnboarding}
+              />
+            </div>
+          </div>
+        )}
         {ready && currentTab === 'overview' && (
           <>
             <div className="mk-paper-grain bg-paper">

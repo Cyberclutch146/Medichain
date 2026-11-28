@@ -5,10 +5,11 @@ import json
 import re
 import uuid
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,6 +68,131 @@ async def update_me(body: ProfileUpdate, user: User = Depends(current_user), db:
         setattr(user, field, value)
     await db.commit()
     return user
+
+
+class PatientProfileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str | None = Field(None, min_length=1, max_length=120)
+    date_of_birth: date | None = None
+    sex_at_birth: Literal["female", "male", "other", "prefer_not_to_say"] | None = None
+    preferred_language: Literal["en", "hi"] = "en"
+    abha_number: str | None = Field(None, max_length=32)
+    tracked_conditions: list[str] | None = None
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def dob_valid(cls, v: date | None) -> date | None:
+        if v is not None and (v > datetime.now(UTC).date() or v < date(1900, 1, 1)):
+            raise ValueError("date_of_birth must be between 1900-01-01 and today")
+        return v
+
+
+class PatientProfileOut(BaseModel):
+    user_id: uuid.UUID
+    full_name: str | None
+    phone: str | None
+    date_of_birth: date | None
+    sex_at_birth: str | None
+    preferred_language: str
+    abha_number: str | None
+    tracked_conditions: list[str]
+    onboarding_complete: bool
+
+
+async def _resolve_profile_target(
+    db: AsyncSession, actor: User, patient_id: uuid.UUID | None, *, require_manage: bool
+) -> tuple[User, bool]:
+    target_id = patient_id or actor.id
+    if target_id == actor.id:
+        if actor.role != "patient":
+            raise HTTPException(403, "Only patients or managing caregivers may access patient profiles")
+        return actor, False
+    if actor.role == "doctor":
+        raise HTTPException(403, "Doctors cannot access or modify patient onboarding profiles")
+    scopes = ("manage",) if require_manage else ("view", "manage")
+    rel = await db.scalar(
+        select(CareRelationship).where(
+            CareRelationship.patient_id == target_id,
+            CareRelationship.caregiver_id == actor.id,
+            CareRelationship.scope.in_(scopes),
+            CareRelationship.revoked_at.is_(None),
+        )
+    )
+    if rel is None:
+        raise HTTPException(403, "Not allowed to access this patient profile")
+    target = await db.get(User, target_id)
+    if target is None or target.deleted_at is not None:
+        raise HTTPException(404, "Patient not found")
+    return target, True
+
+
+async def _profile_out(db: AsyncSession, target: User, prof: PatientProfile | None) -> PatientProfileOut:
+    abha = None
+    if prof and prof.abha_number_enc is not None:
+        kek = await crypto.get_patient_kek(db, target.id)
+        abha = crypto.unwrap_key(kek, prof.abha_number_enc).decode("utf-8")
+    dob = prof.date_of_birth if prof else None
+    sex = prof.sex_at_birth if prof else None
+    return PatientProfileOut(
+        user_id=target.id,
+        full_name=target.full_name,
+        phone=target.phone,
+        date_of_birth=dob,
+        sex_at_birth=sex,
+        preferred_language=prof.preferred_language if prof else "en",
+        abha_number=abha,
+        tracked_conditions=list(prof.tracked_conditions) if prof and prof.tracked_conditions else [],
+        onboarding_complete=bool(target.full_name and dob and sex),
+    )
+
+
+@router.get("/me/profile", response_model=PatientProfileOut)
+async def get_profile(
+    patient_id: uuid.UUID | None = None,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> PatientProfileOut:
+    target, _ = await _resolve_profile_target(db, user, patient_id, require_manage=False)
+    prof = await db.get(PatientProfile, target.id)
+    return await _profile_out(db, target, prof)
+
+
+@router.put("/me/profile", response_model=PatientProfileOut)
+async def put_profile(
+    body: PatientProfileIn,
+    patient_id: uuid.UUID | None = None,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> PatientProfileOut:
+    target, on_behalf = await _resolve_profile_target(db, user, patient_id, require_manage=True)
+    data = body.model_dump(exclude_unset=True)
+    if "full_name" in data:
+        target.full_name = data["full_name"]
+    prof = await db.get(PatientProfile, target.id)
+    if prof is None:
+        prof = PatientProfile(user_id=target.id)
+        db.add(prof)
+    for field in ("date_of_birth", "sex_at_birth", "preferred_language"):
+        if field in data:
+            setattr(prof, field, data[field])
+    if "tracked_conditions" in data and data["tracked_conditions"] is not None:
+        prof.tracked_conditions = list(data["tracked_conditions"])
+    if "abha_number" in data:
+        if data["abha_number"]:
+            kek = await crypto.ensure_patient_kek(db, target.id)
+            prof.abha_number_enc = crypto.wrap_key(kek, data["abha_number"].encode("utf-8"))
+        else:
+            prof.abha_number_enc = None
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=target.id,
+        action="update_profile",
+        on_behalf_of=target.id if on_behalf else None,
+    )
+    await db.commit()
+    await db.refresh(prof)
+    return await _profile_out(db, target, prof)
 
 
 _EXT_BY_TYPE = {"application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg"}

@@ -71,6 +71,17 @@ export interface ApiEvent {
   actor_role: string | null;
   document_id: string | null;
 }
+export interface ApiPatientProfile {
+  user_id: string;
+  full_name: string | null;
+  phone: string | null;
+  date_of_birth: string | null;
+  sex_at_birth: string | null;
+  preferred_language: 'en' | 'hi';
+  abha_number: string | null;
+  tracked_conditions: string[];
+  onboarding_complete: boolean;
+}
 
 export function rangeText(low: number | null, high: number | null): string {
   if (low !== null && high !== null) return `${low} – ${high}`;
@@ -338,6 +349,7 @@ export interface LiveRecord {
   patientId: string;
   name: string;
   firstName: string;
+  profile: ApiPatientProfile;
   reports: LabReport[];
   trajectory: BiomarkerPoint[];
   consents: ApiConsent[];
@@ -346,6 +358,7 @@ export interface LiveRecord {
 
 export async function loadRecord(now = new Date()): Promise<LiveRecord> {
   const me = await call<{ id: string; full_name: string | null }>('/me');
+  const profile = await call<ApiPatientProfile>('/me/profile');
   const docs = await call<ApiDocument[]>('/documents');
   const reports = await Promise.all(
     docs.map(async (d) =>
@@ -365,11 +378,23 @@ export async function loadRecord(now = new Date()): Promise<LiveRecord> {
     patientId: me.id,
     name: me.full_name ?? '',
     firstName: me.full_name?.split(' ')[0] ?? '',
+    profile,
     reports,
     trajectory: toTrajectory(series, titles),
     consents,
     access: toDoctorAccess(consents, log.events, titles, me.id, now),
   };
+}
+
+export function saveProfile(payload: {
+  full_name?: string;
+  date_of_birth?: string;
+  sex_at_birth?: string;
+  preferred_language?: 'en' | 'hi';
+  abha_number?: string;
+  tracked_conditions?: string[];
+}): Promise<ApiPatientProfile> {
+  return call<ApiPatientProfile>('/me/profile', { method: 'PUT', ...json(payload) });
 }
 
 /** The original file, as an object URL the caller revokes when done. */
