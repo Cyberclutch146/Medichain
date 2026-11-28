@@ -43,6 +43,9 @@ class Analyte:
     cv_i: float | None = None  # within-person biological variation, %
     cv_a_source: str | None = None
     cv_i_source: str | None = None
+    loinc_code: str = ""
+    ucum_unit: str = ""
+    panel: str = "General"
 
 
 # [FACT] cv_i and desirable cv_a targets sourced from the EFLM Biological Variation Database
@@ -59,6 +62,9 @@ CATALOG = (
         1.2,
         "EFLM BV DB desirable APS (0.5 * CV_I)",
         "EFLM Biological Variation Database (HbA1c NGSP)",
+        loinc_code="4548-4",
+        ucum_unit="%",
+        panel="Glycemic",
     ),
     Analyte(
         "glucose_fasting",
@@ -70,8 +76,20 @@ CATALOG = (
         4.8,
         "EFLM BV DB desirable APS",
         "EFLM Biological Variation Database (Glucose)",
+        loinc_code="1558-6",
+        ucum_unit="mg/dL",
+        panel="Glycemic",
     ),
-    Analyte("glucose_pp", "Post-meal glucose", ("post-prandial sugar", "post prandial sugar", "post-prandial glucose", "ppbs"), "mg/dL", (20, 1000)),
+    Analyte(
+        "glucose_pp",
+        "Post-meal glucose",
+        ("post-prandial sugar", "post prandial sugar", "post-prandial glucose", "ppbs"),
+        "mg/dL",
+        (20, 1000),
+        loinc_code="1521-4",
+        ucum_unit="mg/dL",
+        panel="Glycemic",
+    ),
     Analyte(
         "creatinine",
         "Serum creatinine",
@@ -82,6 +100,9 @@ CATALOG = (
         4.5,
         "EFLM BV DB desirable APS",
         "EFLM Biological Variation Database (Creatinine)",
+        loinc_code="2160-0",
+        ucum_unit="mg/dL",
+        panel="Kidney (KFT)",
     ),
     Analyte(
         "egfr",
@@ -93,6 +114,37 @@ CATALOG = (
         4.5,
         "EFLM BV DB desirable APS (creatinine-derived)",
         "EFLM Biological Variation Database (Creatinine-derived eGFR)",
+        loinc_code="33914-3",
+        ucum_unit="mL/min/1.73{m2}",
+        panel="Kidney (KFT)",
+    ),
+    Analyte(
+        "bun",
+        "Blood urea nitrogen",
+        ("blood urea nitrogen", "bun", "serum urea nitrogen"),
+        "mg/dL",
+        (1, 250),
+        6.1,
+        12.1,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Urea)",
+        loinc_code="3094-0",
+        ucum_unit="mg/dL",
+        panel="Kidney (KFT)",
+    ),
+    Analyte(
+        "uric_acid",
+        "Uric acid",
+        ("uric acid", "serum uric acid"),
+        "mg/dL",
+        (0.5, 25),
+        4.3,
+        8.6,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Urate)",
+        loinc_code="3084-1",
+        ucum_unit="mg/dL",
+        panel="Kidney (KFT)",
     ),
     Analyte(
         "cholesterol_total",
@@ -104,6 +156,9 @@ CATALOG = (
         5.3,
         "EFLM BV DB desirable APS",
         "EFLM Biological Variation Database (Total Cholesterol)",
+        loinc_code="2093-3",
+        ucum_unit="mg/dL",
+        panel="Lipid",
     ),
     Analyte(
         "triglycerides",
@@ -115,6 +170,9 @@ CATALOG = (
         19.8,
         "EFLM BV DB desirable APS",
         "EFLM Biological Variation Database (Triglycerides)",
+        loinc_code="2571-8",
+        ucum_unit="mg/dL",
+        panel="Lipid",
     ),
     Analyte(
         "hdl",
@@ -126,6 +184,9 @@ CATALOG = (
         5.7,
         "EFLM BV DB desirable APS",
         "EFLM Biological Variation Database (HDL Cholesterol)",
+        loinc_code="2085-9",
+        ucum_unit="mg/dL",
+        panel="Lipid",
     ),
     Analyte(
         "ldl",
@@ -137,13 +198,154 @@ CATALOG = (
         7.7,
         "EFLM BV DB desirable APS",
         "EFLM Biological Variation Database (LDL Cholesterol)",
+        loinc_code="13457-7",
+        ucum_unit="mg/dL",
+        panel="Lipid",
+    ),
+    Analyte(
+        "hemoglobin",
+        "Hemoglobin",
+        ("hemoglobin", "haemoglobin", "hb"),
+        "g/dL",
+        (2, 25),
+        1.4,
+        2.8,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Hemoglobin)",
+        loinc_code="718-7",
+        ucum_unit="g/dL",
+        panel="CBC",
+    ),
+    Analyte(
+        "wbc",
+        "WBC count",
+        ("wbc count", "total leukocyte count", "tlc", "wbc"),
+        "10^3/uL",
+        (0.2, 200),
+        5.7,
+        11.4,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Leukocytes)",
+        loinc_code="6690-2",
+        ucum_unit="10*3/uL",
+        panel="CBC",
+    ),
+    Analyte(
+        "platelets",
+        "Platelet count",
+        ("platelet count", "platelets", "plt"),
+        "10^3/uL",
+        (5, 2000),
+        4.5,
+        9.1,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Platelets)",
+        loinc_code="777-3",
+        ucum_unit="10*3/uL",
+        panel="CBC",
+    ),
+    Analyte(
+        "alt",
+        "ALT (SGPT)",
+        ("alt", "sgpt", "alanine aminotransferase", "alt sgpt"),
+        "U/L",
+        (1, 3000),
+        5.1,
+        10.1,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (ALT)",
+        loinc_code="1742-6",
+        ucum_unit="U/L",
+        panel="Liver (LFT)",
+    ),
+    Analyte(
+        "ast",
+        "AST (SGOT)",
+        ("ast", "sgot", "aspartate aminotransferase", "ast sgot"),
+        "U/L",
+        (1, 3000),
+        4.8,
+        9.5,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (AST)",
+        loinc_code="1920-8",
+        ucum_unit="U/L",
+        panel="Liver (LFT)",
+    ),
+    Analyte(
+        "bilirubin_total",
+        "Total bilirubin",
+        ("total bilirubin", "serum bilirubin total", "bilirubin total"),
+        "mg/dL",
+        (0.05, 50),
+        10.0,
+        20.0,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Total Bilirubin)",
+        loinc_code="1975-2",
+        ucum_unit="mg/dL",
+        panel="Liver (LFT)",
+    ),
+    Analyte(
+        "tsh",
+        "TSH",
+        ("tsh", "thyroid stimulating hormone", "serum tsh"),
+        "uIU/mL",
+        (0.005, 200),
+        9.7,
+        19.3,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (TSH)",
+        loinc_code="3016-3",
+        ucum_unit="u[IU]/mL",
+        panel="Thyroid",
+    ),
+    Analyte(
+        "ft4",
+        "Free T4",
+        ("free t4", "ft4", "free thyroxine"),
+        "ng/dL",
+        (0.1, 15),
+        3.8,
+        7.6,
+        "EFLM BV DB desirable APS",
+        "EFLM Biological Variation Database (Free T4)",
+        loinc_code="3024-7",
+        ucum_unit="ng/dL",
+        panel="Thyroid",
+    ),
+    Analyte(
+        "urine_acr",
+        "Urine ACR",
+        ("urine acr", "albumin creatinine ratio", "uacr"),
+        "mg/g",
+        (0.5, 5000),
+        loinc_code="14959-1",
+        ucum_unit="mg/g",
+        panel="Urine",
     ),
 )
 BY_ALIAS = {alias: a for a in CATALOG for alias in a.aliases}
 BY_CODE = {a.code: a for a in CATALOG}
 ORDER = {a.code: i for i, a in enumerate(CATALOG)}  # labs group tests in this order
 # Spellings labs use for the same unit; the stored value keeps the canonical form.
-UNIT_SPELLINGS = {"mg/dl": "mg/dL", "%": "%", "ml/min/1.73m2": "mL/min/1.73m2", "ml/min/1.73 m2": "mL/min/1.73m2", "ml/min/1.73m²": "mL/min/1.73m2"}
+UNIT_SPELLINGS = {
+    "mg/dl": "mg/dL",
+    "%": "%",
+    "g/dl": "g/dL",
+    "u/l": "U/L",
+    "iu/l": "U/L",
+    "ng/dl": "ng/dL",
+    "uiu/ml": "uIU/mL",
+    "miu/l": "uIU/mL",
+    "10^3/ul": "10^3/uL",
+    "10*3/ul": "10^3/uL",
+    "k/ul": "10^3/uL",
+    "mg/g": "mg/g",
+    "ml/min/1.73m2": "mL/min/1.73m2",
+    "ml/min/1.73 m2": "mL/min/1.73m2",
+    "ml/min/1.73m²": "mL/min/1.73m2",
+}
 
 NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
 
@@ -295,6 +497,9 @@ class ObservationOut(BaseModel):
     review_reason: str | None
     user_corrected: bool
     model_run_id: uuid.UUID | None = None
+    loinc_code: str = ""
+    ucum_unit: str = ""
+    panel: str = "General"
     revisions: list[RevisionOut] = []
 
 
@@ -314,8 +519,10 @@ async def _revisions(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, 
 
 def _out(obs: Observation, revisions: list[ObservationRevision]) -> ObservationOut:
     out = ObservationOut.model_validate(obs)
+    analyte = BY_CODE[obs.analyte_code]
     out.observed_at = aware(obs.observed_at)
-    out.name, out.expected_unit = BY_CODE[obs.analyte_code].name, BY_CODE[obs.analyte_code].unit
+    out.name, out.expected_unit = analyte.name, analyte.unit
+    out.loinc_code, out.ucum_unit, out.panel = analyte.loinc_code, analyte.ucum_unit, analyte.panel
     out.revisions = [RevisionOut.model_validate(r) for r in revisions]
     return out
 
