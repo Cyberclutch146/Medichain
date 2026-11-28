@@ -124,7 +124,6 @@ Alongside all of this: talk to patients, doctors and at least one lab.
 | CI never seen running | The GitHub checks are set up but no successful run has been confirmed. Check the **Actions** tab. |
 | Next.js upgrade | Two small fixes are needed when moving to Next.js 16: image quality settings, and removing a temporary security pin for one package. |
 | Photo credit | The photographer of the front-page photograph hasn't been confirmed. |
-| Stray folder | `DNA strand landing page animation/` at the root is a raw design handoff; it should be deleted or moved under `docs/reference/`. |
 | Outdated rule | The main README says to keep the contract under 60 lines; version 2 is 79 lines, as the plan required. |
 
 ---

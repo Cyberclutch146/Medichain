@@ -17,7 +17,6 @@
 | `docs/` | Documentation |
 | `.agents/skills/impeccable/`, `.impeccable/`, `.codex/hooks.json` | Impeccable design-quality tooling. Its hook runs on edits; fix its findings rather than suppressing them |
 | `.claude/launch.json` | Preview servers: `frontend` (port 3000) and `chain` (port 8545) |
-| `DNA strand landing page animation/` | A raw design handoff, already adapted into `lib/helix.ts` and `HelixBand.tsx`. It breaks the root-files rule; delete it or move it under `docs/reference/` |
 
 The only documents allowed at the root are README, AGENTS, DESIGN and PRODUCT; Impeccable reads DESIGN.md and PRODUCT.md there.
 
@@ -132,8 +131,6 @@ flowchart LR
 4. **Anything else:** example questions.
 5. **Optional model (OpenRouter):** with `OPENROUTER_API_KEY` set and `openrouter` approved for patient data (see the AI gate above), the model reads confirmed values and up to 4 recent files. Only sentences that cite a valid observation or document id are shown (R2); when none remain, or the model is blocked or fails, the rules answer is given instead (R10), and the reason stays in the server log. The decrypted read is audited either way.
 
-The dashboard asks the API; `lib/assistant.ts` keeps a local copy of the rules that only tests use now.
-
 ---
 
 ## 7. Blockchain
@@ -211,7 +208,7 @@ Already implemented in `verifyInclusion` and in the test vectors `contracts/test
 | `app/(marketing)/` | Landing page `/`: editorial design, a real in-browser SHA-256 tamper test, the privacy helix |
 | `app/dashboard/` | Patient app. Tabs: **Overview** (masthead with latest HbA1c, trend chart, upload, sharing strip, "Ask about your results"), **Reports**, **Doctor access**. Report sheet with range bars, review-and-seal, receipt drawer, original file, plain-language access log |
 | `app/doctor/` | Doctor view: patient list, access banner, a **Summary** tab (`doctor/TrendSheet.tsx`; every value opens its source PDF at the cited page via `SourceDialog.tsx`) and a **Reports** tab |
-| `components/` | `Header`, `HeroTrajectory`, `ReportList`, `ReportDropzone`, `ReportDetailModal`, `ReviewValues`, `ReceiptDrawer`, `DoctorAccessCard`, `AskAboutResults`, `Toast`, `CopyButton`; `marketing/` for the landing page |
+| `components/` | `Header`, `HeroTrajectory`, `ReportList`, `ReportDropzone`, `ReportDetailModal`, `ReviewValues`, `ReceiptDrawer`, `DoctorAccessCard`, `PatientAssistantCard`, `Toast`, `CopyButton`; `marketing/` for the landing page |
 | `lib/` | Pure, tested logic: `api.ts` (client, and JSON → view mapping), `trend.ts`, `consent.ts`, `range.ts`, `specimen.ts`, `sha256.ts` (with a hand-written fallback for plain-HTTP origins, where Web Crypto is missing), `helix.ts`, `motion.ts`, `assistant.ts` |
 | `data/mockData.ts`, `types/index.ts` | Synthetic data, and view types |
 
