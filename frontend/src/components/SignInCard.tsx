@@ -14,7 +14,7 @@ import {
   type AuthRole,
 } from '../lib/auth';
 import { isFirebaseConfigured } from '../lib/firebase';
-import { devSignIn, exchangeSession } from '../lib/api';
+import { devSignIn, errorMessage, exchangeSession } from '../lib/api';
 
 interface SignInCardProps {
   role: AuthRole;
@@ -91,7 +91,7 @@ export function SignInCard({
         if (!firebaseEnabled) setStep('verify');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not complete sign-in.');
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -116,7 +116,7 @@ export function SignInCard({
       await exchangeSession(role);
       await onSignedIn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification failed.');
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -130,7 +130,7 @@ export function SignInCard({
       await exchangeSession(role);
       await onSignedIn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
