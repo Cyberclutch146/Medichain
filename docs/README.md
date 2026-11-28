@@ -24,10 +24,13 @@
 | Document | Answers | Status |
 |:---|:---|:---|
 | [README.md](../README.md) | What is MediChain, how is it built, how do I run it? | Living |
+| [CONTEXT.md](./CONTEXT.md) | The whole as-built picture in one read: layout, architecture, routes, schema, env, built vs planned, gotchas, doc drift | 28 Nov 2026 snapshot |
 | [01-Deep-Analysis.md](./foundation/01-Deep-Analysis.md) | What did the 44-page blueprint conclude? | Reference (v1.0) |
 | [02-PRD.md](./foundation/02-PRD.md) | What are we building, for whom, and how do we measure it? | v1.1 |
 | [03-Tech-Spec.md](./foundation/03-Tech-Spec.md) | How does the system work technically? | v1.1 |
 | [04-Implementation-Plans.md](./foundation/04-Implementation-Plans.md) | In what order do we build it? | v1.1 |
+| [05-Core-Features-Plan.md](./foundation/05-Core-Features-Plan.md) | What turns the demo into a product: real user database, then the four differentiating features | Proposal (28 Nov 2026) |
+| [06-Blockchain-Implementation-Plan.md](./foundation/06-Blockchain-Implementation-Plan.md) | Contract v2 on a local Hardhat chain, an RPC-frugal chain client, Merkle-batched anchoring with a worker, session caching | Proposal (28 Nov 2026) |
 | [pros-and-cons.md](./foundation/pros-and-cons.md) | What is weak or missing in the plan? | Living critique |
 | [PRODUCT.md](../PRODUCT.md) | Product brief for design tooling (Impeccable schema) | Living |
 | [DESIGN.md](../DESIGN.md) | **Source of truth** for tokens, typography, gates | v1.4 |
@@ -83,6 +86,9 @@
 
 | Date | Change |
 |:---|:---|
+| 28 Nov 2026 | Added `foundation/06-Blockchain-Implementation-Plan.md`: Hardhat, contract v2, RPC budget, Merkle batching |
+| 28 Nov 2026 | Added `foundation/05-Core-Features-Plan.md`: user-database foundation and differentiating features |
+| 28 Nov 2026 | Added `CONTEXT.md`, a one-read project context snapshot |
 | 21 Nov 2026 | Doctor's view: patients, cited one-page summary, shared reports; access-log chain fix for SQLite |
 | 21 Nov 2026 | Review, correct and confirm a report's values from the dashboard |
 | 21 Nov 2026 | Patient dashboard reads and writes the local API (mock data stays the default) |

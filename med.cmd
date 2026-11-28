@@ -336,8 +336,17 @@ def main() -> None:
     web = start("web", "magenta", [node, str(NEXT_BIN), "dev", "--port", str(WEB_PORT)], FRONTEND, web_env)
     wait_for(WEB, web, "The frontend", 180)
     for page in ("/dashboard", "/doctor"):  # compile now, so the first click is fast
+        if web.poll() is not None:
+            say("web", "yellow", f"frontend exited before warmup; skipping {page} compile")
+            break
         say("web", "magenta", f"compiling {page} ...")
-        wait_for(WEB + page, web, "The frontend", 180)
+        try:
+            wait_for(WEB + page, web, "The frontend", 180)
+        except SystemExit:
+            if web.poll() is None:
+                say("web", "yellow", f"{page} was slow to compile; continuing anyway")
+            else:
+                raise
 
     ready_box()
     while all(proc.poll() is None for _, proc in RUNNING):
