@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     # registry on an in-process EVM instead of a testnet.
     dev_login: bool = False
 
+    # Model gateway (C1, AI rule R9): enforces synthetic vs PHI routing before any model call.
+    ai_gateway_provider: str = "local"  # local | document_ai | vertex_gemini | free_external
+    ai_provider_tier: str = "synthetic_only"  # synthetic_only | baa_enterprise
+    ai_model_id: str = "medichain-deterministic-v1"
+    ai_endpoint_url: str | None = None
+    ai_api_key: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:
