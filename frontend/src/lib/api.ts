@@ -327,12 +327,27 @@ interface ApiPoint {
   ref_high: number | null;
   flag: string | null;
   source_page: number;
+  bbox?: number[] | null;
 }
 export interface ApiSummary {
   patient_id: string;
   full_name: string | null;
   access_until: string;
-  tests: { analyte_code: string; name: string; unit: string; latest: ApiPoint; previous: ApiPoint | null; delta: number | null; direction: string | null; values_count: number }[];
+  last_visit_at?: string | null;
+  new_since_last_visit?: number;
+  tests: {
+    analyte_code: string;
+    name: string;
+    unit: string;
+    latest: ApiPoint;
+    previous: ApiPoint | null;
+    delta: number | null;
+    direction: string | null;
+    values_count: number;
+    since_last_visit?: boolean;
+    significance_text?: string | null;
+    same_lab?: boolean | null;
+  }[];
 }
 
 export interface SheetSource {
@@ -340,6 +355,7 @@ export interface SheetSource {
   title: string;
   page: number;
   labName?: string;
+  bbox?: number[] | null;
 }
 export interface SheetValue {
   value: string;
@@ -359,6 +375,8 @@ export interface SheetRow {
   previous: SheetValue | null;
   /** latest − previous, signed, with the unit; null with one result. */
   change: string | null;
+  sinceLastVisit?: boolean;
+  significanceText?: string | null;
   significance?: ApiSignificance | null;
 }
 
@@ -374,6 +392,7 @@ export function toSheet(summary: ApiSummary, titles: Map<string, string>, labs?:
       title: titles.get(p.document_id) ?? 'A shared report',
       page: p.source_page,
       ...(labs?.get(p.document_id) ? { labName: labs.get(p.document_id) } : {}),
+      ...(p.bbox ? { bbox: p.bbox } : {}),
     },
   });
   return summary.tests.map((t) => ({
@@ -384,6 +403,8 @@ export function toSheet(summary: ApiSummary, titles: Map<string, string>, labs?:
     latest: value(t.latest),
     previous: t.previous ? value(t.previous) : null,
     change: t.delta === null ? null : `${t.delta > 0 ? '+' : t.delta < 0 ? '−' : ''}${Math.abs(t.delta)} ${t.unit}`,
+    ...(t.since_last_visit !== undefined ? { sinceLastVisit: t.since_last_visit } : {}),
+    ...(t.significance_text ? { significanceText: t.significance_text } : {}),
   }));
 }
 
@@ -650,6 +671,8 @@ export interface SharedReport {
 export interface PatientFile {
   name: string;
   accessUntil: string;
+  lastVisitAt: string | null;
+  newSinceLastVisit: number;
   rows: SheetRow[];
   reports: SharedReport[];
 }
@@ -669,7 +692,7 @@ export async function loadPatientFile(patientId: string): Promise<PatientFile> {
   const rows = toSheet(summary, titles, labs);
   await Promise.all(
     rows.map(async (row) => {
-      if (row.count >= 2) {
+      if (row.count >= 2 && !row.significanceText) {
         row.significance = await fetchSignificance(row.code, patientId, 'doctor');
       }
     })
@@ -677,6 +700,8 @@ export async function loadPatientFile(patientId: string): Promise<PatientFile> {
   return {
     name: summary.full_name ?? 'Patient',
     accessUntil: summary.access_until,
+    lastVisitAt: summary.last_visit_at ?? null,
+    newSinceLastVisit: summary.new_since_last_visit ?? rows.length,
     rows,
     reports,
   };

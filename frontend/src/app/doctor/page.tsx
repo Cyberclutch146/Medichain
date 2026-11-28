@@ -23,6 +23,7 @@ const loadAsDoctor: (documentId: string) => ReturnType<typeof api.fetchOriginal>
  */
 export default function DoctorPage() {
   const [tab, setTab] = useState<DoctorTab>('summary');
+  const [sinceLastOnly, setSinceLastOnly] = useState(false);
   const [doctor, setDoctor] = useState<{ name: string; patients: api.DoctorPatient[] } | null>(null);
   const [doctorProfile, setDoctorProfile] = useState<api.ApiDoctorProfile | null>(null);
   const [needsApplication, setNeedsApplication] = useState(false);
@@ -153,7 +154,7 @@ export default function DoctorPage() {
           )}
           {doctor && doctor.patients.length > 0 && (
             // One patient: on a phone the list would only push the summary below the fold.
-            <nav aria-labelledby="patients-title" className={`col-span-12 lg:col-span-3 ${doctor.patients.length === 1 ? 'hidden lg:block' : ''}`}>
+            <nav aria-labelledby="patients-title" className={`col-span-12 lg:col-span-3 print:hidden ${doctor.patients.length === 1 ? 'hidden lg:block' : ''}`}>
               <h2 id="patients-title" className="mk-caption font-medium text-muted">
                 Patients
               </h2>
@@ -178,16 +179,42 @@ export default function DoctorPage() {
           )}
 
           {file && (
-            <section aria-labelledby="workspace-title" key={tab} className="mc-swap col-span-12 lg:col-span-8 lg:col-start-5">
+            <section aria-labelledby="workspace-title" key={tab} className="mc-swap col-span-12 lg:col-span-8 lg:col-start-5 print:col-span-12 print:col-start-1">
               {tab === 'summary' ? (
                 <>
-                  <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
-                    Summary
-                  </h2>
+                  <div className="flex flex-wrap items-baseline justify-between gap-4">
+                    <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+                      Pre-consult brief
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-3 print:hidden">
+                      {file.lastVisitAt && (
+                        <button
+                          type="button"
+                          aria-pressed={sinceLastOnly}
+                          onClick={() => setSinceLastOnly(!sinceLastOnly)}
+                          className={`min-h-[44px] rounded-[3px] border px-3.5 text-[0.875rem] transition-colors ${
+                            sinceLastOnly ? 'border-ink bg-ink text-paper' : 'border-rule-warm bg-surface text-ink hover:border-ink'
+                          }`}
+                        >
+                          {sinceLastOnly ? `Showing new since ${formatDay(file.lastVisitAt)}` : `Filter: since ${formatDay(file.lastVisitAt)} (${file.newSinceLastVisit})`}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="mk-btn mk-btn--ghost-light min-h-[44px]"
+                      >
+                        Print / Save PDF
+                      </button>
+                    </div>
+                  </div>
                   <p className="mb-6 mt-2 max-w-[36rem] text-[0.9375rem] leading-relaxed text-ink-950/75">
-                    The latest confirmed value of each test, with the lab’s flag and the change since the one before. Each value links to the report and page it was read from.
+                    The latest confirmed value of each test, with the lab’s flag, RCV significance, and the change since the one before. Each value links to its source page and box.
                   </p>
-                  <TrendSheet rows={file.rows} onOpenSource={setSource} />
+                  <TrendSheet
+                    rows={sinceLastOnly ? file.rows.filter((r) => r.sinceLastVisit) : file.rows}
+                    onOpenSource={setSource}
+                  />
                 </>
               ) : (
                 <>

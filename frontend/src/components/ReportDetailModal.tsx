@@ -34,7 +34,19 @@ export type LoadFile = (documentId: string) => Promise<{ url: string; type: stri
  * The stored file itself, fetched once per document (each fetch is a logged download); the
  * object URL is freed after. `page` opens a PDF at the cited page.
  */
-export function OriginalFile({ documentId, title, load, page }: { documentId: string; title: string; load: LoadFile; page?: number }) {
+export function OriginalFile({
+  documentId,
+  title,
+  load,
+  page,
+  bbox,
+}: {
+  documentId: string;
+  title: string;
+  load: LoadFile;
+  page?: number;
+  bbox?: number[] | null;
+}) {
   const [file, setFile] = useState<{ url: string; type: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -56,10 +68,32 @@ export function OriginalFile({ documentId, title, load, page }: { documentId: st
 
   if (error) return <p role="alert" className="mt-6 text-[0.9375rem] text-vermilion">{error}</p>;
   if (!file) return <p className="mt-6 text-[0.9375rem] text-muted">Opening the original…</p>;
-  return file.type.startsWith('image/') ? (
-    <img src={file.url} alt={`Original of ${title}`} className="mc-swap mt-6 w-full rounded-[3px] bg-white" />
-  ) : (
-    <iframe src={page ? `${file.url}#page=${page}` : file.url} title={`Original of ${title}`} className="mc-swap mt-6 h-[60vh] w-full rounded-[3px] bg-white" />
+  const box = bbox && bbox.length === 4 ? bbox : null;
+  const overlayStyle = box
+    ? {
+        left: `${Math.max(0, Math.min(95, (box[0] / 595) * 100))}%`,
+        top: `${Math.max(0, Math.min(95, (box[1] / 842) * 100))}%`,
+        width: `${Math.max(4, Math.min(100, ((box[2] - box[0]) / 595) * 100))}%`,
+        height: `${Math.max(2, Math.min(100, ((box[3] - box[1]) / 842) * 100))}%`,
+      }
+    : null;
+
+  return (
+    <div className="relative mt-6">
+      {file.type.startsWith('image/') ? (
+        <img src={file.url} alt={`Original of ${title}`} className="mc-swap w-full rounded-[3px] bg-white" />
+      ) : (
+        <iframe src={page ? `${file.url}#page=${page}` : file.url} title={`Original of ${title}`} className="mc-swap h-[60vh] w-full rounded-[3px] bg-white" />
+      )}
+      {overlayStyle && (
+        <div
+          data-testid="bbox-highlight"
+          aria-hidden="true"
+          className="pointer-events-none absolute rounded-[2px] border-2 border-verdigris bg-verdigris/15"
+          style={overlayStyle}
+        />
+      )}
+    </div>
   );
 }
 

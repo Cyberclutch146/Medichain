@@ -14,9 +14,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.policy import active_consents, aware, readable_document, readable_scope
+from app.core.policy import active_consents, aware, consent_status, readable_document, readable_scope
 from app.core.security import current_user, require_role
-from app.db.models import Document, Observation, User
+from app.db.models import Consent, Document, Observation, User
 from app.db.session import get_session
 from app.modules import audit
 from app.modules.extraction import BY_CODE, CATALOG
@@ -232,25 +232,51 @@ class SummaryTest(BaseModel):
     delta: float | None  # latest − previous
     direction: str | None
     values_count: int
+    since_last_visit: bool = True
+    significance_text: str | None = None
+    same_lab: bool | None = None
 
 
 class SummaryOut(BaseModel):
     patient_id: uuid.UUID
     full_name: str | None
     access_until: datetime
+    last_visit_at: datetime | None = None
+    new_since_last_visit: int = 0
     tests: list[SummaryTest]
 
 
 @router.get("/doctor/patients/{patient_id}/summary", response_model=SummaryOut)
 async def doctor_summary(patient_id: uuid.UUID, user: User = Depends(require_role("doctor")), db: AsyncSession = Depends(get_session)):
     """One page per patient: each test's latest confirmed value, the one before it and the change,
-    every value citing its report and page. Lab-flagged tests first, then the catalogue order.
-    Deterministic facts only; the cited narrative brief (AI Plan 03) builds on this later.
-    shortcut: JSON only, no PDF export yet; add it when the doctor screen needs printing."""
+    every value citing its report and page. Lab-flagged tests first, then the catalogue order."""
     doc_ids, consent_id = await readable_scope(db, user, patient_id)
+    prior_consents = (
+        await db.scalars(
+            select(Consent)
+            .where(Consent.patient_id == patient_id, Consent.grantee_id == user.id)
+            .order_by(Consent.expires_at.desc())
+        )
+    ).all()
+    closed_ends = [
+        aware(c.revoked_at) if c.revoked_at else aware(c.expires_at)
+        for c in prior_consents
+        if consent_status(c) in ("revoked", "expired")
+    ]
+    last_visit_at = max(closed_ends) if closed_ends else None
+
     q = confirmed(patient_id, doc_ids)
+    all_obs = (await db.scalars(q.order_by(Observation.observed_at, Observation.id))).all()
+    doc_map = (
+        {
+            d.id: d
+            for d in await db.scalars(select(Document).where(Document.id.in_({o.document_id for o in all_obs})))
+        }
+        if all_obs
+        else {}
+    )
     by_test: dict[str, list[Observation]] = {}
-    for o in await db.scalars(q.order_by(Observation.observed_at, Observation.id)):
+    for o in all_obs:
         by_test.setdefault(o.analyte_code, []).append(o)
 
     tests = []
@@ -260,6 +286,17 @@ async def doctor_summary(patient_id: uuid.UUID, user: User = Depends(require_rol
             continue
         latest, previous = rows[-1], rows[-2] if len(rows) > 1 else None
         delta, direction = change(previous.value_num, latest.value_num) if previous else (None, None)
+        is_new = last_visit_at is None or aware(latest.observed_at) > last_visit_at
+        sig_text = None
+        same_lab = None
+        if previous is not None:
+            dx, dy = doc_map.get(previous.document_id), doc_map.get(latest.document_id)
+            if dx and dy and dx.issuer_inst_id is not None and dy.issuer_inst_id is not None:
+                same_lab = dx.issuer_inst_id == dy.issuer_inst_id
+            if analyte.cv_i is not None and analyte.cv_a is not None:
+                pct = pct_change(previous.value_num, latest.value_num)
+                r = rcv(analyte.cv_a, analyte.cv_i)
+                sig_text = clinician_text(verdict(pct, r), pct, r)
         tests.append(
             SummaryTest(
                 analyte_code=analyte.code,
@@ -270,6 +307,9 @@ async def doctor_summary(patient_id: uuid.UUID, user: User = Depends(require_rol
                 delta=delta,
                 direction=direction,
                 values_count=len(rows),
+                since_last_visit=is_new,
+                significance_text=sig_text,
+                same_lab=same_lab,
             )
         )
     tests.sort(key=lambda t: t.latest.flag not in ("low", "high"))  # stable: catalogue order within each group
@@ -278,7 +318,14 @@ async def doctor_summary(patient_id: uuid.UUID, user: User = Depends(require_rol
     access_until = max(aware(c.expires_at) for c in await active_consents(db, patient_id, user.id))
     await audit.record(db, actor_id=user.id, patient_id=patient_id, action="view_summary", consent_id=consent_id)
     await db.commit()
-    return SummaryOut(patient_id=patient_id, full_name=patient.full_name, access_until=access_until, tests=tests)
+    return SummaryOut(
+        patient_id=patient_id,
+        full_name=patient.full_name,
+        access_until=access_until,
+        last_visit_at=last_visit_at,
+        new_since_last_visit=sum(1 for t in tests if t.since_last_visit),
+        tests=tests,
+    )
 
 
 Z = 1.96  # two-sided 95 %
