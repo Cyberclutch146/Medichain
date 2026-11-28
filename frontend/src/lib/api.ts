@@ -1,4 +1,4 @@
-import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem, ReviewItem } from '../types';
+import type { AssistantAnswer, AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, LabReport, LabResultItem, ReviewItem } from '../types';
 import { formatDay, formatStamp } from './consent';
 import { sha256Hex } from './sha256';
 
@@ -35,6 +35,7 @@ export interface ApiObservation {
   ref_high: number | null;
   flag: string | null;
   status: string;
+  source_page: number;
   needs_review: boolean;
   review_reason: string | null;
   expected_unit: string;
@@ -102,6 +103,8 @@ export const isShared = (consents: ApiConsent[], reportId: string) =>
 
 function toResult(o: ApiObservation): LabResultItem {
   return {
+    id: o.id,
+    sourcePage: o.source_page,
     name: o.name,
     ...printed(o),
     unit: o.unit,
@@ -397,6 +400,11 @@ export function correctValue(observationId: string, value: number, unit: string)
 /** Confirms the values and seals the report; `registration_pending` when the chain is unreachable. */
 export function confirmReport(documentId: string): Promise<{ status: string }> {
   return call<{ status: string }>(`/documents/${documentId}/confirm`, { method: 'POST' });
+}
+
+/** A policy-checked answer. The question is sent only to the API; neither side logs its text. */
+export function askAssistant(question: string): Promise<AssistantAnswer> {
+  return call<AssistantAnswer>('/assistant/query', { method: 'POST', ...json({ question }) });
 }
 
 export function grantAccess(doctorId: string, days = 7, documentIds?: string[]): Promise<ApiConsent> {

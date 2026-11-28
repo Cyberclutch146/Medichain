@@ -8,12 +8,48 @@ export interface BiomarkerPoint {
 }
 
 export interface LabResultItem {
+  /** Live observation id, used by the assistant's citation chips. */
+  id?: string;
+  /** Page in the source report that printed this value. */
+  sourcePage?: number;
   name: string;
   value: string;
   unit: string;
   referenceRange: string;
   /** As flagged by the issuing lab; the app never derives it. */
   status: 'Normal' | 'High' | 'Low' | 'Not flagged' | 'Doctor Review';
+}
+
+export interface AssistantSentence {
+  text: string;
+  cites: string[];
+}
+
+export interface AssistantRefusal {
+  kind: string;
+  text: string;
+}
+
+export interface AssistantUrgency {
+  kind: string;
+  text: string;
+  numbers: string[];
+}
+
+/** One policy-checked, rules-only answer from `/assistant/query`. */
+export interface AssistantAnswer {
+  answer: AssistantSentence[];
+  follow_ups: string[];
+  refusal: AssistantRefusal | null;
+  urgency: AssistantUrgency | null;
+  scope_note: string;
+  mode: string;
+}
+
+export interface AssistantSource {
+  reportId: string;
+  title: string;
+  page: number;
 }
 
 export interface CryptographicReceipt {

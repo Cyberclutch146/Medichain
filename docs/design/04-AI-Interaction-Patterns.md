@@ -1,6 +1,6 @@
 # Design Plan 04 — AI Interaction Patterns
 
-> **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed
+> **Version:** 1.0 · **Date:** 18 November 2026 · **Status:** Proposed; §5–§6 implemented for the rules-only patient assistant on the dashboard
 > **Applies to:** every surface that shows model-derived content — extraction review, summaries, significance lines, clinician brief, assistant, translation, voice, forensic signals, anomaly alerts, consent drafting
 > **Pairs with:** [AI/ML Strategy rules R1–R10](../ai-ml/00-AI-ML-Strategy-and-Roadmap.md#2-design-rules-for-every-ai-feature) · [Design 02 components](./02-Design-System-v2-Implementation-Plan.md#52-domain-components-componentsdomain) · [Design 03 motion](./03-Motion-and-Animated-Components-Plan.md#52-domain-components)
 

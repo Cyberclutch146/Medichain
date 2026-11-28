@@ -38,6 +38,7 @@ const obs = (over: Partial<ApiObservation> = {}): ApiObservation => ({
   ref_high: 5.7,
   flag: 'high',
   status: 'confirmed',
+  source_page: 1,
   needs_review: false,
   review_reason: null,
   expected_unit: '%',
@@ -66,7 +67,7 @@ describe('toLabReport', () => {
     const egfr = obs({ id: 'o2', analyte_code: 'egfr', name: 'eGFR', value_num: 78, unit: 'mL/min/1.73m2', ref_low: 60, ref_high: null, flag: 'normal' });
     const report = toLabReport(doc(), extraction([obs(), egfr]), verification);
     expect(report).toMatchObject({ id: 'd1', date: '2026-09-04', displayDate: '4 Sep 2026', labName: LAB_UNKNOWN, verifiedAuthentic: true });
-    expect(report.keyBiomarkers[0]).toEqual({ name: 'HbA1c', value: '7.4', unit: '%', referenceRange: '< 5.7', status: 'High' });
+    expect(report.keyBiomarkers[0]).toEqual({ id: 'o1', sourcePage: 1, name: 'HbA1c', value: '7.4', unit: '%', referenceRange: '< 5.7', status: 'High' });
     expect(report.keyBiomarkers[1].status).toBe('Normal');
     expect(report.summary).toBe('1 of 2 values is outside the lab’s range.');
     expect(report.receipt).toMatchObject({ fileHashSha256: '0x' + 'ab'.repeat(32), saltHex: '0x' + 'cd'.repeat(32), blockNumber: 3, networkName: 'Local test chain' });

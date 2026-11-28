@@ -37,10 +37,10 @@ export const MOCK_REPORTS: LabReport[] = [
     summary: "HbA1c is 7.4%, down from 8.0% in March. Serum creatinine is 1.3 mg/dL, flagged high by the lab; Dr. Rao will review it during your consultation.",
     verifiedAuthentic: true,
     keyBiomarkers: [
-      { name: "HbA1c", value: "7.4", unit: "%", referenceRange: "< 7.0", status: "High" },
-      { name: "Fasting Blood Sugar", value: "138", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
-      { name: "Serum Creatinine", value: "1.3", unit: "mg/dL", referenceRange: "0.6 – 1.1", status: "Doctor Review" },
-      { name: "eGFR", value: "78", unit: "mL/min/1.73m²", referenceRange: "> 60", status: "Normal" },
+      { id: "rep-001-hba1c", sourcePage: 1, name: "HbA1c", value: "7.4", unit: "%", referenceRange: "< 7.0", status: "High" },
+      { id: "rep-001-glucose", sourcePage: 1, name: "Fasting Blood Sugar", value: "138", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
+      { id: "rep-001-creatinine", sourcePage: 2, name: "Serum Creatinine", value: "1.3", unit: "mg/dL", referenceRange: "0.6 – 1.1", status: "Doctor Review" },
+      { id: "rep-001-egfr", sourcePage: 2, name: "eGFR", value: "78", unit: "mL/min/1.73m²", referenceRange: "> 60", status: "Normal" },
     ],
     receipt: {
       reportId: "rep-001",
@@ -65,10 +65,10 @@ export const MOCK_REPORTS: LabReport[] = [
     summary: "Total cholesterol (182 mg/dL) and triglycerides (148 mg/dL) are within the lab's ranges. Fasting glucose is 152 mg/dL, about 13% lower than the baseline panel.",
     verifiedAuthentic: true,
     keyBiomarkers: [
-      { name: "HbA1c", value: "8.0", unit: "%", referenceRange: "< 7.0", status: "High" },
-      { name: "Total Cholesterol", value: "182", unit: "mg/dL", referenceRange: "< 200", status: "Normal" },
-      { name: "Triglycerides", value: "148", unit: "mg/dL", referenceRange: "< 150", status: "Normal" },
-      { name: "Fasting Glucose", value: "152", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
+      { id: "rep-002-hba1c", sourcePage: 1, name: "HbA1c", value: "8.0", unit: "%", referenceRange: "< 7.0", status: "High" },
+      { id: "rep-002-cholesterol", sourcePage: 1, name: "Total Cholesterol", value: "182", unit: "mg/dL", referenceRange: "< 200", status: "Normal" },
+      { id: "rep-002-triglycerides", sourcePage: 1, name: "Triglycerides", value: "148", unit: "mg/dL", referenceRange: "< 150", status: "Normal" },
+      { id: "rep-002-glucose", sourcePage: 1, name: "Fasting Glucose", value: "152", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
     ],
     receipt: {
       reportId: "rep-002",
@@ -93,10 +93,10 @@ export const MOCK_REPORTS: LabReport[] = [
     summary: "Baseline panel. HbA1c 8.6%, fasting glucose 174 mg/dL and post-prandial glucose 230 mg/dL are flagged high by the lab.",
     verifiedAuthentic: true,
     keyBiomarkers: [
-      { name: "HbA1c", value: "8.6", unit: "%", referenceRange: "< 7.0", status: "High" },
-      { name: "Fasting Blood Sugar", value: "174", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
-      { name: "Post-Prandial Sugar", value: "230", unit: "mg/dL", referenceRange: "< 140", status: "High" },
-      { name: "Serum Creatinine", value: "1.1", unit: "mg/dL", referenceRange: "0.6 – 1.1", status: "Normal" },
+      { id: "rep-003-hba1c", sourcePage: 1, name: "HbA1c", value: "8.6", unit: "%", referenceRange: "< 7.0", status: "High" },
+      { id: "rep-003-glucose", sourcePage: 1, name: "Fasting Blood Sugar", value: "174", unit: "mg/dL", referenceRange: "70 – 99", status: "High" },
+      { id: "rep-003-postprandial", sourcePage: 1, name: "Post-Prandial Sugar", value: "230", unit: "mg/dL", referenceRange: "< 140", status: "High" },
+      { id: "rep-003-creatinine", sourcePage: 2, name: "Serum Creatinine", value: "1.1", unit: "mg/dL", referenceRange: "0.6 – 1.1", status: "Normal" },
     ],
     receipt: {
       reportId: "rep-003",
