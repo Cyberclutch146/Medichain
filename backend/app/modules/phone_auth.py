@@ -26,7 +26,6 @@ from app.modules.auth import Profile
 
 router = APIRouter(prefix="/auth/phone", tags=["auth"])
 
-_TWILIO_PHONE_NS = uuid.UUID("9c8a4b21-4e7d-48c2-9f12-2d8a6c4e1b09")
 _E164_RE = re.compile(r"^\+\d{8,15}$")
 OTP_TTL_SECONDS = 600
 MAX_ATTEMPTS = 5
@@ -295,7 +294,7 @@ async def verify_phone_otp(body: PhoneVerifyIn, db: AsyncSession = Depends(get_s
     )
     if user is None:
         user = User(
-            id=uuid.uuid5(_TWILIO_PHONE_NS, phone),
+            id=uuid.uuid4(),  # not derived from the phone: a deleted account keeps its row and id
             role="patient",
             phone=phone,
         )

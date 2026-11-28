@@ -207,3 +207,18 @@ async def test_texts_to_one_number_are_capped_per_hour(client, twilio_messages):
         assert (await client.post("/api/v1/auth/phone/send", json={"phone": phone})).status_code == 200
     assert (await client.post("/api/v1/auth/phone/send", json={"phone": phone})).status_code == 429
     assert len(twilio_messages) == phone_auth.MAX_SENDS_PER_HOUR
+
+
+async def test_signing_up_again_by_phone_after_deleting_the_account_works(client, twilio_messages):
+    phone = "+919811166666"
+
+    async def sign_in_by_phone() -> dict:
+        await client.post("/api/v1/auth/phone/send", json={"phone": phone})
+        r = await client.post("/api/v1/auth/phone/verify", json={"phone": phone, "code": _code(twilio_messages[-1])})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    first = await sign_in_by_phone()
+    assert (await client.delete("/api/v1/me", headers={"Authorization": f"Bearer {first['access_token']}"})).status_code == 204
+    second = await sign_in_by_phone()  # used to fail: the new id collided with the deleted row
+    assert second["user_id"] != first["user_id"]
