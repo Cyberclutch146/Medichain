@@ -12,7 +12,9 @@ import logging
 import json
 import os
 import re
+import time
 import uuid
+from collections import defaultdict, deque
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -28,7 +30,7 @@ from app.core.config import Settings, get_settings
 from app.core.gateway import GatewayBlockedError, TransportFn, invoke_model, phi_allowed
 from app.core.openrouter import OpenRouterError, chat_completion
 from app.core.policy import aware, readable_scope
-from app.core.security import optional_user, require_role
+from app.core.security import current_user, require_role
 from app.db.models import Document, Observation, User
 from app.db.session import get_session
 from app.modules import audit
@@ -109,7 +111,7 @@ class Question(BaseModel):
 
 class Sentence(BaseModel):
     text: str
-    cites: list[uuid.UUID]  # observation ids
+    cites: list[uuid.UUID]  # observation or document ids
 
 
 class Refusal(BaseModel):
@@ -495,6 +497,8 @@ class KairoRequest(BaseModel):
 class KairoOut(BaseModel):
     name: str = "KAIRO"
     reply: str
+    sentences: list[Sentence] = []  # the reply, sentence by sentence, with what each cites
+    sources: list[str] = []  # readable labels for everything cited ("HbA1c, 4 Sep 2026", a report title)
     in_scope: bool = True
     follow_ups: list[str] = []
     urgency: Urgency | None = None
@@ -520,7 +524,7 @@ def _build_kairo_messages(
                 f"range={o.ref_text or 'none'} flag={o.flag or 'none'} date={_day(o.observed_at)}"
             )
     doc_lines = [
-        f"- title={d.title} category={d.category} date={d.doc_date.isoformat() if d.doc_date else 'unknown'} status={d.status}"
+        f"- id={d.id} title={d.title} category={d.category} date={d.doc_date.isoformat() if d.doc_date else 'unknown'} status={d.status}"
         for d in docs
     ]
     system_prompt = (
@@ -536,7 +540,9 @@ def _build_kairo_messages(
         f'"{KAIRO_FIREWALL_REFUSAL}"\n'
         "- Never diagnose conditions, prescribe medicines, or recommend changing/stopping medication doses.\n"
         "- Never invent numbers, dates, or document details not in the provided context.\n"
-        'Respond strictly in JSON: {"in_scope": true|false, "reply": "clear concise answer", "follow_ups": ["..."]}'
+        "- Any sentence about the user's own records must list, in `cites`, the exact `id=` of every observation or document it uses. "
+        "General explanations need no citation and must not state the user's values. Uncited sentences containing numbers are not shown.\n"
+        'Respond strictly in JSON: {"in_scope": true|false, "sentences": [{"text": "...", "cites": ["<uuid>"]}], "follow_ups": ["..."]}'
     )
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     for turn in history[-6:]:
@@ -559,31 +565,69 @@ def _build_kairo_messages(
     return messages
 
 
-def _parse_kairo_reply(raw_text: str) -> tuple[bool, str, list[str]]:
-    cleaned = raw_text.strip()
-    m = re.search(r"\{.*\}", cleaned, re.DOTALL)
+def _parse_kairo_reply(raw_text: str, valid_ids: set[uuid.UUID], records_sent: bool) -> tuple[bool, list[Sentence], list[str]]:
+    """(in_scope, sentences, follow_ups). With the patient's records in the prompt, a sentence is
+    shown only if it cites a valid id or states no number (R1, R2); a reply that isn't the JSON
+    asked for is dropped. Without records there is nothing of the patient's to misquote."""
+    data: Any = None
+    m = re.search(r"\{.*\}", raw_text.strip(), re.DOTALL)
     if m:
         try:
             data = json.loads(m.group(0))
-            if isinstance(data, dict) and isinstance(data.get("reply"), str):
-                in_scope = bool(data.get("in_scope", True))
-                reply = data["reply"].strip() or KAIRO_FIREWALL_REFUSAL
-                if not in_scope and not reply:
-                    reply = KAIRO_FIREWALL_REFUSAL
-                follow_ups = [str(f).strip() for f in (data.get("follow_ups") or []) if str(f).strip()][:3]
-                return in_scope, reply, follow_ups
         except ValueError:
-            pass
-    return True, cleaned, []
+            data = None
+    if not isinstance(data, dict):
+        return True, ([] if records_sent or not raw_text.strip() else [Sentence(text=raw_text.strip(), cites=[])]), []
+
+    items = data.get("sentences")
+    if not isinstance(items, list):  # an older single-string reply
+        items = [{"text": data["reply"], "cites": []}] if isinstance(data.get("reply"), str) else []
+    sentences: list[Sentence] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get("text") or "").strip()
+        cites: list[uuid.UUID] = []
+        for raw_cid in item.get("cites") or []:
+            try:
+                cid = uuid.UUID(str(raw_cid))
+            except ValueError:
+                continue
+            if cid in valid_ids and cid not in cites:
+                cites.append(cid)
+        if text and (not records_sent or cites or not re.search(r"\d", text)):
+            sentences.append(Sentence(text=text, cites=cites))
+    follow_ups = [str(f).strip() for f in (data.get("follow_ups") or []) if str(f).strip()][:3]
+    return bool(data.get("in_scope", True)), sentences, follow_ups
+
+
+KAIRO_MAX_PER_HOUR = 30  # model calls per user; the fixed refusals above don't count
+# shortcut: per-process memory, so N API workers allow N x the limit and a restart resets it.
+# Upgrade: count in the database (a user column on model_runs) when running several workers.
+_kairo_calls: dict[uuid.UUID, deque[float]] = defaultdict(deque)
+
+
+def _kairo_allowed(user_id: uuid.UUID) -> bool:
+    now, calls = time.monotonic(), _kairo_calls[user_id]
+    while calls and now - calls[0] > 3600:
+        calls.popleft()
+    if len(calls) >= KAIRO_MAX_PER_HOUR:
+        return False
+    calls.append(now)
+    return True
+
+
+KAIRO_NO_ANSWER = "I couldn't answer that from your confirmed records. Try asking about one test, like your HbA1c."
 
 
 @router.post("/kairo", response_model=KairoOut)
 async def kairo_chat(
     body: KairoRequest,
-    user: User | None = Depends(optional_user),
+    user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> KairoOut:
-    lang: Language = body.lang or (await patient_language(db, user.id) if user else "en")
+    """Signed-in users only: every answer is a paid model call."""
+    lang: Language = body.lang or await patient_language(db, user.id)
     scope_note = SCOPE_NOTE_BY_LANG[lang]
     normalized = " ".join(body.message.lower().replace("’", "'").split())
 
@@ -625,7 +669,10 @@ async def kairo_chat(
 
     # The patient's records go to the model only where the gate would allow them; otherwise
     # KAIRO still answers general questions, and nothing is decrypted for nothing (R4, R10).
-    if user is not None and user.role == "patient" and phi_allowed(cfg, "openrouter", cfg.openrouter_model):
+    if not _kairo_allowed(user.id):
+        raise HTTPException(429, "You've reached KAIRO's limit for now. Please try again in an hour.")
+
+    if user.role == "patient" and phi_allowed(cfg, "openrouter", cfg.openrouter_model):
         doc_ids, consent_id = await readable_scope(db, user, user.id)
         for o in await db.scalars(confirmed(user.id, doc_ids).order_by(Observation.observed_at, Observation.id)):
             all_by_test.setdefault(o.analyte_code, []).append(o)
@@ -670,13 +717,26 @@ async def kairo_chat(
         log.warning("KAIRO model call failed (%s)", type(exc).__name__)
         raise HTTPException(503, "KAIRO is unavailable right now. Please try again later.") from None
 
-    in_scope, reply, follow_ups = _parse_kairo_reply(str(res.output.get("text") or ""))
-    if not in_scope:
+    labels: dict[uuid.UUID, str] = {o.id: f"{BY_CODE[c].name}, {_day(o.observed_at)}" for c, rows in all_by_test.items() for o in rows}
+    labels |= {d.id: d.title for d in docs}
+    records_sent = data_class == "phi"
+    in_scope, sentences, follow_ups = _parse_kairo_reply(str(res.output.get("text") or ""), set(labels), records_sent)
+    if not in_scope:  # fixed wording: a refusal is never model text
         return KairoOut(
-            reply=reply or KAIRO_FIREWALL_REFUSAL,
+            reply=KAIRO_FIREWALL_REFUSAL,
             in_scope=False,
-            follow_ups=follow_ups or KAIRO_STARTERS,
-            refusal=Refusal(kind="outside_scope", text=reply or KAIRO_FIREWALL_REFUSAL),
+            follow_ups=KAIRO_STARTERS,
+            refusal=Refusal(kind="outside_scope", text=KAIRO_FIREWALL_REFUSAL),
             scope_note=scope_note,
         )
-    return KairoOut(reply=reply, in_scope=True, follow_ups=follow_ups, scope_note=scope_note)
+    if not sentences:
+        return KairoOut(reply=KAIRO_NO_ANSWER, in_scope=True, follow_ups=KAIRO_STARTERS, scope_note=scope_note)
+    cited = list(dict.fromkeys(cid for sent in sentences for cid in sent.cites))
+    return KairoOut(
+        reply=" ".join(sent.text for sent in sentences),
+        sentences=sentences,
+        sources=[labels[cid] for cid in cited],
+        in_scope=True,
+        follow_ups=follow_ups,
+        scope_note=scope_note,
+    )

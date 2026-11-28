@@ -153,20 +153,6 @@ async def current_user(claims: dict = Depends(current_claims), db: AsyncSession 
     return await sync_user(db, claims)
 
 
-async def optional_user(
-    cred: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    db: AsyncSession = Depends(get_session),
-) -> User | None:
-    """Resolve the signed-in user when a valid bearer token is present, else None."""
-    if cred is None:
-        return None
-    try:
-        claims = verify_token(cred.credentials)
-        return await sync_user(db, claims)
-    except HTTPException:
-        return None
-
-
 def require_role(*roles: str):
     """Dependency factory: 403 unless the current user has one of `roles`."""
 

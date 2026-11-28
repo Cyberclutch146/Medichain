@@ -874,22 +874,14 @@ export interface ApiKairoReply {
   refusal: { kind: string; text: string } | null;
   urgency: { kind: string; text: string; numbers: string[] } | null;
   scope_note: string;
+  /** Readable labels for the results and reports the reply cites ("HbA1c, 4 Sep 2026"). */
+  sources?: string[];
 }
 
-/** System-wide KAIRO assistant: sends bearer token when signed in, and also works on public pages. */
-export async function askKairo(message: string, history: KairoTurn[] = [], lang?: 'en' | 'hi'): Promise<ApiKairoReply> {
-  const token = getStoredToken('patient') ?? getStoredToken('doctor');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const r = await fetch(`${API_URL}/assistant/kairo`, {
+/** KAIRO, for signed-in users only: every answer is a paid model call (the API also rate-limits it). */
+export function askKairo(message: string, history: KairoTurn[] = [], lang?: 'en' | 'hi'): Promise<ApiKairoReply> {
+  return call<ApiKairoReply>('/assistant/kairo', {
     method: 'POST',
-    headers,
-    body: JSON.stringify({
-      message: message.trim(),
-      history: history.slice(-10),
-      ...(lang ? { lang } : {}),
-    }),
+    ...json({ message: message.trim(), history: history.slice(-10), ...(lang ? { lang } : {}) }),
   });
-  if (!r.ok) throw new Error(await errorText(r));
-  return (await r.json()) as ApiKairoReply;
 }

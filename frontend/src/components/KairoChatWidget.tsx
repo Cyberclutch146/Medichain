@@ -11,6 +11,7 @@ interface ChatMessage {
   inScope?: boolean;
   urgencyNumbers?: string[];
   followUps?: string[];
+  sources?: string[];
 }
 
 const STARTERS = [
@@ -85,6 +86,7 @@ export function KairoChatWidget({ onAsk = api.askKairo }: KairoChatWidgetProps) 
           inScope: res.in_scope,
           urgencyNumbers: res.urgency?.numbers,
           followUps: res.follow_ups,
+          sources: res.sources,
         },
       ]);
     } catch (e) {
@@ -175,6 +177,9 @@ export function KairoChatWidget({ onAsk = api.askKairo }: KairoChatWidgetProps) 
                     <p className="mk-caption mb-1 font-medium text-amber-deep">Topic firewall</p>
                   )}
                   <p className="whitespace-pre-line">{m.text}</p>
+                  {m.sources && m.sources.length > 0 && (
+                    <p className="mk-caption mt-1.5 text-muted">Sources: {m.sources.join(' · ')}</p>
+                  )}
                   {m.followUps && m.followUps.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {m.followUps.map((f) => (

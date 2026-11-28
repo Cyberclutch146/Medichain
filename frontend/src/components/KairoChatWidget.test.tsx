@@ -11,6 +11,7 @@ describe('KairoChatWidget', () => {
       .mockResolvedValueOnce({
         name: 'KAIRO',
         reply: 'HbA1c reflects your average blood glucose over roughly 2 to 3 months.',
+        sources: ['HbA1c, 4 Sep 2026'],
         in_scope: true,
         follow_ups: [],
         refusal: null,
@@ -36,6 +37,7 @@ describe('KairoChatWidget', () => {
     fireEvent.change(input, { target: { value: 'What does HbA1c measure?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send message to KAIRO' }));
     await waitFor(() => expect(screen.getByText(/average blood glucose/i)).toBeTruthy());
+    expect(screen.getByText('Sources: HbA1c, 4 Sep 2026')).toBeTruthy();
 
     fireEvent.change(input, { target: { value: 'What is the capital of France?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send message to KAIRO' }));
