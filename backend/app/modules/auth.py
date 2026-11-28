@@ -18,11 +18,14 @@ from app.core import crypto, policy, storage
 from app.core.policy import aware
 from app.core.security import current_user, require_role
 from app.db.models import (
+    AccessNotification,
     CareRelationship,
     ChainRegistration,
     Consent,
     ConsentDocument,
+    DoctorProfile,
     Document,
+    InstitutionMember,
     Observation,
     ObservationRevision,
     PatientProfile,
@@ -280,6 +283,34 @@ async def export_me(user: User = Depends(require_role("patient")), db: AsyncSess
 async def delete_me(user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> Response:
     """Crypto-shred the user by destroying their per-patient KEK and wiping PII while keeping
     ID-only audit chain rows intact."""
+    # A dependant (a profile with no login of its own) that only this user manages would be left
+    # with nobody able to open or delete it. Refuse, rather than silently delete a child's records.
+    managed = (
+        await db.scalars(
+            select(CareRelationship.patient_id).where(
+                CareRelationship.caregiver_id == user.id,
+                CareRelationship.scope == "manage",
+                CareRelationship.revoked_at.is_(None),
+                CareRelationship.accepted_at.is_not(None),
+            )
+        )
+    ).all()
+    for dep_id in managed:
+        dep = await db.get(User, dep_id)
+        if dep is None or dep.has_login or dep.deleted_at is not None:
+            continue
+        other = await db.scalar(
+            select(CareRelationship.id).where(
+                CareRelationship.patient_id == dep_id,
+                CareRelationship.caregiver_id != user.id,
+                CareRelationship.scope == "manage",
+                CareRelationship.revoked_at.is_(None),
+                CareRelationship.accepted_at.is_not(None),
+            )
+        )
+        if other is None:
+            raise HTTPException(409, "Delete or hand over the profiles you manage for others before deleting your account")
+
     docs = (await db.scalars(select(Document).where(Document.patient_id == user.id))).all()
     doc_ids = [d.id for d in docs]
     storage_keys = [d.storage_key for d in docs]
@@ -307,6 +338,10 @@ async def delete_me(user: User = Depends(current_user), db: AsyncSession = Depen
 
     await db.execute(delete(CareRelationship).where(or_(CareRelationship.patient_id == user.id, CareRelationship.caregiver_id == user.id)))
     await db.execute(delete(PatientProfile).where(PatientProfile.user_id == user.id))
+    await db.execute(delete(DoctorProfile).where(DoctorProfile.user_id == user.id))
+    await db.execute(delete(InstitutionMember).where(InstitutionMember.user_id == user.id))
+    # Receipts hold the patient's email and report titles in plain text.
+    await db.execute(delete(AccessNotification).where(AccessNotification.patient_id == user.id))
     await db.execute(delete(UserKey).where(UserKey.user_id == user.id))
 
     user.email = None

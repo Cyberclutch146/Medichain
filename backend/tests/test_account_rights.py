@@ -129,3 +129,38 @@ async def test_delete_me_crypto_shreds_account_and_preserves_id_only_audit_chain
 
     # Storage ciphertext blob is removed.
     assert list(Path(get_settings().storage_dir).rglob(doc_id)) == []
+
+
+async def test_delete_me_leaves_no_email_or_report_title_behind(client):
+    from sqlalchemy import select
+
+    from app.db.models import AccessNotification
+
+    from .test_consents import grant, sign_in
+
+    asha_id = str(uuid.uuid4())
+    asha = make_token(asha_id, email="asha.gone@example.com")
+    rao = make_token(role="doctor")
+    await sign_in(client, asha)
+    rao_id = await sign_in(client, rao)
+    doc_id = await report(client, asha, SEPT, "2026-09-04")
+    await grant(client, asha, rao_id)
+    assert (await client.get(f"/api/v1/documents/{doc_id}", headers=auth(rao))).status_code == 200
+    async with SessionLocal() as db:
+        assert (await db.scalars(select(AccessNotification).where(AccessNotification.patient_id == uuid.UUID(asha_id)))).all()
+
+    assert (await client.delete("/api/v1/me", headers=auth(asha))).status_code == 204
+    async with SessionLocal() as db:
+        left = (await db.scalars(select(AccessNotification).where(AccessNotification.patient_id == uuid.UUID(asha_id)))).all()
+        assert left == []
+
+
+async def test_a_guardian_cannot_strand_a_dependant_by_deleting_their_account(client):
+    guardian = make_token()
+    await client.post("/api/v1/auth/session/exchange", headers=auth(guardian))
+    dep = await client.post("/api/v1/care/dependants", headers=auth(guardian), json={"full_name": "Aarav Sharma"})
+    assert dep.status_code == 201
+
+    r = await client.delete("/api/v1/me", headers=auth(guardian))
+    assert r.status_code == 409
+    assert (await client.get("/api/v1/me", headers=auth(guardian))).status_code == 200  # nothing was deleted
