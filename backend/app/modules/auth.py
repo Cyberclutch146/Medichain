@@ -1,15 +1,16 @@
 """Auth and profile routes (Tech Spec §7): session exchange, /me, and account rights."""
 
 import hashlib
-import io
 import json
 import re
+import tempfile
 import uuid
 import zipfile
 from datetime import UTC, date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -219,7 +220,8 @@ async def export_me(user: User = Depends(require_role("patient")), db: AsyncSess
     await db.commit()
 
     kek = await crypto.get_patient_kek(db, user.id) if docs else None
-    buf = io.BytesIO()
+    # On disk past 32 MB: a patient with many 15 MB files must not exhaust the server's memory.
+    buf = tempfile.SpooledTemporaryFile(max_size=32 * 2**20)
     manifest_docs = []
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for d in docs:
@@ -272,8 +274,16 @@ async def export_me(user: User = Depends(require_role("patient")), db: AsyncSess
         zf.writestr("manifest.json", json.dumps(manifest, indent=2))
         zf.writestr("observations.json", json.dumps(observations_payload, indent=2))
 
-    return Response(
-        content=buf.getvalue(),
+    buf.seek(0)
+
+    def chunks():
+        try:
+            yield from iter(lambda: buf.read(2**20), b"")
+        finally:
+            buf.close()
+
+    return StreamingResponse(
+        chunks(),
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="medichain-export.zip"', "Cache-Control": "no-store"},
     )
