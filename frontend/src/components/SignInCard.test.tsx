@@ -56,4 +56,31 @@ describe('SignInCard', () => {
       expect(onSignedIn).toHaveBeenCalled();
     });
   });
+
+  it('supports Firebase Google and email/password flows when firebaseEnabled is true', async () => {
+    const user = userEvent.setup();
+    const onSignedIn = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(authLib, 'completeEmailLinkSignIn').mockResolvedValue(null);
+    vi.spyOn(authLib, 'signInWithGoogle').mockResolvedValue('fb-google-tok');
+    vi.spyOn(authLib, 'signInWithEmailPassword').mockResolvedValue('fb-email-tok');
+    vi.spyOn(apiLib, 'exchangeSession').mockResolvedValue({ id: 'u-fb', role: 'patient', email: 'asha@example.com', full_name: 'Asha', phone: null });
+
+    const { container } = render(<SignInCard role="patient" onSignedIn={onSignedIn} demoEnabled={false} firebaseEnabled={true} />);
+    expect(await axeViolations(container)).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: /continue with google/i }));
+    await waitFor(() => {
+      expect(authLib.signInWithGoogle).toHaveBeenCalledWith('patient');
+      expect(apiLib.exchangeSession).toHaveBeenCalledWith('patient');
+    });
+
+    await user.click(screen.getByRole('button', { name: /use email instead/i }));
+    await user.click(screen.getByRole('button', { name: /use password instead/i }));
+    await user.type(screen.getByLabelText(/email address/i), 'asha@example.com');
+    await user.type(screen.getByLabelText(/password/i), 'secret123');
+    await user.click(screen.getByRole('button', { name: /sign in with email/i }));
+    await waitFor(() => {
+      expect(authLib.signInWithEmailPassword).toHaveBeenCalledWith('asha@example.com', 'secret123', 'patient', false);
+    });
+  });
 });

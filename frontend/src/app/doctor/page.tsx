@@ -9,7 +9,7 @@ import { ReportCompareCard } from '../../components/ReportCompareCard';
 import { DoctorApplicationCard } from '../../components/DoctorApplicationCard';
 import { SignInCard } from '../../components/SignInCard';
 import { SealMark } from '../../components/marketing/marks';
-import { clearStoredToken, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
+import { clearStoredToken, completeEmailLinkSignIn, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
 import { formatDay } from '../../lib/consent';
 import * as api from '../../lib/api';
 
@@ -70,7 +70,12 @@ export default function DoctorPage() {
   useEffect(() => {
     const tok = getStoredToken('doctor') ?? consumeMagicLinkHash('doctor');
     if (!tok) {
-      setNeedsSignIn(true);
+      completeEmailLinkSignIn('doctor')
+        .then((fbTok) => {
+          if (!fbTok) setNeedsSignIn(true);
+          else loadWorkspace();
+        })
+        .catch(() => setNeedsSignIn(true));
       return;
     }
     loadWorkspace();

@@ -17,7 +17,7 @@ import { Toast, type ToastMessage } from '../../components/Toast';
 import { SealMark } from '../../components/marketing/marks';
 import { BiomarkerPoint, LabReport, CryptographicReceipt, DoctorAccess, ReviewItem } from '../../types';
 import * as api from '../../lib/api';
-import { clearStoredToken, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
+import { clearStoredToken, completeEmailLinkSignIn, consumeMagicLinkHash, getStoredToken } from '../../lib/auth';
 import { formatDay } from '../../lib/consent';
 import { trendSummary } from '../../lib/trend';
 import { Search, X } from 'lucide-react';
@@ -100,7 +100,12 @@ export default function DashboardPage() {
     }
     const tok = getStoredToken('patient') ?? consumeMagicLinkHash('patient');
     if (!tok) {
-      setNeedsSignIn(true);
+      completeEmailLinkSignIn('patient')
+        .then((fbTok) => {
+          if (!fbTok) setNeedsSignIn(true);
+          else refresh().catch(() => setNeedsSignIn(true));
+        })
+        .catch(() => setNeedsSignIn(true));
       return;
     }
     refresh().catch((e) => {

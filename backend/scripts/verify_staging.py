@@ -17,8 +17,8 @@ def validate_staging_settings(s: Settings) -> list[str]:
         errors.append("DEV_LOGIN must be false in staging/production.")
     if "sqlite" in s.database_url.lower():
         errors.append("DATABASE_URL must point to Postgres (Supabase), not SQLite.")
-    if not (s.supabase_url or s.supabase_jwt_secret):
-        errors.append("Set SUPABASE_URL (JWKS) or SUPABASE_JWT_SECRET for JWT verification.")
+    if not (s.firebase_project_id or s.supabase_url or s.supabase_jwt_secret):
+        errors.append("Set FIREBASE_PROJECT_ID, SUPABASE_URL (JWKS), or SUPABASE_JWT_SECRET for JWT verification.")
     if not s.master_kek:
         errors.append("MASTER_KEK must be set (32 random bytes, base64-encoded).")
     else:

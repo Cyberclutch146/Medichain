@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = None
     jwt_audience: str = "authenticated"
+    firebase_project_id: str | None = None
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Envelope encryption: a 32-byte key-encryption key, base64. Production moves it to a KMS.

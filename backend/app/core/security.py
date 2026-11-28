@@ -15,6 +15,8 @@ from app.db.models import ROLES, User
 from app.db.session import get_session
 
 _bearer = HTTPBearer(auto_error=False)
+_FIREBASE_NS = uuid.UUID("7f3b5c42-9c88-4c11-9c2d-4c8d1f0a5e91")
+_FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
 
 
 @lru_cache
@@ -22,9 +24,34 @@ def _jwks() -> jwt.PyJWKClient:
     return jwt.PyJWKClient(f"{get_settings().supabase_url}/auth/v1/.well-known/jwks.json", cache_keys=True)
 
 
+@lru_cache
+def _firebase_jwks() -> jwt.PyJWKClient:
+    return jwt.PyJWKClient(_FIREBASE_JWKS_URL, cache_keys=True)
+
+
+def verify_firebase_token(token: str, project_id: str) -> dict:
+    key = _firebase_jwks().get_signing_key_from_jwt(token).key
+    claims = jwt.decode(
+        token,
+        key,
+        algorithms=["RS256"],
+        audience=project_id,
+        issuer=f"https://securetoken.google.com/{project_id}",
+    )
+    if not str(claims.get("sub") or "").strip():
+        raise jwt.InvalidTokenError("Missing Firebase user id")
+    claims["_auth_provider"] = "firebase"
+    return claims
+
+
 def verify_token(token: str) -> dict:
     s = get_settings()
     try:
+        if s.firebase_project_id:
+            unverified = jwt.decode(token, options={"verify_signature": False})
+            expected_iss = f"https://securetoken.google.com/{s.firebase_project_id}"
+            if unverified.get("iss") == expected_iss or not (s.supabase_url or s.supabase_jwt_secret):
+                return verify_firebase_token(token, s.firebase_project_id)
         if s.supabase_jwt_secret:
             return jwt.decode(token, s.supabase_jwt_secret, algorithms=["HS256"], audience=s.jwt_audience)
         if s.supabase_url:
@@ -42,29 +69,53 @@ async def current_claims(cred: HTTPAuthorizationCredentials | None = Depends(_be
 
 
 def role_from_claims(claims: dict) -> str:
-    role = (claims.get("app_metadata") or {}).get("role")
+    if claims.get("_auth_provider") == "firebase":
+        role = (claims.get("app_metadata") or {}).get("role") or claims.get("role")
+    else:
+        role = (claims.get("app_metadata") or {}).get("role")
     return role if role in ROLES else "patient"
 
 
-async def sync_user(db: AsyncSession, claims: dict) -> User:
-    """Create the user on first sight; keep role and email in step with Supabase after that."""
+def _user_id_from_claims(claims: dict) -> uuid.UUID:
+    raw_sub = str(claims.get("sub") or "")
     try:
-        user_id = uuid.UUID(str(claims.get("sub")))
+        return uuid.UUID(raw_sub)
+    except ValueError:
+        if claims.get("_auth_provider") == "firebase" and raw_sub.strip():
+            project_id = get_settings().firebase_project_id or "firebase"
+            return uuid.uuid5(_FIREBASE_NS, f"{project_id}:{raw_sub}")
+        raise
+
+
+async def sync_user(db: AsyncSession, claims: dict) -> User:
+    """Create the user on first sight; keep role, email, and phone in step with the IdP."""
+    try:
+        user_id = _user_id_from_claims(claims)
     except ValueError:
         raise HTTPException(401, "Invalid token subject") from None
-    role, email, phone = role_from_claims(claims), claims.get("email"), claims.get("phone")
+    is_firebase = claims.get("_auth_provider") == "firebase"
+    explicit_claim_role = (claims.get("app_metadata") or {}).get("role") or (claims.get("role") if is_firebase else None)
+    role = role_from_claims(claims)
+    email = claims.get("email")
+    phone = claims.get("phone") or claims.get("phone_number")
+    name = claims.get("name")
     user = await db.get(User, user_id)
     if user is None:
-        user = User(id=user_id, role=role, email=email, phone=phone)
+        user = User(id=user_id, role=role, email=email, phone=phone, full_name=name)
         db.add(user)
     elif user.deleted_at is not None:
         raise HTTPException(401, "Account has been deleted")
-    elif (user.role, user.email, phone and user.phone) != (role, email, phone and phone):
-        user.role, user.email = role, email
-        if phone:
-            user.phone = phone
     else:
-        return user
+        target_role = role if (not is_firebase or explicit_claim_role in ROLES) else user.role
+        next_name = user.full_name or name
+        if (user.role, user.email, phone and user.phone, user.full_name) != (target_role, email, phone and phone, next_name):
+            user.role, user.email = target_role, email
+            if phone:
+                user.phone = phone
+            if next_name and not user.full_name:
+                user.full_name = next_name
+        else:
+            return user
     await db.commit()
     await db.refresh(user)
     return user
