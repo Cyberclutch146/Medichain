@@ -19,7 +19,6 @@ from app.core.security import current_user
 from app.db.models import ChainRegistration, Document, Institution, InstitutionMember, User
 from app.db.session import get_session
 from app.modules import audit, extraction
-from app.modules.chain import _relayer_lock
 from app.core.security import normalize_phone
 from app.modules.documents import DocumentOut, _sniff, doc_out
 
@@ -129,7 +128,7 @@ async def issue_signed_document(
         db.add_all(await run_in_threadpool(extraction.observations_from, document, data))
 
     if chain is not None:
-        async with _relayer_lock:
+        async with chainlib.relayer_lock:
             # Only the registry owner (a cold key the API does not hold) can allowlist a lab.
             listed = chain.contract.functions
             if not (await run_in_threadpool(listed.issuers(inst.signing_address).call) or await run_in_threadpool(listed.registrars(inst.signing_address).call)):

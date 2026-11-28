@@ -4,16 +4,19 @@ edit or deletion anywhere in the history breaks every hash after it."""
 
 import hashlib
 import json
+import logging
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core import chain as chainlib
 from app.db.models import AccessEvent, AccessNotification, AuditAnchor, Document, User
 
+log = logging.getLogger(__name__)
 GENESIS = bytes(32)
 IST = timedelta(hours=5, minutes=30)
 READ_ACTIONS = {"view", "download", "view_extraction", "view_summary", "view_series", "compare", "view_significance", "verify"}
@@ -105,31 +108,32 @@ def _iso_dt(ts: datetime) -> datetime:
     return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
 
 
-def merkle_root(hashes: Sequence[bytes]) -> bytes:
-    """Compute SHA-256 binary Merkle root over event hashes."""
-    if not hashes:
-        return GENESIS
-    layer = list(hashes)
-    while len(layer) > 1:
-        if len(layer) % 2 == 1:
-            layer.append(layer[-1])
-        layer = [hashlib.sha256(layer[i] + layer[i + 1]).digest() for i in range(0, len(layer), 2)]
-    return layer[0]
+ANCHOR_EVERY = timedelta(minutes=10)  # each anchor is a paid transaction; one per patient per 10 minutes
+
+
+async def latest_anchor(db: AsyncSession, patient_id: uuid.UUID) -> AuditAnchor | None:
+    return await db.scalar(
+        select(AuditAnchor).where(AuditAnchor.patient_id == patient_id).order_by(AuditAnchor.anchored_at.desc(), AuditAnchor.id.desc()).limit(1)
+    )
 
 
 async def anchor_patient_audit(db: AsyncSession, patient_id: uuid.UUID) -> AuditAnchor | None:
-    """Anchor the current Merkle root of the patient's access log on DocumentRegistry."""
+    """Anchor the patient's audit-log head (TECHNICAL §7.3, leaf kind 0x02) on DocumentRegistry.
+    The hash chain already commits to every earlier event, so the head is enough. Returns the
+    latest anchor instead of sending a transaction when nothing changed or one is recent."""
     events = await events_for_patient(db, patient_id)
-    if not events:
-        return None
-    root = merkle_root([e.event_hash for e in events])
     chain = chainlib.get_chain()
-    if chain is None:
+    if not events or chain is None:
         return None
-    reg = chain.anchor_root(root)
+    leaf = chainlib.audit_head_leaf(events[-1].event_hash)
+    previous = await latest_anchor(db, patient_id)
+    if previous is not None and (previous.merkle_root == leaf or now_utc() - _iso_dt(previous.anchored_at) < ANCHOR_EVERY):
+        return previous
+    async with chainlib.relayer_lock:  # web3 blocks: off the event loop, one sender at a time
+        reg = await run_in_threadpool(chain.anchor_root, leaf)
     anchor = AuditAnchor(
         patient_id=patient_id,
-        merkle_root=root,
+        merkle_root=leaf,
         event_count=len(events),
         last_event_id=events[-1].id,
         network=chain.network,
@@ -144,25 +148,26 @@ async def anchor_patient_audit(db: AsyncSession, patient_id: uuid.UUID) -> Audit
 
 
 async def verify_anchors(db: AsyncSession, patient_id: uuid.UUID, events: Sequence[AccessEvent]) -> tuple[bool | None, AuditAnchor | None]:
-    """Verify local audit events against the latest anchored Merkle root (DB + on-chain)."""
-    anchor = await db.scalar(
-        select(AuditAnchor).where(AuditAnchor.patient_id == patient_id).order_by(AuditAnchor.anchored_at.desc(), AuditAnchor.id.desc()).limit(1)
-    )
+    """(True, False, or None when the chain could not be asked; latest anchor) for the history up
+    to the latest anchor, checked against the database and the contract."""
+    anchor = await latest_anchor(db, patient_id)
     if anchor is None:
         return None, None
     prefix = [e for e in events if e.id <= anchor.last_event_id]
-    if len(prefix) != anchor.event_count:
+    if len(prefix) != anchor.event_count or not prefix:
         return False, anchor
-    recomputed = merkle_root([e.event_hash for e in prefix])
+    recomputed = chainlib.audit_head_leaf(prefix[-1].event_hash)
     if recomputed != anchor.merkle_root:
         return False, anchor
     chain = chainlib.get_chain()
     if chain is not None:
         try:
-            if chain.root_timestamp(recomputed) == 0:
+            # A page is waiting: skip the read when the RPC budget is used up instead of queueing.
+            if await run_in_threadpool(lambda: chain.root_timestamp(recomputed, wait=False)) == 0:
                 return False, anchor
-        except Exception:
-            pass
+        except Exception as e:
+            log.warning("audit anchor check skipped (%s)", type(e).__name__)
+            return None, anchor  # "couldn't check" is not "verified"
     return True, anchor
 
 

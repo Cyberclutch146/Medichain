@@ -6,8 +6,9 @@ middleware and hidden HTTP retries are off, and every request passes one gate (`
 counts it, rate-limits it and backs off when the provider says to.
 
 web3 calls are synchronous; routes run them in a worker thread. One relayer key, used by one
-process at a time (see `_relayer_lock` in modules/chain.py)."""
+process at a time (`relayer_lock`)."""
 
+import asyncio
 import json
 import random
 import threading
@@ -67,6 +68,20 @@ class RpcBudgetExceeded(RuntimeError):
 def commitment(sha256_hex: str, salt: bytes) -> bytes:
     """keccak256(sha256(file) ‖ salt): reveals nothing about the file without the salt."""
     return bytes(Web3.keccak(bytes.fromhex(sha256_hex) + salt))
+
+
+AUDIT_HEAD_KIND = bytes([2])  # TECHNICAL §7.3: leaf kind 0x02 is an audit-log head
+
+
+def audit_head_leaf(head: bytes) -> bytes:
+    """keccak256(0x00 ‖ 0x02 ‖ head): the §7.3 leaf for an audit log's latest event hash. A single
+    leaf is its own root, so it is anchored as is and anyone can check it with `roots(leaf)`."""
+    return bytes(Web3.keccak(bytes([0]) + AUDIT_HEAD_KIND + head))
+
+
+# shortcut: one relayer key per process, so nonces are serialised here; run several API
+# workers and they can race on the nonce. Upgrade: a queue with one sender (Arq worker).
+relayer_lock = asyncio.Lock()
 
 
 @lru_cache
@@ -314,8 +329,10 @@ class Chain:
         issuer, issued_at = self.contract.functions.issuerOf(c).call()
         return issuer, issued_at
 
-    def root_timestamp(self, root: bytes) -> int:
-        return int(self.contract.functions.roots(root).call())
+    def root_timestamp(self, root: bytes, *, wait: bool = True) -> int:
+        with nullcontext() if wait else self.gate.no_wait():
+            self.ensure_checked()
+            return int(self.contract.functions.roots(root).call())
 
 
 def chain_at(w3: Web3, address: str, account: LocalAccount, **options) -> Chain:

@@ -153,7 +153,7 @@ v2 is a new deployment, not an upgrade; its ABI is a superset of v1's.
 | `registerSigned(bytes32, uint64 issuedAt, bytes sig)` | Anyone submits a lab's EIP-712 `SignedRegistration`; the signer must be an issuer or registrar (`NotIssuer`, `InvalidSignature`). The signer is recorded as registrar. Used by `POST /issuer/documents`; the API cannot allowlist labs itself (it holds no owner key) and answers 409 for an unlisted lab |
 | `issuerOf(bytes32) → (address, uint64)` | The signing lab and its `issuedAt`, or zero for an unsigned registration |
 | `verify(bytes32) → (bool, address, uint64)` | Read the registration |
-| `anchorRoot(bytes32)` | Registrar-only. Reverts `ZeroRoot` or `AlreadyAnchored`, so a root's first timestamp is final. Emits `RootAnchored(root, registrar, timestamp)`. Called by the audit-root anchoring in `modules/audit.py` |
+| `anchorRoot(bytes32)` | Registrar-only. Reverts `ZeroRoot` or `AlreadyAnchored`, so a root's first timestamp is final. Emits `RootAnchored(root, registrar, timestamp)`. Called by `modules/audit.py` with each patient's audit-log head leaf (§7.3, kind `0x02`), at most once per 10 minutes and never twice for the same head |
 | `roots(bytes32) → uint64` | More than 0 means anchored, at that block time |
 | `verifyInclusion(leaf, proof[], root) pure` | Reference Merkle check (§7.3); costs nothing to call |
 
@@ -165,7 +165,8 @@ Already implemented in `verifyInclusion` and in the test vectors `contracts/test
 
 - **Leaf:** `keccak256(0x00 ‖ kind ‖ payload)`.
   - `kind` `0x01` is a document; its payload is the commitment.
-  - `0x02` (audit-log head), `0x03` (consent receipt) and `0x04` (issuer status) are reserved.
+  - `0x02` is an audit-log head; its payload is the patient's latest `access_events.event_hash`, which already commits to every earlier event. `POST /access-log/anchor` anchors it as a single-leaf root; `GET /access-log` recomputes it and reads `roots(leaf)` (`anchor_intact` is `null` when the chain can't be asked).
+  - `0x03` (consent receipt) and `0x04` (issuer status) are reserved.
 - **Node:** `keccak256(0x01 ‖ min(a, b) ‖ max(a, b))`. Sorted pairs mean a proof is just the sibling list. The `0x00`/`0x01` prefixes stop a node posing as a leaf.
 - **Leaf order:** deduplicated, then sorted by byte value.
 - **Tree shape:**

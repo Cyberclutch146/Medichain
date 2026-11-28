@@ -1,7 +1,6 @@
 """Web3 routes (Tech Spec §7, §9.3): confirm a document, which registers its commitment on chain,
 and read what anyone needs to check a file against the chain (salt, commitment, transaction)."""
 
-import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -23,9 +22,6 @@ from app.modules import audit
 router = APIRouter(prefix="/documents", tags=["chain"])
 log = logging.getLogger(__name__)
 
-# shortcut: one relayer key per process, so nonces are serialised here; run several API
-# workers and they can race on the nonce. Upgrade: a queue with one sender (Arq worker).
-_relayer_lock = asyncio.Lock()
 
 
 class RegistrationOut(BaseModel):
@@ -124,7 +120,7 @@ async def confirm_document(document_id: uuid.UUID, user: User = Depends(require_
     registration = None
     if chain is not None:
         try:
-            async with _relayer_lock:
+            async with chainlib.relayer_lock:
                 registration = await run_in_threadpool(_register_or_recover, chain, c)
         except Exception:
             log.warning("chain registration failed for document %s", document.id)

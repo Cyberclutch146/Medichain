@@ -90,3 +90,42 @@ async def test_ts3_anomaly_flags_for_bulk_off_hours_and_post_expiry_reads(client
     assert "bulk_read" in codes
     assert "off_hours_access" in codes
     assert "post_expiry_attempt" in codes
+
+
+async def test_anchor_is_the_documented_audit_head_leaf_and_a_repeat_sends_no_transaction(client, evm):
+    from web3 import Web3
+
+    from app.modules import audit
+
+    asha = make_token()
+    asha_id = await sign_in(client, asha)
+    await upload(client, asha, title="HbA1c Sept")
+
+    first = await client.post("/api/v1/access-log/anchor", headers=auth(asha))
+    assert first.status_code == 201, first.text
+    async with SessionLocal() as db:
+        head = (await audit.events_for_patient(db, uuid.UUID(asha_id)))[-1].event_hash
+    # TECHNICAL §7.3: keccak256(0x00 ‖ kind 0x02 ‖ payload), checkable by anyone with roots(leaf).
+    assert first.json()["merkle_root"] == "0x" + Web3.keccak(bytes([0, 2]) + head).hex().removeprefix("0x")
+    assert evm.root_timestamp(bytes.fromhex(first.json()["merkle_root"][2:])) > 0
+
+    sent = evm.gate.calls["eth_sendRawTransaction"]
+    again = await client.post("/api/v1/access-log/anchor", headers=auth(asha))  # no new events
+    assert again.status_code == 201 and again.json()["tx_hash"] == first.json()["tx_hash"]
+    await client.get("/api/v1/documents", headers=auth(asha))  # a new event, but within 10 minutes
+    assert (await client.post("/api/v1/access-log/anchor", headers=auth(asha))).json()["tx_hash"] == first.json()["tx_hash"]
+    assert evm.gate.calls["eth_sendRawTransaction"] == sent
+
+
+async def test_an_unreachable_chain_is_reported_as_unchecked_not_verified(client, evm, monkeypatch):
+    asha = make_token()
+    await sign_in(client, asha)
+    await upload(client, asha, title="HbA1c Sept")
+    assert (await client.post("/api/v1/access-log/anchor", headers=auth(asha))).status_code == 201
+
+    def down(*_a, **_k):
+        raise ConnectionError("rpc down")
+
+    monkeypatch.setattr(evm, "root_timestamp", down)
+    log = (await client.get("/api/v1/access-log", headers=auth(asha))).json()
+    assert log["anchor_intact"] is None
