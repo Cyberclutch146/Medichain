@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from app.core import crypto
-from app.db.models import DoctorProfile, PatientProfile, User
+from app.db.models import DoctorProfile, Document, Institution, InstitutionMember, PatientProfile, User
 from app.db.session import Base, SessionLocal, engine
 
 pytestmark = pytest.mark.anyio
@@ -69,3 +69,40 @@ async def test_doctor_profile_verification_fields(db):
     assert loaded.specialty == "Endocrinology"
     assert loaded.share_code == "RAO-7421"
     assert loaded.verified_at is None and loaded.verified_by is None
+
+
+async def test_institutions_members_and_document_issuer(db):
+    pat_id, staff_id, inst_id, doc_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    db.add_all([User(id=pat_id, role="patient"), User(id=staff_id, role="lab")])
+    inst = Institution(
+        id=inst_id,
+        kind="lab",
+        name="MediChain Demo Lab",
+        accreditation="NABL-MC-0001",
+        signing_address="0x1111111111111111111111111111111111111111",
+    )
+    db.add(inst)
+    await db.flush()
+    db.add(InstitutionMember(institution_id=inst_id, user_id=staff_id, role="issuer"))
+    db.add(
+        Document(
+            id=doc_id,
+            patient_id=pat_id,
+            uploaded_by=staff_id,
+            issuer_inst_id=inst_id,
+            title="HbA1c Panel",
+            content_type="application/pdf",
+            size_bytes=128,
+            sha256="a" * 64,
+            storage_key=f"{pat_id}/{doc_id}",
+            enc_dek=b"dek",
+            iv=b"0" * 12,
+            salt_enc=b"salt",
+        )
+    )
+    await db.commit()
+
+    doc = await db.get(Document, doc_id)
+    member = await db.get(InstitutionMember, (inst_id, staff_id))
+    assert doc is not None and doc.issuer_inst_id == inst_id
+    assert member is not None and member.role == "issuer"

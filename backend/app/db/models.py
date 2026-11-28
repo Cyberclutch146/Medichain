@@ -57,12 +57,38 @@ class DoctorProfile(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class Institution(Base):
+    """Verified or pending clinical entity (lab, clinic, hospital) that issues reports."""
+
+    __tablename__ = "institutions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(16))  # lab / clinic / hospital
+    name: Mapped[str] = mapped_column(String(200))
+    accreditation: Mapped[str | None] = mapped_column(String(120))
+    signing_address: Mapped[str | None] = mapped_column(String(42), index=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InstitutionMember(Base):
+    """Staff authorized to act for an institution (e.g. issue signed lab reports)."""
+
+    __tablename__ = "institution_members"
+
+    institution_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("institutions.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), default="issuer")  # issuer / admin
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Document(Base):
     __tablename__ = "documents"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    issuer_inst_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("institutions.id"), index=True)
     title: Mapped[str] = mapped_column(String(200))
     category: Mapped[str] = mapped_column(String(32), default="lab_report")
     doc_date: Mapped[date | None] = mapped_column(Date)
