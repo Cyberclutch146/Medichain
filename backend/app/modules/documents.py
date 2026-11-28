@@ -18,7 +18,7 @@ from app.core.policy import aware, readable_document, resolve_patient_target
 from app.core.security import current_user, require_role
 from app.db.models import Document, Institution, User
 from app.db.session import get_session
-from app.modules import audit, extraction, forensics, ocr
+from app.modules import audit, classifier, extraction, forensics, ocr
 from app.modules.institutions import resolve_institution
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -109,7 +109,6 @@ async def upload_document(
     db: AsyncSession = Depends(get_session),
 ) -> DocumentOut:
     target, on_behalf = await resolve_patient_target(db, user, patient_id, require_manage=True)
-    resolved_inst = await resolve_institution(db, issuer_inst_id, issuer_name)
     limit = get_settings().max_upload_bytes
     data = await file.read(limit + 1)
     if len(data) > limit:
@@ -118,6 +117,10 @@ async def upload_document(
     sha256 = hashlib.sha256(data).hexdigest()
     if client_sha256 is not None and client_sha256.lower() != sha256:
         raise HTTPException(400, "The file changed in transit: its SHA-256 does not match X-Content-SHA256")
+
+    classified = await classifier.verify_medical_document(db, data=data, content_type=content_type)
+    resolved_category = classified.document_type if (classified and category == "lab_report") else category
+    resolved_inst = await resolve_institution(db, issuer_inst_id, issuer_name)
 
     kek = await crypto.ensure_patient_kek(db, target.id)
     dek = crypto.generate_key()
@@ -132,7 +135,7 @@ async def upload_document(
         uploaded_by=user.id,
         issuer_inst_id=resolved_inst,
         title=title,
-        category=category,
+        category=resolved_category,
         doc_date=doc_date,
         content_type=content_type,
         size_bytes=len(data),
@@ -162,7 +165,7 @@ async def upload_document(
             document.forensic_signals = forensics.analyze_pdf(data)
         # pdfplumber is CPU-bound: in a thread, so one big PDF doesn't stall every other request
         db.add_all(await run_in_threadpool(extraction.observations_from, document, data))
-    if content_type in ("image/png", "image/jpeg") or document.extraction_status == "manual":
+    if (content_type in ("image/png", "image/jpeg") or document.extraction_status == "manual") and document.category == "lab_report":
         db.add_all(await ocr.extract_scan_observations(db, document, data, data_class="phi"))
     await audit.record(
         db,

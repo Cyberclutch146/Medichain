@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     ai_endpoint_url: str | None = None
     ai_api_key: str | None = None
 
+    # Upload document classifier gate: accepts only medical prescriptions or diagnostic lab reports.
+    document_classifier_enabled: bool = False
+    gemini_api_key: str | None = None
+    gemini_classifier_model: str = "gemini-3-flash-preview"
+
 
 @lru_cache
 def get_settings() -> Settings:
