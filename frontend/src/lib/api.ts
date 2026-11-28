@@ -748,3 +748,48 @@ export async function loadPatientFile(patientId: string): Promise<PatientFile> {
     reports,
   };
 }
+
+export interface ApiCompareRow {
+  analyte_code: string;
+  unit: string;
+  a_value: number;
+  b_value: number;
+  a_flag: string | null;
+  b_flag: string | null;
+  delta: number;
+  direction: string;
+}
+
+export interface ApiCompare {
+  a: string;
+  b: string;
+  same_lab: boolean | null;
+  rows: ApiCompareRow[];
+  only_in_a: string[];
+  only_in_b: string[];
+}
+
+export function compareReports(aId: string, bId: string, as: Role = 'patient'): Promise<ApiCompare> {
+  return call<ApiCompare>(`/analytics/compare?a=${encodeURIComponent(aId)}&b=${encodeURIComponent(bId)}`, {}, as);
+}
+
+export interface ApiAssistantSentence {
+  text: string;
+  cites: string[];
+}
+
+export interface ApiAssistantAnswer {
+  answer: ApiAssistantSentence[];
+  follow_ups: string[];
+  refusal: { kind: string; text: string } | null;
+  urgency: { kind: string; text: string; numbers: string[] } | null;
+  scope_note: string;
+  mode: string;
+}
+
+export function askAssistant(question: string, lang?: 'en' | 'hi'): Promise<ApiAssistantAnswer> {
+  return call<ApiAssistantAnswer>('/assistant/query', {
+    method: 'POST',
+    ...json({ question: question.trim(), ...(lang ? { lang } : {}) }),
+  });
+}

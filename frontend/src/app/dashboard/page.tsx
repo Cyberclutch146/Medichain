@@ -10,6 +10,8 @@ import { ReceiptDrawer } from '../../components/ReceiptDrawer';
 import { DoctorAccessCard, SharingStrip } from '../../components/DoctorAccessCard';
 import { CaregiverCard } from '../../components/CaregiverCard';
 import { OnboardingCard, type OnboardingValues } from '../../components/OnboardingCard';
+import { PatientAssistantCard } from '../../components/PatientAssistantCard';
+import { ReportCompareCard } from '../../components/ReportCompareCard';
 import { SignInCard } from '../../components/SignInCard';
 import { Toast, type ToastMessage } from '../../components/Toast';
 import { SealMark } from '../../components/marketing/marks';
@@ -346,6 +348,10 @@ export default function DashboardPage() {
                 <div className="col-span-12 space-y-12 lg:col-span-4 lg:col-start-9">
                   <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
                   <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
+                  <PatientAssistantCard
+                    language={profile?.preferred_language ?? 'en'}
+                    onAsk={api.askAssistant}
+                  />
                 </div>
               </div>
             </div>
@@ -387,6 +393,10 @@ export default function DashboardPage() {
                   onClearSearch={() => setSearchQuery('')}
                   freshId={freshId}
                   onSelectReport={openReport}
+                />
+                <ReportCompareCard
+                  reports={sealed.map((r) => ({ id: r.id, title: r.title, displayDate: r.displayDate }))}
+                  onCompare={(aId, bId) => api.compareReports(aId, bId, 'patient')}
                 />
               </div>
               <div className="col-span-12 lg:col-span-4 lg:col-start-9">

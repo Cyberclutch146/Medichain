@@ -5,6 +5,7 @@ import { Header } from '../../components/Header';
 import { TrendSheet } from '../../components/doctor/TrendSheet';
 import { SourceDialog } from '../../components/doctor/SourceDialog';
 import { ClinicQrCard } from '../../components/doctor/ClinicQrCard';
+import { ReportCompareCard } from '../../components/ReportCompareCard';
 import { DoctorApplicationCard } from '../../components/DoctorApplicationCard';
 import { SignInCard } from '../../components/SignInCard';
 import { SealMark } from '../../components/marketing/marks';
@@ -249,6 +250,10 @@ export default function DoctorPage() {
                       </li>
                     ))}
                   </ul>
+                  <ReportCompareCard
+                    reports={file.reports.filter((r) => r.sealed).map((r) => ({ id: r.id, title: r.title, displayDate: r.displayDate }))}
+                    onCompare={(aId, bId) => api.compareReports(aId, bId, 'doctor')}
+                  />
                 </>
               )}
             </section>
