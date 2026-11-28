@@ -15,7 +15,7 @@ from app.db.models import AccessEvent, Consent, ConsentDocument, DoctorProfile, 
 from app.db.session import get_session
 from app.modules import audit
 from app.modules.doctors import normalize_phone
-from app.modules.documents import DocumentOut
+from app.modules.documents import DocumentOut, docs_out
 
 router = APIRouter(tags=["consent"])
 
@@ -242,7 +242,7 @@ async def doctor_patient_documents(
     if not any(c.all_documents for c in consents):
         shared = select(ConsentDocument.document_id).where(ConsentDocument.consent_id.in_([c.id for c in consents]))
         query = query.where(Document.id.in_(shared))
-    docs = (await db.scalars(query.order_by(Document.created_at.desc()))).all()
+    docs = list((await db.scalars(query.order_by(Document.created_at.desc()))).all())
     await audit.record(db, actor_id=user.id, patient_id=patient_id, action="list", consent_id=consents[0].id)
     await db.commit()
-    return docs
+    return await docs_out(db, docs)

@@ -16,9 +16,10 @@ from app.core import crypto, storage
 from app.core.config import get_settings
 from app.core.policy import aware, readable_document, resolve_patient_target
 from app.core.security import current_user, require_role
-from app.db.models import Document, User
+from app.db.models import Document, Institution, User
 from app.db.session import get_session
 from app.modules import audit, extraction
+from app.modules.institutions import resolve_institution
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -36,12 +37,38 @@ class DocumentOut(BaseModel):
     size_bytes: int
     sha256: str
     status: str
+    issuer_inst_id: uuid.UUID | None = None
+    issuer_name: str | None = None
     created_at: datetime
 
     @field_validator("created_at")
     @classmethod
     def utc(cls, v: datetime) -> datetime:
         return aware(v)  # SQLite drops the zone; clients must not read UTC as local time
+
+
+class DocumentIssuerIn(BaseModel):
+    issuer_inst_id: uuid.UUID | None = None
+    issuer_name: str | None = None
+
+
+async def docs_out(db: AsyncSession, docs: list[Document]) -> list[DocumentOut]:
+    inst_ids = {d.issuer_inst_id for d in docs if d.issuer_inst_id is not None}
+    insts = (
+        {i.id: i.name for i in await db.scalars(select(Institution).where(Institution.id.in_(inst_ids)))}
+        if inst_ids
+        else {}
+    )
+    out = []
+    for d in docs:
+        item = DocumentOut.model_validate(d)
+        item.issuer_name = insts.get(d.issuer_inst_id) if d.issuer_inst_id else None
+        out.append(item)
+    return out
+
+
+async def doc_out(db: AsyncSession, doc: Document) -> DocumentOut:
+    return (await docs_out(db, [doc]))[0]
 
 
 def _sniff(data: bytes) -> str:
@@ -58,11 +85,14 @@ async def upload_document(
     category: Annotated[str, Form(max_length=32, pattern=r"^[a-z_]+$")] = "lab_report",
     doc_date: Annotated[date | None, Form()] = None,
     patient_id: Annotated[uuid.UUID | None, Form()] = None,
+    issuer_inst_id: Annotated[uuid.UUID | None, Form()] = None,
+    issuer_name: Annotated[str | None, Form(max_length=200)] = None,
     client_sha256: Annotated[str | None, Header(alias="X-Content-SHA256")] = None,
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
-) -> Document:
+) -> DocumentOut:
     target, on_behalf = await resolve_patient_target(db, user, patient_id, require_manage=True)
+    resolved_inst = await resolve_institution(db, issuer_inst_id, issuer_name)
     limit = get_settings().max_upload_bytes
     data = await file.read(limit + 1)
     if len(data) > limit:
@@ -83,6 +113,7 @@ async def upload_document(
         id=doc_id,
         patient_id=target.id,
         uploaded_by=user.id,
+        issuer_inst_id=resolved_inst,
         title=title,
         category=category,
         doc_date=doc_date,
@@ -108,7 +139,32 @@ async def upload_document(
     )
     await db.commit()
     await db.refresh(document)
-    return document
+    return await doc_out(db, document)
+
+
+@router.patch("/{document_id}/issuer", response_model=DocumentOut)
+async def confirm_document_issuer(
+    document_id: uuid.UUID,
+    body: DocumentIssuerIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> DocumentOut:
+    document, consent_id = await readable_document(db, user, document_id)
+    if consent_id is not None:
+        raise HTTPException(403, "Only the patient or a managing caregiver can confirm the issuing lab")
+    _, on_behalf = await resolve_patient_target(db, user, document.patient_id, require_manage=True)
+    document.issuer_inst_id = await resolve_institution(db, body.issuer_inst_id, body.issuer_name)
+    await audit.record(
+        db,
+        actor_id=user.id,
+        patient_id=document.patient_id,
+        document_id=document.id,
+        action="confirm_issuer",
+        on_behalf_of=document.patient_id if on_behalf else None,
+    )
+    await db.commit()
+    await db.refresh(document)
+    return await doc_out(db, document)
 
 
 @router.get("", response_model=list[DocumentOut])
@@ -118,7 +174,7 @@ async def list_documents(
     db: AsyncSession = Depends(get_session),
 ):
     target, on_behalf = await resolve_patient_target(db, user, patient_id, require_manage=False)
-    docs = (await db.scalars(select(Document).where(Document.patient_id == target.id).order_by(Document.created_at.desc()))).all()
+    docs = list((await db.scalars(select(Document).where(Document.patient_id == target.id).order_by(Document.created_at.desc()))).all())
     await audit.record(
         db,
         actor_id=user.id,
@@ -127,16 +183,16 @@ async def list_documents(
         on_behalf_of=target.id if on_behalf else None,
     )
     await db.commit()
-    return docs
+    return await docs_out(db, docs)
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
-async def read_document(document_id: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> Document:
+async def read_document(document_id: uuid.UUID, user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> DocumentOut:
     document, consent_id = await readable_document(db, user, document_id)
     on_behalf = document.patient_id if (consent_id is None and user.id != document.patient_id) else None
     await audit.record(db, actor_id=user.id, patient_id=document.patient_id, document_id=document.id, action="view", consent_id=consent_id, on_behalf_of=on_behalf)
     await db.commit()
-    return document
+    return await doc_out(db, document)
 
 
 @router.get("/{document_id}/file")

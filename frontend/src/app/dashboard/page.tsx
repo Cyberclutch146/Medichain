@@ -43,6 +43,7 @@ export default function DashboardPage() {
   const [firstName, setFirstName] = useState('');
   const [userName, setUserName] = useState('');
   const [consents, setConsents] = useState<api.ApiConsent[]>([]);
+  const [institutions, setInstitutions] = useState<api.ApiInstitution[]>([]);
   const [profile, setProfile] = useState<api.ApiPatientProfile | null>(null);
   const [activePatientId, setActivePatientId] = useState<string | null>(null);
   const [careSummary, setCareSummary] = useState<api.ApiCareSummary>({ as_patient: [], as_caregiver: [], incoming_invites: [] });
@@ -64,7 +65,11 @@ export default function DashboardPage() {
   };
 
   const refresh = useCallback(async (targetPatientId: string | null = activePatientId) => {
-    const [record, care] = await Promise.all([api.loadRecord(new Date(), targetPatientId), api.loadCareSummary()]);
+    const [record, care, labs] = await Promise.all([
+      api.loadRecord(new Date(), targetPatientId),
+      api.loadCareSummary(),
+      api.loadInstitutions('lab').catch(() => [] as api.ApiInstitution[]),
+    ]);
     setReports(record.reports);
     setTrajectory(record.trajectory);
     setFirstName(record.firstName);
@@ -73,6 +78,7 @@ export default function DashboardPage() {
     setConsents(record.consents);
     setDoctorAccess(record.access);
     setCareSummary(care);
+    setInstitutions(labs);
     setSelectedReportDetail((open) => (open ? (record.reports.find((r) => r.id === open.id) ?? null) : null)); // an open report shows its new state
     setNeedsSignIn(false);
     setLoadError(null);
@@ -119,8 +125,8 @@ export default function DashboardPage() {
   };
 
   /** Errors are left to the panel, which shows them beside the file. */
-  const handleAddFile = async (file: File) => {
-    const doc = await api.uploadReport(file, activePatientId);
+  const handleAddFile = async (file: File, issuer?: { issuerInstId?: string; issuerName?: string }) => {
+    const doc = await api.uploadReport(file, activePatientId, issuer);
     await refresh();
     setFreshId(doc.id);
     showToast(`Added “${doc.title}”. Not yet sealed.`, 'notice');
@@ -325,7 +331,7 @@ export default function DashboardPage() {
                   <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} />
                 </div>
                 <div className="col-span-12 space-y-12 lg:col-span-4 lg:col-start-9">
-                  <ReportDropzone onAddFile={handleAddFile} />
+                  <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
                   <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
                 </div>
               </div>
@@ -371,7 +377,7 @@ export default function DashboardPage() {
                 />
               </div>
               <div className="col-span-12 lg:col-span-4 lg:col-start-9">
-                <ReportDropzone onAddFile={handleAddFile} />
+                <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
               </div>
             </div>
           </div>

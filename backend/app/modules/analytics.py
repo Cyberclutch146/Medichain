@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.policy import active_consents, aware, readable_document, readable_scope
 from app.core.security import current_user, require_role
-from app.db.models import Observation, User
+from app.db.models import Document, Observation, User
 from app.db.session import get_session
 from app.modules import audit
 from app.modules.extraction import BY_CODE, CATALOG
@@ -128,6 +128,7 @@ class CompareRow(BaseModel):
 class CompareOut(BaseModel):
     a: uuid.UUID
     b: uuid.UUID
+    same_lab: bool | None = None
     rows: list[CompareRow]
     only_in_a: list[str]
     only_in_b: list[str]
@@ -175,7 +176,12 @@ async def compare_reports(a: uuid.UUID, b: uuid.UUID, user: User = Depends(curre
             on_behalf_of=doc.patient_id if (consent_id is None and user.id != doc.patient_id) else None,
         )
     await db.commit()
-    return CompareOut(a=a, b=b, rows=rows, only_in_a=sorted(va.keys() - vb.keys()), only_in_b=sorted(vb.keys() - va.keys()))
+    same_lab = (
+        doc_a.issuer_inst_id == doc_b.issuer_inst_id
+        if (doc_a.issuer_inst_id is not None and doc_b.issuer_inst_id is not None)
+        else None
+    )
+    return CompareOut(a=a, b=b, same_lab=same_lab, rows=rows, only_in_a=sorted(va.keys() - vb.keys()), only_in_b=sorted(vb.keys() - va.keys()))
 
 
 class SummaryTest(BaseModel):
@@ -356,6 +362,13 @@ async def read_significance(
         on_behalf_of=patient_id if (consent_id is None and user.id != patient_id) else None,
     )
     await db.commit()
+    doc_x = await db.get(Document, x.document_id)
+    doc_y = await db.get(Document, y.document_id)
+    same_lab = (
+        doc_x.issuer_inst_id == doc_y.issuer_inst_id
+        if (doc_x is not None and doc_y is not None and doc_x.issuer_inst_id is not None and doc_y.issuer_inst_id is not None)
+        else None
+    )
     return SignificanceOut(
         analyte=analyte,
         from_=_result(x),
@@ -367,8 +380,6 @@ async def read_significance(
             cv_i_source="demo, not yet verified against EFLM",
         ),
         verdict=v,
-        # shortcut: lab and method identity are not stored yet, so they can't be compared (LB-4);
-        # same_lab stays null ("unknown") until the issuer registry lands.
-        comparability={"same_unit": x.unit == y.unit, "same_lab": None},
+        comparability={"same_unit": x.unit == y.unit, "same_lab": same_lab},
         text=clinician_text(v, pct, r) if user.role == "doctor" else PATIENT_TEXT[v],
     )

@@ -22,7 +22,17 @@ export interface ApiDocument {
   title: string;
   doc_date: string | null;
   status: string;
+  issuer_inst_id?: string | null;
+  issuer_name?: string | null;
   created_at: string;
+}
+export interface ApiInstitution {
+  id: string;
+  kind: string;
+  name: string;
+  accreditation: string | null;
+  signing_address: string | null;
+  verified_at: string | null;
 }
 export interface ApiObservation {
   id: string;
@@ -196,7 +206,7 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
     title: doc.title,
     date,
     displayDate: formatDay(date),
-    labName: LAB_UNKNOWN,
+    labName: doc.issuer_name ?? LAB_UNKNOWN,
     summary: summaryOf(sealed, ext, confirmed),
     keyBiomarkers: confirmed.map(toResult),
     verifiedAuthentic: sealed,
@@ -205,7 +215,7 @@ export function toLabReport(doc: ApiDocument, ext: ApiExtraction, verification?:
   };
 }
 
-export function toTrajectory(series: ApiSeries, titles: Map<string, string>): BiomarkerPoint[] {
+export function toTrajectory(series: ApiSeries, titles: Map<string, string>, labs?: Map<string, string>): BiomarkerPoint[] {
   return series.points.map((p) => {
     const date = p.observed_at.slice(0, 10);
     return {
@@ -213,7 +223,7 @@ export function toTrajectory(series: ApiSeries, titles: Map<string, string>): Bi
       displayDate: formatDay(date).split(' ').slice(1).join(' '),
       value: p.value_num,
       unit: series.unit,
-      lab: titles.get(p.document_id) ?? LAB_UNKNOWN,
+      lab: labs?.get(p.document_id) ?? titles.get(p.document_id) ?? LAB_UNKNOWN,
       status: p.flag === 'high' ? 'high' : p.flag === 'low' ? 'review' : 'normal',
     };
   });
@@ -291,6 +301,7 @@ export interface SheetSource {
   documentId: string;
   title: string;
   page: number;
+  labName?: string;
 }
 export interface SheetValue {
   value: string;
@@ -313,13 +324,18 @@ export interface SheetRow {
 }
 
 /** The doctor's one-page sheet: every value cites its report and page (AI rule R2). */
-export function toSheet(summary: ApiSummary, titles: Map<string, string>): SheetRow[] {
+export function toSheet(summary: ApiSummary, titles: Map<string, string>, labs?: Map<string, string>): SheetRow[] {
   const value = (p: ApiPoint): SheetValue => ({
     ...printed(p),
     status: (p.flag && STATUS[p.flag]) || 'Not flagged',
     date: formatDay(p.observed_at),
     corrected: p.user_corrected,
-    source: { documentId: p.document_id, title: titles.get(p.document_id) ?? 'A shared report', page: p.source_page },
+    source: {
+      documentId: p.document_id,
+      title: titles.get(p.document_id) ?? 'A shared report',
+      page: p.source_page,
+      ...(labs?.get(p.document_id) ? { labName: labs.get(p.document_id) } : {}),
+    },
   });
   return summary.tests.map((t) => ({
     code: t.analyte_code,
@@ -410,6 +426,7 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
   );
   reports.sort((a, b) => b.date.localeCompare(a.date)); // newest report first, as the mock list reads
   const titles = new Map(docs.map((d) => [d.id, d.title]));
+  const labs = new Map(docs.flatMap((d) => (d.issuer_name ? [[d.id, d.issuer_name] as const] : [])));
   const series = await call<ApiSeries>(`/analytics/series?analyte=hba1c${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`);
   const consents = await call<ApiConsent[]>('/consents');
   const log = await call<{ events: ApiEvent[] }>(`/access-log?limit=50${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`); // last, so it includes the reads above
@@ -419,10 +436,14 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
     firstName: (profile.full_name ?? me.full_name)?.split(' ')[0] ?? '',
     profile,
     reports,
-    trajectory: toTrajectory(series, titles),
+    trajectory: toTrajectory(series, titles, labs),
     consents,
     access: toDoctorAccess(consents, log.events, titles, profile.user_id, now),
   };
+}
+
+export function loadInstitutions(kind: 'lab' | 'clinic' | 'hospital' = 'lab'): Promise<ApiInstitution[]> {
+  return call<ApiInstitution[]>(`/institutions?kind=${kind}`);
 }
 
 export function loadCareSummary(): Promise<ApiCareSummary> {
@@ -474,11 +495,17 @@ export async function fetchOriginal(documentId: string, as: Role = 'patient'): P
   return { url: URL.createObjectURL(blob), type: blob.type };
 }
 
-export async function uploadReport(file: File, patientId?: string | null): Promise<ApiDocument> {
+export async function uploadReport(
+  file: File,
+  patientId?: string | null,
+  issuer?: { issuerInstId?: string; issuerName?: string }
+): Promise<ApiDocument> {
   const form = new FormData();
   form.append('file', file);
   form.append('title', file.name.replace(/\.[^/.]+$/, '') || 'Lab report');
   if (patientId) form.append('patient_id', patientId);
+  if (issuer?.issuerInstId) form.append('issuer_inst_id', issuer.issuerInstId);
+  if (issuer?.issuerName) form.append('issuer_name', issuer.issuerName);
   const sha = await sha256Hex(new Uint8Array(await file.arrayBuffer()));
   return call<ApiDocument>('/documents', { method: 'POST', body: form, headers: { 'X-Content-SHA256': sha } });
 }
@@ -558,6 +585,7 @@ export async function loadDoctor(): Promise<{ name: string; patients: DoctorPati
 export interface SharedReport {
   id: string;
   title: string;
+  labName: string;
   date: string;
   displayDate: string;
   sealed: boolean;
@@ -577,13 +605,15 @@ export async function loadPatientFile(patientId: string): Promise<PatientFile> {
   const reports = docs
     .map((d) => {
       const date = d.doc_date ?? d.created_at;
-      return { id: d.id, title: d.title, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
+      return { id: d.id, title: d.title, labName: d.issuer_name ?? LAB_UNKNOWN, date, displayDate: formatDay(date), sealed: d.status === 'registered' };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
+  const titles = new Map(docs.map((d) => [d.id, d.title]));
+  const labs = new Map(docs.flatMap((d) => (d.issuer_name ? [[d.id, d.issuer_name] as const] : [])));
   return {
     name: summary.full_name ?? 'Patient',
     accessUntil: summary.access_until,
-    rows: toSheet(summary, new Map(docs.map((d) => [d.id, d.title]))),
+    rows: toSheet(summary, titles, labs),
     reports,
   };
 }
