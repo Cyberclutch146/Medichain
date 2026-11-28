@@ -182,8 +182,12 @@ def detect_anomalies(events: Sequence[AccessEvent]) -> list[dict]:
 
     for actor_id, reads in by_actor_reads.items():
         times = sorted(((_iso_dt(r.ts), r) for r in reads), key=lambda item: (item[0], item[1].id))
+        end = 0  # sorted by time, so each window's end only moves forward: one pass, not O(n²)
         for i in range(len(times)):
-            window = [t for t in times[i:] if (t[0] - times[i][0]).total_seconds() <= 600]
+            end = max(end, i)
+            while end < len(times) and (times[end][0] - times[i][0]).total_seconds() <= 600:
+                end += 1
+            window = times[i:end]
             if len(window) >= 5:
                 anomalies.append(
                     {

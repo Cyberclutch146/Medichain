@@ -129,3 +129,21 @@ async def test_an_unreachable_chain_is_reported_as_unchecked_not_verified(client
     monkeypatch.setattr(evm, "root_timestamp", down)
     log = (await client.get("/api/v1/access-log", headers=auth(asha))).json()
     assert log["anchor_intact"] is None
+
+
+def test_bulk_read_scan_stays_fast_on_a_long_history():
+    import time as _time
+
+    doctor, patient = uuid.uuid4(), uuid.uuid4()
+    start = datetime(2026, 9, 1, 10, 0, tzinfo=UTC)
+    # 4 reads every 11 minutes: never 5 in 10 minutes, so the scan has to look at every window.
+    events = [
+        AccessEvent(id=n, ts=start + timedelta(minutes=11 * (n // 4), seconds=n % 4), actor_id=doctor, patient_id=patient, action="view")
+        for n in range(5000)
+    ]
+    t0 = _time.perf_counter()
+    found = audit.detect_anomalies(events)
+    assert _time.perf_counter() - t0 < 1.0
+    assert not any(a["code"] == "bulk_read" for a in found)
+    events.append(AccessEvent(id=5000, ts=events[-1].ts + timedelta(seconds=5), actor_id=doctor, patient_id=patient, action="view"))
+    assert any(a["code"] == "bulk_read" and a["evidence"]["read_count"] == 5 for a in audit.detect_anomalies(events))
