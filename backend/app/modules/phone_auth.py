@@ -128,9 +128,8 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
             to_number=phone,
             body=sms_text,
         )
-    except HTTPException as exc:
-        detail_low = str(exc.detail).lower()
-        if has_api_key and has_auth_token and ("auth" in detail_low or "401" in detail_low):
+    except HTTPException:
+        if has_api_key and has_auth_token:
             await _post_twilio_message(
                 account_sid=settings.twilio_account_sid,
                 auth_user=settings.twilio_account_sid,

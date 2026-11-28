@@ -89,3 +89,32 @@ async def test_twilio_phone_otp_send_verify_and_exchange_session(client, monkeyp
         for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_FROM_NUMBER", "PHONE_OTP_SECRET"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()
+
+
+async def test_twilio_falls_back_to_auth_token_when_api_key_lacks_assertions(client, monkeypatch):
+    from fastapi import HTTPException
+
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC_TEST_SID")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "fallback_auth_token")
+    monkeypatch.setenv("TWILIO_API_KEY_SID", "SK_RESTRICTED")
+    monkeypatch.setenv("TWILIO_API_KEY_SECRET", "restricted_secret")
+    monkeypatch.setenv("TWILIO_FROM_NUMBER", "+17372212163")
+    monkeypatch.setenv("PHONE_OTP_SECRET", "test-phone-otp-hmac-and-jwt-secret-key-32")
+    get_settings.cache_clear()
+
+    attempts: list[tuple[str, str]] = []
+
+    async def fake_send(*, account_sid: str, auth_user: str, auth_secret: str, from_number: str, to_number: str, body: str) -> None:
+        attempts.append((auth_user, auth_secret))
+        if auth_user.startswith("SK_"):
+            raise HTTPException(502, "actor doesn't have any assertions")
+
+    monkeypatch.setattr(phone_auth, "_post_twilio_message", fake_send)
+    try:
+        res = await client.post("/api/v1/auth/phone/send", json={"phone": "+917439033504"})
+        assert res.status_code == 200, res.text
+        assert attempts == [("SK_RESTRICTED", "restricted_secret"), ("AC_TEST_SID", "fallback_auth_token")]
+    finally:
+        for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET", "TWILIO_FROM_NUMBER", "PHONE_OTP_SECRET"):
+            monkeypatch.delenv(k, raising=False)
+        get_settings.cache_clear()
