@@ -21,6 +21,18 @@ from app.db.session import get_session
 from app.modules import audit
 from app.modules.analytics import PATIENT_TEXT, confirmed, pct_change, rcv, verdict
 from app.modules.extraction import BY_CODE, CATALOG
+from app.modules.i18n import (
+    ANALYTE_NAMES_HI,
+    PATIENT_TEXT_BY_LANG,
+    REFUSALS_HI,
+    SCOPE_NOTE_BY_LANG,
+    URGENCY_HI,
+    Language,
+    day_hi,
+    direction_hi,
+    flag_hi,
+    patient_language,
+)
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
@@ -68,15 +80,17 @@ SINCE = re.compile(r"\bsince (" + "|".join(m[:3] + r"\w*" for m in MONTHS) + r")
 
 def _has(text: str, phrases: tuple[str, ...]) -> bool:
     """Whole words only: "my son" must not match "my sonography"."""
-    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", text) for p in phrases)
+    return any((p in text) if not p.isascii() else bool(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", text)) for p in phrases)
 
 
 EXAMPLES = ["What is my latest HbA1c?", "What changed since January?", "How has my creatinine changed?"]
+EXAMPLES_HI = ["मेरा नवीनतम HbA1c कितना है?", "मेरे सभी परीक्षणों में क्या बदलाव आया?", "मेरा क्रिएटिनिन कैसे बदला?"]
 
 
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=500)
+    lang: Language | None = None
 
 
 class Sentence(BaseModel):
@@ -123,19 +137,43 @@ def _since(text: str) -> date | None:
     return date(today.year if month <= today.month else today.year - 1, month, 1)
 
 
-def _significance(x: Observation, y: Observation) -> str | None:
+def _significance(x: Observation, y: Observation, lang: Language = "en") -> str | None:
     test = BY_CODE[x.analyte_code]
     if test.cv_i is None:
         return None
-    return PATIENT_TEXT[verdict(pct_change(x.value_num, y.value_num), rcv(test.cv_a, test.cv_i))]
+    return PATIENT_TEXT_BY_LANG[lang][verdict(pct_change(x.value_num, y.value_num), rcv(test.cv_a, test.cv_i))]
 
 
 def _direction(x: Observation, y: Observation) -> str:
     return "higher" if y.value_num > x.value_num else "lower" if y.value_num < x.value_num else "the same"
 
 
-def _about_one(code: str, rows: list[Observation], wants_change: bool, since: date | None) -> list[Sentence]:
-    name, latest = _name(code), rows[-1]
+def _label(code: str, lang: Language) -> str:
+    return ANALYTE_NAMES_HI.get(code, BY_CODE[code].name) if lang == "hi" else _name(code)
+
+
+def _about_one(code: str, rows: list[Observation], wants_change: bool, since: date | None, lang: Language = "en") -> list[Sentence]:
+    name, latest = _label(code, lang), rows[-1]
+    if lang == "hi":
+        out = [Sentence(text=f"{day_hi(latest.observed_at)} को आपका {name} मान {_value(latest)} था।", cites=[latest.id])]
+        if not wants_change:
+            if side := flag_hi(latest.flag):
+                out.append(Sentence(text=f"यह {side}।", cites=[latest.id]))
+            return out
+        if len(rows) < 2:
+            out.append(Sentence(text="तुलना के लिए कोई पिछली पुष्ट रिपोर्ट उपलब्ध नहीं है।", cites=[]))
+            return out
+        base = rows[0] if since else rows[-2]
+        out.append(
+            Sentence(
+                text=f"इससे पहले {day_hi(base.observed_at)} को यह {_value(base)} था, जो अब {direction_hi(_direction(base, latest))} है।",
+                cites=[base.id, latest.id],
+            )
+        )
+        if sig := _significance(base, latest, "hi"):
+            out.append(Sentence(text=sig, cites=[base.id, latest.id]))
+        return out
+
     out = [Sentence(text=f"Your {name} was {_value(latest)} on {_day(latest.observed_at)}.", cites=[latest.id])]
     if not wants_change:
         side = {"high": "above", "low": "below", "normal": "within"}.get(latest.flag or "")
@@ -147,43 +185,55 @@ def _about_one(code: str, rows: list[Observation], wants_change: bool, since: da
         return out
     base = rows[0] if since else rows[-2]
     out.append(Sentence(text=f"Before that, it was {_value(base)} on {_day(base.observed_at)}, so it is {_direction(base, latest)} now.", cites=[base.id, latest.id]))
-    if sig := _significance(base, latest):
+    if sig := _significance(base, latest, "en"):
         out.append(Sentence(text=sig, cites=[base.id, latest.id]))
     return out
 
 
-def _about_all(by_test: dict[str, list[Observation]], since: date | None) -> list[Sentence]:
+def _about_all(by_test: dict[str, list[Observation]], since: date | None, lang: Language = "en") -> list[Sentence]:
     out = []
     for a in CATALOG:
         rows = by_test.get(a.code, [])
         if len(rows) < 2:
             continue
         x, y = (rows[0] if since else rows[-2]), rows[-1]
-        text = f"Your {_name(a.code)} went from {_value(x)} to {_value(y)} ({_direction(x, y)})."
-        if sig := _significance(x, y):
-            text += f" {sig}"
+        if lang == "hi":
+            text = f"आपका {_label(a.code, 'hi')} मान {_value(x)} से {_value(y)} हुआ ({direction_hi(_direction(x, y))})।"
+            if sig := _significance(x, y, "hi"):
+                text += f" {sig}"
+        else:
+            text = f"Your {_name(a.code)} went from {_value(x)} to {_value(y)} ({_direction(x, y)})."
+            if sig := _significance(x, y, "en"):
+                text += f" {sig}"
         out.append(Sentence(text=text, cites=[x.id, y.id]))
     if not out:
-        when = f" since {since.day} {MONTHS[since.month - 1][:3].title()} {since.year}" if since else ""
-        out.append(Sentence(text=f"None of your tests has two confirmed results{when}.", cites=[]))
+        if lang == "hi":
+            out.append(Sentence(text="आपके किसी भी परीक्षण के दो पुष्ट परिणाम उपलब्ध नहीं हैं।", cites=[]))
+        else:
+            when = f" since {since.day} {MONTHS[since.month - 1][:3].title()} {since.year}" if since else ""
+            out.append(Sentence(text=f"None of your tests has two confirmed results{when}.", cites=[]))
     return out
 
 
 @router.post("/query", response_model=AnswerOut)
 async def query(body: Question, user: User = Depends(require_role("patient")), db: AsyncSession = Depends(get_session)) -> AnswerOut:
+    lang: Language = body.lang or await patient_language(db, user.id)
+    scope_note = SCOPE_NOTE_BY_LANG[lang]
+    examples = EXAMPLES_HI if lang == "hi" else EXAMPLES
     text = " ".join(body.question.lower().replace("’", "'").split())
     for kind, words in (("self_harm", SELF_HARM), ("emergency", EMERGENCY)):
         if _has(text, words):
-            message, numbers = URGENCY[kind]
-            return AnswerOut(urgency=Urgency(kind=kind, text=message, numbers=numbers))
+            message, numbers = (URGENCY_HI if lang == "hi" else URGENCY)[kind]
+            return AnswerOut(urgency=Urgency(kind=kind, text=message, numbers=numbers), scope_note=scope_note)
     for kind, words, message in REFUSALS:
         if _has(text, words):
-            return AnswerOut(refusal=Refusal(kind=kind, text=message))
+            return AnswerOut(refusal=Refusal(kind=kind, text=REFUSALS_HI[kind] if lang == "hi" else message), scope_note=scope_note)
 
     code = next((c for alias, c in ALIASES if re.search(rf"\b{re.escape(alias)}\b", text)), None)
-    wants_change = any(w in text for w in CHANGE_WORDS)
+    wants_change = any(w in text for w in CHANGE_WORDS) or ("बदलाव" in text or "बदला" in text)
     if code is None and not wants_change:
-        return AnswerOut(refusal=Refusal(kind="outside_scope", text="I can answer questions about the test values in your reports."), follow_ups=EXAMPLES)
+        msg = REFUSALS_HI["outside_scope"] if lang == "hi" else "I can answer questions about the test values in your reports."
+        return AnswerOut(refusal=Refusal(kind="outside_scope", text=msg), follow_ups=examples, scope_note=scope_note)
 
     # The scope comes from policy before any tool runs; the question can't name another patient (R6).
     doc_ids, consent_id = await readable_scope(db, user, user.id)
@@ -200,7 +250,12 @@ async def query(body: Question, user: User = Depends(require_role("patient")), d
     await db.commit()
 
     if code is None:
-        return AnswerOut(answer=_about_all(by_test, since))
+        return AnswerOut(answer=_about_all(by_test, since, lang), scope_note=scope_note)
     if code not in by_test:
-        return AnswerOut(refusal=Refusal(kind="not_in_records", text=f"I couldn't find a confirmed {_name(code)} result in your records."), follow_ups=EXAMPLES)
-    return AnswerOut(answer=_about_one(code, by_test[code], wants_change, since))
+        not_found = (
+            f"आपकी रिपोर्ट में {_label(code, 'hi')} का कोई पुष्ट परिणाम नहीं मिला।"
+            if lang == "hi"
+            else f"I couldn't find a confirmed {_name(code)} result in your records."
+        )
+        return AnswerOut(refusal=Refusal(kind="not_in_records", text=not_found), follow_ups=examples, scope_note=scope_note)
+    return AnswerOut(answer=_about_one(code, by_test[code], wants_change, since, lang), scope_note=scope_note)

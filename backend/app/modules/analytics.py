@@ -20,6 +20,7 @@ from app.db.models import Consent, Document, Observation, User
 from app.db.session import get_session
 from app.modules import audit
 from app.modules.extraction import BY_CODE, CATALOG
+from app.modules.i18n import PATIENT_TEXT_BY_LANG, patient_language
 
 router = APIRouter(tags=["analytics"])
 
@@ -464,6 +465,7 @@ async def read_significance(
         )
     ).all()
     baseline = personal_baseline([o.value_num for o in all_confirmed])
+    lang = await patient_language(db, patient_id) if user.role != "doctor" else "en"
     return SignificanceOut(
         analyte=analyte,
         from_=_result(x),
@@ -476,6 +478,6 @@ async def read_significance(
         ),
         verdict=v,
         comparability={"same_unit": x.unit == y.unit, "same_lab": same_lab},
-        text=clinician_text(v, pct, r) if user.role == "doctor" else PATIENT_TEXT[v],
+        text=clinician_text(v, pct, r) if user.role == "doctor" else PATIENT_TEXT_BY_LANG[lang][v],
         personal_baseline=baseline,
     )
