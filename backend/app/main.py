@@ -1,5 +1,6 @@
 """App factory: routers under /api/v1, CORS, request ids and the error envelope (Tech Spec §4.3)."""
 
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from http import HTTPStatus
@@ -8,9 +9,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from app import dev
+from app.core import chain as chainlib
 from app.core.config import get_settings
 from app.modules import analytics, assistant, auth, chain, consents, documents, extraction
 
@@ -20,10 +23,27 @@ def _error(request: Request, status: int, code: str, message: str) -> JSONRespon
     return JSONResponse({"error": {"code": code, "message": message, "request_id": rid}}, status_code=status, headers={"X-Request-ID": rid})
 
 
+async def start_chain() -> None:
+    """Check the chain once at startup. A wrong chain or a missing contract stops the API; an
+    unreachable RPC doesn't, because the same checks run again before anything is sent."""
+    chain = chainlib.get_chain()
+    if chain is None:
+        return
+    try:
+        if chain.network in chainlib.LOCAL_NETWORKS:
+            await dev.restore_local_chain(chain)
+        else:
+            await run_in_threadpool(chain.ensure_checked)
+    except chainlib.ChainConfigError:
+        raise
+    except Exception as e:
+        # The error's text can hold the RPC URL, and with it an API key: log only its type.
+        logging.getLogger(__name__).warning("chain not ready at startup (%s)", type(e).__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if get_settings().chain_rpc_url == dev.MEMORY_CHAIN:
-        await dev.replay_memory_chain()
+    await start_chain()
     yield
 
 

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.anyio
 
 @pytest.fixture
 def evm(monkeypatch):
-    chain, _ = local_chain()
+    chain, *_ = local_chain()
     monkeypatch.setattr(chainlib, "get_chain", lambda: chain)
     return chain
 
@@ -76,7 +76,7 @@ async def test_chain_outage_leaves_the_document_pending_and_a_retry_registers_it
     assert pending.status_code == 200 and pending.json()["status"] == "registration_pending"
     assert pending.json()["registration"] is None
 
-    chain, _ = local_chain()
+    chain, *_ = local_chain()
     monkeypatch.setattr(chainlib, "get_chain", lambda: chain)
     assert (await confirm(client, asha, doc["id"])).json()["status"] == "registered"
 
@@ -88,6 +88,20 @@ async def test_unconfigured_chain_is_pending_not_an_error(client, monkeypatch):
     assert (await confirm(client, asha, doc["id"])).json()["status"] == "registration_pending"
     v = (await client.get(f"/api/v1/documents/{doc['id']}/verification", headers=auth(asha))).json()
     assert v["on_chain"] is None and v["commitment"]
+
+
+async def test_a_spent_rpc_budget_does_not_stall_the_verification_read(client, evm):
+    asha = make_token()
+    doc = (await upload(client, asha)).json()
+    await confirm(client, asha, doc["id"])
+
+    def no_sleeping(seconds):
+        raise AssertionError(f"a page load waited {seconds} s for an RPC token")
+
+    gate = evm.gate
+    gate.per_minute, gate._tokens, gate._last, gate._sleep = 1, 0, gate._clock(), no_sleeping
+    r = await client.get(f"/api/v1/documents/{doc['id']}/verification", headers=auth(asha))
+    assert r.status_code == 200 and r.json()["on_chain"] is None and r.json()["registration"]
 
 
 async def test_who_may_confirm_and_verify(client, evm):

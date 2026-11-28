@@ -27,7 +27,7 @@ Non-goals: no diagnosis, dosing or drug-interaction advice, no patient-facing ri
 | `.claude/launch.json` | Preview config: `frontend` dev server on port 3000 |
 | `DNA strand landing page animation/` | Raw design handoff (with a foreign "Classical" design system bundle). The adapted version lives in `frontend/src/lib/helix.ts` + `HelixBand.tsx`; see §9 |
 
-Not created yet: `.github/workflows/` (no CI).
+CI: `.github/workflows/ci.yml` runs the contract and backend tests (not the frontend's).
 
 ---
 
@@ -42,7 +42,7 @@ flowchart LR
     CRY --> ST["core/storage.py\nSupabase Storage or ./storage"]
     API --> DB[("SQLite (dev/tests)\nPostgres (prod target)")]
     API --> CH["core/chain.py + modules/chain.py\nrelayer → DocumentRegistry"]
-    CH --> EVM["In-process EVM (CHAIN_RPC_URL=memory)\nor Polygon Amoy (not yet deployed)"]
+    CH --> EVM["Local Hardhat node (med) or in-process EVM\nor Polygon Amoy (not yet deployed)"]
 ```
 
 **Request flow for a patient report:** upload (magic-byte type check, ≤ 15 MB, optional `X-Content-SHA256`) → encrypt and store → rule-based extraction of text PDFs into `observations` (`proposed`, some `needs_review`) → patient reviews/corrects (`PATCH /observations/{id}`, old value kept in `observation_revisions`) → `POST /documents/{id}/confirm` (refused 409 while anything needs review) marks values `confirmed` and registers `keccak256(sha256 ‖ salt)` on chain → confirmed values feed analytics, the doctor summary and the assistant.
@@ -52,7 +52,7 @@ flowchart LR
 | Module | Responsibility |
 |:---|:---|
 | `main.py` | App factory: routers under `/api/v1`, CORS, `X-Request-ID`, error envelope `{error:{code,message,request_id}}`. Validation errors echo field names only (no PHI) |
-| `dev.py` | Demo-only `POST /dev/token`, fixed demo users, in-memory chain replay at startup. Refused unless the DB is SQLite |
+| `dev.py` | Demo-only `POST /dev/token`, fixed demo users, local-chain redeploy and replay at startup. Refused unless the DB is SQLite |
 | `core/config.py` | `Settings` from env (`pydantic-settings`) |
 | `core/security.py` | Supabase JWT verification (HS256 secret or JWKS); role only from `app_metadata.role`, anything else → `patient` |
 | `core/policy.py` | `can_read`, `readable_document`, `readable_scope`, `consent_status`. Missing and not-yours both return the same 404 |
@@ -121,11 +121,11 @@ v2. Owner-managed `registrars` (the owner only sets them); `register(bytes32 com
 .\med.cmd
 ```
 
-Needs `uv`, Node 20+ and npm. It frees ports 3000/8000, writes a local-only `backend/.env` if missing (SQLite, random `SUPABASE_JWT_SECRET` and `MASTER_KEK`, `DEV_LOGIN=true`, `CHAIN_RPC_URL=memory`), installs deps, migrates, starts the API, seeds the demo, starts Next, and prints the URLs: `/dashboard`, `/doctor`, `/`, `http://localhost:8000/docs`.
+Needs `uv`, Node 20+ and npm (Node 22.13+ for the Hardhat chain; older uses the in-process one). It frees ports 3000/8000/8545, writes a local-only `backend/.env` if missing (SQLite, random `SUPABASE_JWT_SECRET` and `MASTER_KEK`, `DEV_LOGIN=true`, `CHAIN_RPC_URL=memory`), installs deps, starts a Hardhat node and deploys the registry (writing the chain settings into `backend/.env`; your own are left alone), migrates, starts the API, seeds the demo, starts Next, and prints the URLs: `/dashboard`, `/doctor`, `/`, `http://localhost:8000/docs`.
 
 **Separately:** backend per [backend/README.md](../backend/README.md#run); frontend with `cd frontend; npm install; npm run dev`.
 
-**Demo data** (`backend/scripts/seed_demo.py`, all synthetic): patient *Asha Sharma (demo)* and doctor *Dr. Meera Rao (demo)* with fixed UUIDs; four lab reports, three confirmed and registered, one left with a misread value for the review step; 30-day access for the doctor. Re-running is a no-op; delete `medichain-dev.db` and `backend/storage/` to reset. The in-memory chain is re-registered at startup, so tx hashes change after a restart.
+**Demo data** (`backend/scripts/seed_demo.py`, all synthetic): patient *Asha Sharma (demo)* and doctor *Dr. Meera Rao (demo)* with fixed UUIDs; four lab reports, three confirmed and registered, one left with a misread value for the review step; 30-day access for the doctor. Re-running is a no-op; delete `medichain-dev.db` and `backend/storage/` to reset. A local chain forgets everything when it stops; the API redeploys and re-registers at startup, so tx hashes change after a restart.
 
 **Tests:**
 
@@ -149,7 +149,8 @@ Backend: ~84 test functions across 14 files (in-memory SQLite, self-signed token
 | `SUPABASE_JWT_SECRET` / `SUPABASE_URL` | backend | One of them: HS256 secret or JWKS source |
 | `MASTER_KEK` | backend | 32 random bytes, base64; wraps every file key and salt |
 | `SUPABASE_SERVICE_KEY`, `STORAGE_BUCKET` | backend | Optional; else ciphertext goes to `./storage` |
-| `CHAIN_RPC_URL`, `RELAYER_PRIVATE_KEY`, `REGISTRY_ADDRESS`, `CHAIN_NETWORK` | backend | Amoy registration; without all of them confirmed docs stay `registration_pending`. `memory` = in-process EVM |
+| `CHAIN_RPC_URL`, `RELAYER_PRIVATE_KEY`, `REGISTRY_ADDRESS`, `CHAIN_NETWORK` | backend | Amoy registration; without the first three confirmed docs stay `registration_pending`. `memory` = in-process EVM |
+| `CHAIN_ID`, `CHAIN_BLOCK_TIME_S`, `RPC_MAX_PER_MINUTE`, `ANCHOR_GAS_LIMIT`, `MAX_FEE_GWEI`, `CHAIN_CONFIRMATIONS` | backend | RPC budget and safety checks (`.env.example`); `31337` = local Hardhat node, SQLite only |
 | `DEV_LOGIN` | backend | Enables `/dev/token`; refused unless SQLite |
 | `CORS_ORIGINS` | backend | Defaults to `["http://localhost:3000"]` |
 | `NEXT_PUBLIC_API_URL` | frontend `.env.local` | e.g. `http://localhost:8000/api/v1`; unset = mock data |
@@ -168,9 +169,9 @@ Secrets never go in code, fixtures or prompts.
 | Extraction | Rule-based, text PDFs only, 9 analytes (HbA1c, FBS/PPBS, creatinine, eGFR, TC/HDL/LDL, TG), human review + revisions | OCR / VLM (PaddleOCR-VL, Gemma), LOINC/UCUM mapping, workers (Arq/Redis) |
 | Analytics | Series, compare, RCV significance (demo CVs, `[VERIFY]`), doctor summary JSON | Personal baselines, PDF export, lab comparability (`same_lab` is `null`) |
 | Assistant | Rules-only: red flags (EN/HI/Hinglish), refusals, cited canned answers | LLM planner over typed tools — needs model gateway, `model_runs`, gold set first |
-| Chain | Contract, relayer, verification route, in-process EVM | Amoy deployment, browser verifier (viem), audit-root anchoring job, registration retry worker |
+| Chain | Contract v2, budgeted chain client, verification route, local Hardhat node and in-process EVM | Amoy deployment, browser verifier (viem), audit-root anchoring job, registration retry worker |
 | Frontend | Landing, patient dashboard, doctor view, review-and-seal, consents, access log | Compare views, assistant UI, significance lines on the doctor sheet, Tailwind v4 / DTCG tokens / shadcn (Design Plan 02) |
-| Ops | — | CI (`.github/workflows/`), Supabase Storage and Amoy tested against real services |
+| Ops | CI for contracts and backend | Frontend in CI, Supabase Storage and Amoy tested against real services |
 
 ---
 

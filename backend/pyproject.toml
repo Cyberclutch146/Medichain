@@ -28,6 +28,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["hardhat: needs a local Hardhat node (npm run node in contracts/); skipped when none is running"]
 
 [tool.uv]
 package = false

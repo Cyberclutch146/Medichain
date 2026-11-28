@@ -1,15 +1,18 @@
 """Local demo: dev sign-in (off by default, SQLite only), the in-memory chain, and the seed script."""
 
 import importlib.util
+import uuid
 from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from app import dev
 from app.core import chain as chainlib
 from app.core.config import get_settings
-from app.db.session import Base, engine
+from app.db.models import ChainRegistration
+from app.db.session import Base, SessionLocal, engine
 from app.main import create_app
 
 from .conftest import auth
@@ -109,6 +112,15 @@ async def test_seed_builds_the_walkthrough_once_and_survives_a_chain_restart(dev
     registered = next(d for d in docs if d["status"] == "registered")
     before = (await dev_client.get(f"/api/v1/documents/{registered['id']}/verification", headers=patient)).json()
     assert before["on_chain"]["registered"] is False
-    assert await dev.replay_memory_chain() == 3
+    # A record from a shared network must never be rewritten with local data.
+    elsewhere = [d for d in docs if d["status"] == "registered"][1]["id"]
+    async with SessionLocal() as db:
+        row = await db.scalar(select(ChainRegistration).where(ChainRegistration.document_id == uuid.UUID(elsewhere)))
+        row.network, row.tx_hash = "polygon-amoy", "0x" + "ab" * 32
+        await db.commit()
+
+    assert await dev.restore_local_chain(chainlib.get_chain()) == 2
     after = (await dev_client.get(f"/api/v1/documents/{registered['id']}/verification", headers=patient)).json()
     assert after["on_chain"]["registered"] is True and after["registration"]["tx_hash"]
+    kept = (await dev_client.get(f"/api/v1/documents/{elsewhere}/verification", headers=patient)).json()["registration"]
+    assert kept["network"] == "polygon-amoy" and kept["tx_hash"] == "0x" + "ab" * 32

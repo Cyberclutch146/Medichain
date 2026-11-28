@@ -23,6 +23,7 @@ dist/
 .env.development.local
 .env.test.local
 .env.production.local
+.env.tmp
 
 # Operating System & IDE
 .DS_Store

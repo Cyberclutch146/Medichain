@@ -23,6 +23,8 @@ DEV_LOGIN=true        # POST /api/v1/dev/token {"as": "patient"|"doctor"} return
 CHAIN_RPC_URL=memory  # the registry runs on an in-process EVM instead of Polygon Amoy
 ```
 
+`med`, from the repository root, does all of this and runs a real local chain instead: it starts a Hardhat node on port 8545 (a block every 2 s), deploys the registry and writes `CHAIN_RPC_URL`, `CHAIN_ID=31337`, `REGISTRY_ADDRESS` and Hardhat's public relayer key into `backend/.env`, keeping every other line. It leaves your own `CHAIN_RPC_URL` or relayer key alone. It uses `memory` when Node is older than Hardhat needs (22.13), or when you set `CHAIN_RPC_URL=memory` in the shell. To run the node by hand: `npm run node` in `contracts/`, then `uv run python scripts/deploy_contract.py --local`.
+
 Then, with the API running, seed it once:
 
 ```bash
@@ -31,8 +33,8 @@ uv run python scripts/seed_demo.py
 
 The seed creates Asha Sharma (patient) and Dr. Meera Rao (doctor), both synthetic, and four lab reports for Asha. Three are confirmed and registered on chain; one is left with a misread value for the review step. Dr. Rao gets 30 days' access to every report. Everything goes through the API, so extraction, consent and chain registration run for real. Running the seed again changes nothing; to start over, delete `medichain-dev.db` and `storage/`, then run `alembic upgrade head`.
 
-- **Guarded:** the API refuses to start with `DEV_LOGIN` or `CHAIN_RPC_URL=memory` against anything but SQLite, so a deployed database can't mint its own tokens. `/dev/token` doesn't exist unless `DEV_LOGIN=true`.
-- **The in-memory chain forgets everything on restart.** At startup the API registers every already-registered report again, so verification still matches the database. Transaction hashes change after a restart.
+- **Guarded:** the API refuses to start with `DEV_LOGIN`, `CHAIN_RPC_URL=memory` or a Hardhat chain (`CHAIN_ID=31337`) against anything but SQLite, so a deployed database can't mint its own tokens or point at a throwaway chain. It also refuses a Hardhat default key on any other chain id. `/dev/token` doesn't exist unless `DEV_LOGIN=true`.
+- **Local chains forget everything when they stop** (in-memory or Hardhat). At startup the API redeploys the registry if it's gone and registers the locally registered reports again, one transaction each, so verification still matches the database; records from other networks are never rewritten. Transaction hashes change. If you restart the Hardhat node while the API runs, restart the API too.
 
 ## Test
 
@@ -41,6 +43,8 @@ uv run pytest
 ```
 
 Tests use an in-memory SQLite database and self-signed test tokens; no Supabase project is needed.
+
+`tests/test_hardhat.py` runs against a real Hardhat node and is skipped when none is running. `REQUIRE_HARDHAT=1` (set in CI) makes a missing node a failure and adds the restart test, which **resets the node** (restart a running demo API afterwards). CI (`.github/workflows/ci.yml`) runs the contract and backend tests; not the frontend's.
 
 ## Routes so far
 
@@ -87,10 +91,12 @@ Roles (`patient`, `doctor`, `lab`, `admin`) come only from the token's `app_meta
 
 ## Chain (web3)
 
-- **Contract:** [`contracts/src/DocumentRegistry.sol`](../contracts/src/DocumentRegistry.sol) (v2), exported to `contracts/DocumentRegistry.json` (ABI + bytecode), which the API loads at runtime. Only allowed registrars (the API's relayer) can register or anchor a batch Merkle root; zero and duplicate commitments and roots revert; the owner only sets registrars. No PHI, identities or consent on chain. The API doesn't call `anchorRoot` yet: it still registers one commitment per report, and `scripts/deploy_contract.py` still uses one key as owner and relayer ([plan 06](../docs/foundation/06-Blockchain-Implementation-Plan.md), phases 2 and 5).
-- **Tests:** the contract's own are in `contracts/test/` (`cd contracts && npm ci && npm test`). The backend runs the exported artifact on an in-process EVM (`eth-tester` + `py-evm`), so no node or testnet is needed: `tests/test_contract.py`, `tests/test_chain.py`.
-- **After editing the contract:** in `contracts/`, `npm run export-artifact` (a contract test fails if the JSON is stale). `npm run gas` prints the gas report; `npm run node` starts a local chain (id 31337, a block every 2 s) that the API isn't wired to yet.
-- **Deploy to Polygon Amoy:** fund a testnet-only key from a faucet, then `CHAIN_RPC_URL=… RELAYER_PRIVATE_KEY=… uv run python scripts/deploy_contract.py` and put the printed `REGISTRY_ADDRESS` in `.env`.
+- **Contract:** [`contracts/src/DocumentRegistry.sol`](../contracts/src/DocumentRegistry.sol) (v2), exported to `contracts/DocumentRegistry.json` (ABI + bytecode), which the API loads at runtime. Only allowed registrars (the API's relayer) can register or anchor a batch Merkle root; zero and duplicate commitments and roots revert; the owner only sets registrars. No PHI, identities or consent on chain. The API doesn't call `anchorRoot` yet: it still registers one commitment per report ([plan 06](../docs/foundation/06-Blockchain-Implementation-Plan.md), phase 5).
+- **RPC budget** (`app/core/chain.py` owns every call; [plan 06 §4](../docs/foundation/06-Blockchain-Implementation-Plan.md#4-rpc-budget-the-chain-client)): web3's call-adding middleware and silent HTTP retries are off; each request is counted, limited to `RPC_MAX_PER_MINUTE` and backed off on 429 / `-32005`. The chain id and the registry's code are checked once (a mismatch or a missing contract stops startup; an unreachable RPC doesn't, and the checks run again before the first use). The nonce is tracked in memory, fees are reused for 60 s and capped by `MAX_FEE_GWEI`, gas is fixed (`ANCHOR_GAS_LIMIT`), receipts are polled every `CHAIN_BLOCK_TIME_S`, and block times come from the event. When the budget is used up, the live read in `GET /verification` is skipped (`on_chain: null`) rather than queued.
+- **Measured on a Hardhat node (28 Nov 2026):** an anchor with warm caches makes 2 calls (send, receipt), plus 1 `eth_feeHistory` when the fees are over 60 s old; the first in a process also reads the chain id, the code and the nonce (6 in all).
+- **Tests:** the contract's own are in `contracts/test/` (`cd contracts && npm ci && npm test`). The backend runs the exported artifact on an in-process EVM (`eth-tester` + `py-evm`), so no node or testnet is needed: `tests/test_contract.py`, `tests/test_chain.py`, `tests/test_chain_client.py` (call budgets, against a scripted node).
+- **After editing the contract:** in `contracts/`, `npm run export-artifact` (a contract test fails if the JSON is stale). `npm run gas` prints the gas report; `npm run node` starts a local chain (id 31337, a block every 2 s).
+- **Deploy to Polygon Amoy** (not yet tried): make two testnet-only keys and fund both from a faucet. Then `CHAIN_RPC_URL=… OWNER_PRIVATE_KEY=… RELAYER_ADDRESS=… uv run python scripts/deploy_contract.py` and put the printed `CHAIN_ID` and `REGISTRY_ADDRESS` in `.env`, with the relayer's key as `RELAYER_PRIVATE_KEY`. The owner key stays off the API's server. The 30 gwei minimum tip for Amoy in `chain.py` is [VERIFY].
 - **Checking a file** (what the browser verifier will do): download the file and `GET /verification`, compute `keccak256(sha256(file) ‖ salt)`, and call `verify(commitment)` on the contract directly, without trusting this API.
 
 ## Changing the schema

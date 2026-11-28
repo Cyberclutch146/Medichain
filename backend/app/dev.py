@@ -1,6 +1,7 @@
 """Local demo only: sign in as the demo patient or doctor without Supabase, synthetic lab PDFs, and
-the in-memory chain's replay. Off unless DEV_LOGIN=true, and refused on anything but SQLite, so a
-deployed API can never mint its own tokens."""
+restoring a local chain (in-memory or Hardhat) that forgot everything. Sign-in is off unless
+DEV_LOGIN=true; the local shortcuts are refused on anything but SQLite, so a deployed API can never
+mint its own tokens or point its records at a throwaway chain."""
 
 import time
 import uuid
@@ -9,9 +10,11 @@ from datetime import UTC, datetime
 from typing import Literal
 
 import jwt
+from eth_account import Account
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
 
 from app.core import chain as chainlib
 from app.core import crypto
@@ -46,6 +49,15 @@ def check_settings(s: Settings) -> None:
         raise RuntimeError("DEV_LOGIN needs SUPABASE_JWT_SECRET (any local string) to sign demo tokens")
     if s.chain_rpc_url == MEMORY_CHAIN and not local:
         raise RuntimeError("CHAIN_RPC_URL=memory is for a local SQLite demo only")
+    if s.chain_rpc_url and s.chain_id == chainlib.HARDHAT_CHAIN_ID and not local:
+        raise RuntimeError("CHAIN_ID=31337 (a local Hardhat node) is for a local SQLite demo only")
+    if s.relayer_private_key and s.chain_id != chainlib.HARDHAT_CHAIN_ID:
+        try:
+            address = Account.from_key(s.relayer_private_key).address
+        except Exception:
+            raise RuntimeError("RELAYER_PRIVATE_KEY is not a valid private key") from None  # never echo it
+        if chainlib.is_hardhat_address(address):
+            raise RuntimeError("RELAYER_PRIVATE_KEY is a public Hardhat test key; it is only allowed with CHAIN_ID=31337")
 
 
 def mint_token(who: str, hours: int = 8) -> str:
@@ -85,23 +97,37 @@ async def dev_token(body: TokenIn) -> TokenOut:
     return TokenOut(access_token=mint_token(body.who), user_id=user.id, role=user.role)
 
 
-async def replay_memory_chain() -> int:
-    """The in-memory chain forgets everything on restart; put registered reports back on it so
-    verification still matches the database. Returns how many were re-registered."""
-    chain = chainlib.get_chain()
-    if chain is None or chain.network != chainlib.MEMORY_NETWORK:
+async def restore_local_chain(chain: chainlib.Chain) -> int:
+    """At startup on a local chain: redeploy the registry if the node forgot it, then put the
+    reports registered locally back on it. Returns how many were re-registered."""
+    try:
+        await run_in_threadpool(chain.ensure_checked)
+    except chainlib.ContractMissing:
+        await run_in_threadpool(chainlib.redeploy_local, chain)
+    return await replay_local_chain(chain)
+
+
+async def replay_local_chain(chain: chainlib.Chain) -> int:
+    """Re-register what the local chain no longer has, so verification still matches the database.
+    Records from a shared network are never touched.
+
+    shortcut: one transaction per report, each waiting for a block (2 s on Hardhat) and for the RPC
+    budget, during startup, which `med` gives 120 s: enough for about 40 reports [ESTIMATE].
+    Phase 5 re-anchors one root per batch instead."""
+    if chain.network not in chainlib.LOCAL_NETWORKS:
         return 0
     n = 0
     async with SessionLocal() as db:
-        rows = (await db.execute(select(ChainRegistration, Document).join(Document, Document.id == ChainRegistration.document_id))).all()
-        for reg, doc in rows:
+        local = select(ChainRegistration, Document).join(Document, Document.id == ChainRegistration.document_id)
+        for reg, doc in (await db.execute(local.where(ChainRegistration.network.in_(chainlib.LOCAL_NETWORKS)))).all():
             c = doc.commitment or chainlib.commitment(doc.sha256, crypto.unwrap_key(crypto.master_kek(), doc.salt_enc))
-            if chain.verify(c)[0]:
+            if (await run_in_threadpool(chain.verify, c))[0]:
                 continue
-            r = chain.register(c)
+            r = await run_in_threadpool(chain.register, c)
+            reg.network, reg.contract = chain.network, chain.contract.address
             reg.tx_hash, reg.block, reg.block_time = r.tx_hash, r.block, datetime.fromtimestamp(r.block_time, UTC)
+            await db.commit()  # row by row: a failure part-way keeps what already landed
             n += 1
-        await db.commit()
     return n
 
 
