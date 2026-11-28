@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str | None = None
     jwt_audience: str = "authenticated"
     firebase_project_id: str | None = None
+    twilio_account_sid: str | None = None
+    twilio_auth_token: str | None = None
+    twilio_from_number: str | None = None
+    phone_otp_secret: str | None = None
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # Envelope encryption: a 32-byte key-encryption key, base64. Production moves it to a KMS.

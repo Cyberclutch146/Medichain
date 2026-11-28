@@ -17,6 +17,11 @@ from app.db.session import get_session
 _bearer = HTTPBearer(auto_error=False)
 _FIREBASE_NS = uuid.UUID("7f3b5c42-9c88-4c11-9c2d-4c8d1f0a5e91")
 _FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+PHONE_OTP_ISSUER = "medichain-phone-otp"
+
+
+def phone_otp_signing_secret(settings) -> str | None:
+    return settings.phone_otp_secret or settings.master_kek
 
 
 @lru_cache
@@ -47,6 +52,13 @@ def verify_firebase_token(token: str, project_id: str) -> dict:
 def verify_token(token: str) -> dict:
     s = get_settings()
     try:
+        otp_secret = phone_otp_signing_secret(s)
+        if otp_secret:
+            unverified = jwt.decode(token, options={"verify_signature": False})
+            if unverified.get("iss") == PHONE_OTP_ISSUER:
+                claims = jwt.decode(token, otp_secret, algorithms=["HS256"], audience=s.jwt_audience, issuer=PHONE_OTP_ISSUER)
+                claims["_auth_provider"] = "twilio_phone"
+                return claims
         if s.firebase_project_id:
             unverified = jwt.decode(token, options={"verify_signature": False})
             expected_iss = f"https://securetoken.google.com/{s.firebase_project_id}"
@@ -94,6 +106,7 @@ async def sync_user(db: AsyncSession, claims: dict) -> User:
     except ValueError:
         raise HTTPException(401, "Invalid token subject") from None
     is_firebase = claims.get("_auth_provider") == "firebase"
+    is_phone_otp = claims.get("_auth_provider") == "twilio_phone"
     explicit_claim_role = (claims.get("app_metadata") or {}).get("role") or (claims.get("role") if is_firebase else None)
     role = role_from_claims(claims)
     email = claims.get("email")
@@ -106,10 +119,12 @@ async def sync_user(db: AsyncSession, claims: dict) -> User:
     elif user.deleted_at is not None:
         raise HTTPException(401, "Account has been deleted")
     else:
-        target_role = role if (not is_firebase or explicit_claim_role in ROLES) else user.role
+        preserve_db_role = (is_firebase and explicit_claim_role not in ROLES) or is_phone_otp
+        target_role = user.role if preserve_db_role else role
         next_name = user.full_name or name
-        if (user.role, user.email, phone and user.phone, user.full_name) != (target_role, email, phone and phone, next_name):
-            user.role, user.email = target_role, email
+        next_email = email if email is not None else user.email
+        if (user.role, user.email, phone and user.phone, user.full_name) != (target_role, next_email, phone and phone, next_name):
+            user.role, user.email = target_role, next_email
             if phone:
                 user.phone = phone
             if next_name and not user.full_name:

@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException
 
 from app import dev
 from app.core.config import get_settings
-from app.modules import analytics, assistant, auth, caregivers, chain, consents, doctors, documents, extraction, institutions, issuer, ocr
+from app.modules import analytics, assistant, auth, caregivers, chain, consents, doctors, documents, extraction, institutions, issuer, ocr, phone_auth
 
 
 def _error(request: Request, status: int, code: str, message: str) -> JSONResponse:
@@ -58,6 +58,7 @@ def create_app() -> FastAPI:
         return _error(request, 422, "validation_error", f"Invalid fields: {fields}")
 
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(phone_auth.router, prefix="/api/v1")
     app.include_router(caregivers.router, prefix="/api/v1")
     app.include_router(doctors.router, prefix="/api/v1")
     app.include_router(institutions.router, prefix="/api/v1")

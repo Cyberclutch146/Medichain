@@ -18,6 +18,11 @@ export type AuthRole = 'patient' | 'doctor';
 export const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/$/, '');
 export const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
 export const DEV_LOGIN_ENABLED = process.env.NEXT_PUBLIC_DEV_LOGIN === 'true';
+const PHONE_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
+
+export function isTwilioPhoneOtpEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_PHONE_OTP_PROVIDER === 'twilio';
+}
 
 const TOKEN_KEY = (role: AuthRole) => `medichain_token_${role}`;
 const EMAIL_LINK_KEY = 'medichain_firebase_email_link';
@@ -190,6 +195,23 @@ export async function mountPhoneRecaptcha(
 
 export async function sendPhoneOtp(phone: string, recaptchaContainerId = 'firebase-recaptcha-container'): Promise<void> {
   const normalizedPhone = phone.replace(/[\s()-]/g, '');
+  if (isTwilioPhoneOtpEnabled()) {
+    const r = await fetch(`${PHONE_API_URL}/auth/phone/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: normalizedPhone }),
+    });
+    if (!r.ok) {
+      let msg = `Could not send SMS OTP (${r.status})`;
+      try {
+        msg = (await r.json()).error?.message ?? msg;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(msg);
+    }
+    return;
+  }
   if (isFirebaseConfigured()) {
     void initFirebaseAnalytics();
     const auth = getFirebaseAuth();
@@ -217,6 +239,29 @@ export async function sendPhoneOtp(phone: string, recaptchaContainerId = 'fireba
 }
 
 export async function verifyPhoneOtp(phone: string, token: string, role: AuthRole = 'patient'): Promise<string> {
+  const normalizedPhone = phone.replace(/[\s()-]/g, '');
+  if (isTwilioPhoneOtpEnabled()) {
+    const r = await fetch(`${PHONE_API_URL}/auth/phone/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: normalizedPhone, code: token.trim() }),
+    });
+    if (!r.ok) {
+      let msg = `Verification failed (${r.status})`;
+      try {
+        msg = (await r.json()).error?.message ?? msg;
+      } catch {
+        // ignore JSON parse failure
+      }
+      throw new Error(msg);
+    }
+    const data = await r.json();
+    const accessToken = data.access_token as string | undefined;
+    if (!accessToken) throw new Error('Verification succeeded, but no session token was returned.');
+    resetPhoneRecaptcha();
+    setStoredToken(role, accessToken);
+    return accessToken;
+  }
   if (isFirebaseConfigured()) {
     if (!pendingConfirmation) {
       throw new Error('Request an SMS verification code first.');
