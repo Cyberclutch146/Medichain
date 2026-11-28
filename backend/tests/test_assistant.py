@@ -125,8 +125,7 @@ async def test_openrouter_answers_with_citations_and_falls_back_or_errors_cleanl
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
     monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-4o")
-    monkeypatch.setenv("AI_GATEWAY_PROVIDER", "vertex_gemini")
-    monkeypatch.setenv("AI_PROVIDER_TIER", "baa_enterprise")
+    monkeypatch.setenv("PHI_APPROVED_PROVIDERS", '["openrouter"]')
     get_settings.cache_clear()
 
     async def fake_chat_ok(messages, *, model=None, temperature=0.2, settings=None):
@@ -162,7 +161,7 @@ async def test_openrouter_answers_with_citations_and_falls_back_or_errors_cleanl
         assert err.status_code == 503
         assert "429" in err.json()["error"]["message"]
     finally:
-        for k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "AI_GATEWAY_PROVIDER", "AI_PROVIDER_TIER"):
+        for k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "PHI_APPROVED_PROVIDERS"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()
 
@@ -175,13 +174,12 @@ async def test_openrouter_attaches_uploaded_images_and_uses_vision_model(client,
     token = make_token()
     await upload(client, token, data=PNG, name="cbc_report.png", title="CBC Report")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
-    monkeypatch.setenv("OPENROUTER_VISION_MODEL", "nvidia/nemotron-3.5-super-vl:free")
-    monkeypatch.setenv("AI_GATEWAY_PROVIDER", "vertex_gemini")
-    monkeypatch.setenv("AI_PROVIDER_TIER", "baa_enterprise")
+    monkeypatch.setenv("OPENROUTER_VISION_MODEL", "nvidia/nemotron-3.5-super-vl")
+    monkeypatch.setenv("PHI_APPROVED_PROVIDERS", '["openrouter"]')
     get_settings.cache_clear()
 
     async def fake_vision(messages, *, model=None, temperature=0.2, settings=None):
-        assert model == "nvidia/nemotron-3.5-super-vl:free"
+        assert model == "nvidia/nemotron-3.5-super-vl"
         user_content = messages[1]["content"]
         assert isinstance(user_content, list)
         assert any(part.get("type") == "image_url" for part in user_content)
@@ -200,6 +198,6 @@ async def test_openrouter_attaches_uploaded_images_and_uses_vision_model(client,
         assert body["mode"] == "openrouter"
         assert "Hemoglobin 12 g/dL" in body["answer"][0]["text"]
     finally:
-        for k in ("OPENROUTER_API_KEY", "OPENROUTER_VISION_MODEL", "AI_GATEWAY_PROVIDER", "AI_PROVIDER_TIER"):
+        for k in ("OPENROUTER_API_KEY", "OPENROUTER_VISION_MODEL", "PHI_APPROVED_PROVIDERS"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()

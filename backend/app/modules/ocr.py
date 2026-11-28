@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import crypto, storage
 from app.core.config import Settings, get_settings
-from app.core.gateway import DataClass, GatewayBlockedError, TransportFn, invoke_model
+from app.core.gateway import LOCAL, DataClass, GatewayBlockedError, TransportFn, invoke_model
 from app.core.policy import readable_document, resolve_patient_target
 from app.core.security import current_user
 from app.db.models import Document, Observation, User
@@ -151,6 +151,8 @@ async def extract_scan_observations(
             prompt_version="ocr-v1",
             payload=payload,
             data_class=data_class,
+            provider=LOCAL if transport is None and not cfg.ai_endpoint_url else cfg.ai_gateway_provider,
+            model_id=cfg.ai_model_id,
             transport=transport,
             settings=cfg,
         )
@@ -164,7 +166,7 @@ async def extract_scan_observations(
 
 
 class OcrRequest(BaseModel):
-    data_class: DataClass = "phi"
+    # No data_class here: a patient's document is PHI, and the caller must not be able to say otherwise.
     ocr_text: str | None = Field(None, max_length=20000)
 
 
@@ -189,7 +191,7 @@ async def run_document_ocr(
         db,
         document,
         data,
-        data_class=req.data_class,
+        data_class="phi",
         ocr_text=req.ocr_text,
     )
     if obs:

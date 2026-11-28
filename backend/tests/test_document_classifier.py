@@ -24,8 +24,7 @@ pytestmark = pytest.mark.anyio
 async def test_rejects_non_medical_file_before_storing(client, monkeypatch, doc_type, is_medical, reason):
     asha = __import__("tests.conftest", fromlist=["make_token"]).make_token()
     monkeypatch.setenv("DOCUMENT_CLASSIFIER_ENABLED", "true")
-    monkeypatch.setenv("AI_GATEWAY_PROVIDER", "vertex_gemini")
-    monkeypatch.setenv("AI_PROVIDER_TIER", "baa_enterprise")
+    monkeypatch.setenv("PHI_APPROVED_PROVIDERS", '["gemini_api"]')
     get_settings.cache_clear()
 
     async def fake_reject(_payload: dict) -> dict:
@@ -50,7 +49,7 @@ async def test_rejects_non_medical_file_before_storing(client, monkeypatch, doc_
             runs = (await db.scalars(select(ModelRun).where(ModelRun.purpose == "document_classify"))).all()
             assert len(runs) >= 1 and runs[-1].status == "succeeded"
     finally:
-        for k in ("DOCUMENT_CLASSIFIER_ENABLED", "AI_GATEWAY_PROVIDER", "AI_PROVIDER_TIER"):
+        for k in ("DOCUMENT_CLASSIFIER_ENABLED", "PHI_APPROVED_PROVIDERS"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()
 
@@ -66,8 +65,7 @@ async def test_rejects_non_medical_file_before_storing(client, monkeypatch, doc_
 async def test_accepts_valid_medical_documents_and_sets_category(client, monkeypatch, doc_type, filename, title, reason):
     asha = __import__("tests.conftest", fromlist=["make_token"]).make_token()
     monkeypatch.setenv("DOCUMENT_CLASSIFIER_ENABLED", "true")
-    monkeypatch.setenv("AI_GATEWAY_PROVIDER", "vertex_gemini")
-    monkeypatch.setenv("AI_PROVIDER_TIER", "baa_enterprise")
+    monkeypatch.setenv("PHI_APPROVED_PROVIDERS", '["gemini_api"]')
     get_settings.cache_clear()
 
     async def accept_doc(_payload: dict) -> dict:
@@ -85,6 +83,29 @@ async def test_accepts_valid_medical_documents_and_sets_category(client, monkeyp
         assert res.status_code == 201, res.text
         assert res.json()["category"] == doc_type
     finally:
-        for k in ("DOCUMENT_CLASSIFIER_ENABLED", "AI_GATEWAY_PROVIDER", "AI_PROVIDER_TIER"):
+        for k in ("DOCUMENT_CLASSIFIER_ENABLED", "PHI_APPROVED_PROVIDERS"):
             monkeypatch.delenv(k, raising=False)
+        get_settings.cache_clear()
+
+
+async def test_unapproved_classifier_is_skipped_and_the_upload_kept(client, monkeypatch):
+    """With the classifier on but Gemini not approved for patient files, the file never leaves
+    and the upload still works (AI rule R10), instead of every upload failing with 503."""
+    asha = __import__("tests.conftest", fromlist=["make_token"]).make_token()
+    monkeypatch.setenv("DOCUMENT_CLASSIFIER_ENABLED", "true")
+    get_settings.cache_clear()
+    called = False
+
+    async def must_not_run(_payload: dict) -> dict:
+        nonlocal called
+        called = True
+        return {}
+
+    monkeypatch.setattr(classifier, "_default_gemini_transport", lambda _s: must_not_run)
+    try:
+        res = await upload(client, asha, data=PNG, name="scan.png", title="Scan")
+        assert res.status_code == 201, res.text
+        assert not called
+    finally:
+        monkeypatch.delenv("DOCUMENT_CLASSIFIER_ENABLED", raising=False)
         get_settings.cache_clear()

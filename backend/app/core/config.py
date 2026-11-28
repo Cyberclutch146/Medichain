@@ -54,9 +54,11 @@ class Settings(BaseSettings):
     # Both are refused unless the database is SQLite.
     dev_login: bool = False
 
-    # Model gateway (C1, AI rule R9): enforces synthetic vs PHI routing before any model call.
-    ai_gateway_provider: str = "local"  # local | document_ai | vertex_gemini | free_external
-    ai_provider_tier: str = "synthetic_only"  # synthetic_only | baa_enterprise
+    # Model gateway (C1, AI rule R4): real patient data (PHI) goes only to a provider named here,
+    # e.g. ["document_ai"]. Each call names its real destination ("openrouter", "gemini_api", or
+    # AI_GATEWAY_PROVIDER for AI_ENDPOINT_URL); a config label can't vouch for another provider.
+    phi_approved_providers: list[str] = []
+    ai_gateway_provider: str = "local"  # the provider behind AI_ENDPOINT_URL (OCR)
     ai_model_id: str = "medichain-deterministic-v1"
     ai_endpoint_url: str | None = None
     ai_api_key: str | None = None

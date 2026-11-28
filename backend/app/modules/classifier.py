@@ -81,8 +81,9 @@ def _default_gemini_transport(settings: Settings) -> TransportFn | None:
         last_err: Exception | None = None
         async with httpx.AsyncClient(timeout=25.0) as client:
             for model in candidates:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-                resp = await client.post(url, json=body)
+                # The key goes in a header: a query string ends up in proxy and access logs.
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                resp = await client.post(url, json=body, headers={"x-goog-api-key": api_key})
                 if resp.status_code in (404, 429, 503):
                     last_err = httpx.HTTPStatusError(f"Gemini returned {resp.status_code}", request=resp.request, response=resp)
                     continue
@@ -98,6 +99,7 @@ def _default_gemini_transport(settings: Settings) -> TransportFn | None:
                 usage = raw.get("usageMetadata") or {}
                 parsed["tokens_in"] = int(usage.get("promptTokenCount", 0) or 0)
                 parsed["tokens_out"] = int(usage.get("candidatesTokenCount", 0) or 0)
+                parsed["model"] = model
                 return parsed
         raise last_err or RuntimeError("No Gemini classifier model responded cleanly")
 
@@ -133,12 +135,13 @@ async def verify_medical_document(
             prompt_version="doc-classify-v2",
             payload=payload,
             data_class="phi",
+            provider="gemini_api",  # the Gemini Developer API (generativelanguage.googleapis.com), not Vertex AI
+            model_id=cfg.gemini_classifier_model,
             transport=fn,
             settings=cfg,
         )
     except GatewayBlockedError:
-        await db.commit()
-        raise HTTPException(503, "Document verification gateway is not cleared for PHI routing.") from None
+        return None  # not approved for patient files: skip the check, keep the upload (AI rule R10)
     except HTTPException:
         raise
     except Exception:

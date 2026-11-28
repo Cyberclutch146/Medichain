@@ -50,4 +50,4 @@ uv run python scripts/verify_staging.py
 - **Option B (Vercel + Docker):** Deploy `backend/Dockerfile` to Cloud Run / Fly.io and `frontend/` to Vercel with `NEXT_PUBLIC_API_URL=https://<api-host>/api/v1` and `NEXT_PUBLIC_DEV_LOGIN=false`.
 
 > [!IMPORTANT]
-> Never enable `DEV_LOGIN=true` or `NEXT_PUBLIC_DEV_LOGIN=true` on a shared staging or production deployment, and never send real PHI to non-BAA (`AI_PROVIDER_TIER=synthetic_only`) model endpoints.
+> Never enable `DEV_LOGIN=true` or `NEXT_PUBLIC_DEV_LOGIN=true` on a shared staging or production deployment, and never add a provider to `PHI_APPROVED_PROVIDERS` unless it has a signed agreement covering health data (free `:free` models are refused regardless).

@@ -2,8 +2,8 @@
 
 Every model call passes through `invoke_model`, which:
 1. Enforces `data_class` (`"synthetic"` | `"phi"`): real PHI is refused before any network
-   call unless the configured provider tier is `"baa_enterprise"`. Free/non-BAA external
-   tiers are always blocked for PHI.
+   call unless the call's real destination is in PHI_APPROVED_PROVIDERS. Free models
+   (`:free`) never get PHI; `local` (no network call) always may.
 2. Logs `ModelRun` metadata (model_id, prompt_version, data_class, latency_ms, token counts,
    status) without writing PHI payloads or outputs.
 """
@@ -38,11 +38,17 @@ class GatewayResult:
     prompt_version: str
 
 
-def phi_allowed(settings: Settings) -> bool:
-    """Only enterprise/BAA endpoints may receive real PHI; free external tiers are always blocked."""
-    if settings.ai_gateway_provider == "free_external":
+LOCAL = "local"  # the default transport with no AI_ENDPOINT_URL: nothing leaves the process
+
+
+def phi_allowed(settings: Settings, provider: str, model_id: str) -> bool:
+    """PHI may go only where the operator approved that exact provider. Free model tiers may keep
+    or train on their inputs, so they are refused whatever the list says."""
+    if provider == LOCAL:
+        return not settings.ai_endpoint_url
+    if model_id.endswith(":free"):
         return False
-    return settings.ai_provider_tier == "baa_enterprise"
+    return provider in settings.phi_approved_providers
 
 
 async def _default_transport(settings: Settings, payload: dict[str, Any]) -> dict[str, Any]:
@@ -65,21 +71,25 @@ async def invoke_model(
     prompt_version: str,
     payload: dict[str, Any],
     data_class: DataClass,
+    provider: str,
+    model_id: str,
     transport: TransportFn | None = None,
     settings: Settings | None = None,
 ) -> GatewayResult:
+    """`provider` and `model_id` name where the payload really goes; they decide the PHI check
+    and are what `model_runs` records."""
     cfg = settings or get_settings()
     if data_class not in ("synthetic", "phi"):
         raise ValueError(f"Unsupported data_class: {data_class}")
 
     run_id = uuid.uuid4()
-    if data_class == "phi" and not phi_allowed(cfg):
+    if data_class == "phi" and not phi_allowed(cfg, provider, model_id):
         db.add(
             ModelRun(
                 id=run_id,
                 purpose=purpose,
-                provider=cfg.ai_gateway_provider,
-                model_id=cfg.ai_model_id,
+                provider=provider,
+                model_id=model_id,
                 prompt_version=prompt_version,
                 data_class=data_class,
                 status="blocked",
@@ -91,7 +101,7 @@ async def invoke_model(
         )
         await db.flush()
         raise GatewayBlockedError(
-            f"PHI blocked: provider={cfg.ai_gateway_provider} tier={cfg.ai_provider_tier} requires baa_enterprise"
+            f"PHI blocked: provider {provider} (model {model_id}) is not in PHI_APPROVED_PROVIDERS"
         )
 
     started = time.perf_counter()
@@ -102,8 +112,8 @@ async def invoke_model(
             ModelRun(
                 id=run_id,
                 purpose=purpose,
-                provider=cfg.ai_gateway_provider,
-                model_id=cfg.ai_model_id,
+                provider=provider,
+                model_id=str(output.get("model") or model_id)[:80],
                 prompt_version=prompt_version,
                 data_class=data_class,
                 status="succeeded",
@@ -117,7 +127,7 @@ async def invoke_model(
         return GatewayResult(
             run_id=run_id,
             output=output,
-            model_id=cfg.ai_model_id,
+            model_id=model_id,
             prompt_version=prompt_version,
         )
     except Exception as exc:
@@ -126,8 +136,8 @@ async def invoke_model(
             ModelRun(
                 id=run_id,
                 purpose=purpose,
-                provider=cfg.ai_gateway_provider,
-                model_id=cfg.ai_model_id,
+                provider=provider,
+                model_id=model_id,
                 prompt_version=prompt_version,
                 data_class=data_class,
                 status="failed",

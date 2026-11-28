@@ -91,6 +91,8 @@ flowchart LR
 | Assistant | `POST /assistant/query` | Patient |
 | Demo | `POST /dev/token` | Only when `DEV_LOGIN=true` |
 
+**AI gate (`core/gateway.py`):** every model call names its real destination (`openrouter`, `gemini_api`, or `AI_GATEWAY_PROVIDER` for `AI_ENDPOINT_URL`) and model. Patient data goes out only to providers in `PHI_APPROVED_PROVIDERS` (empty by default), never to `:free` models; `local` (no network call) always may. `model_runs` records that provider and the model that answered. OCR always treats a patient's file as PHI. When the upload classifier is not approved it is skipped and the upload kept.
+
 **Conventions:** errors are `{"error": {"code", "message", "request_id"}}`, and every response carries `X-Request-ID`. Every read writes an audit row.
 
 ---

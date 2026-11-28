@@ -418,6 +418,8 @@ async def query(body: Question, user: User = Depends(require_role("patient")), d
                 prompt_version="openrouter-v2" if image_parts else "openrouter-v1",
                 payload={"messages": messages, "model": chosen_model},
                 data_class="phi",
+                provider="openrouter",
+                model_id=chosen_model,
                 transport=_default_openrouter_transport(cfg),
                 settings=cfg,
             )

@@ -50,11 +50,7 @@ async def test_ocr_routes_through_gateway_flags_low_confidence_and_records_model
             "tokens_out": 45,
         }
 
-    cfg = Settings(
-        ai_gateway_provider="document_ai",
-        ai_provider_tier="baa_enterprise",
-        ai_model_id="docai-ocr-v1",
-    )
+    cfg = Settings(ai_gateway_provider="document_ai", phi_approved_providers=["document_ai"], ai_model_id="docai-ocr-v1")
     async with SessionLocal() as db:
         doc = await db.get(Document, doc_id)
         obs = await extract_scan_observations(
@@ -97,11 +93,7 @@ async def test_ocr_blocks_phi_on_free_tier_and_falls_back_to_manual_R10(client):
         called = True
         return {}
 
-    cfg = Settings(
-        ai_gateway_provider="free_external",
-        ai_provider_tier="synthetic_only",
-        ai_model_id="free-ocr",
-    )
+    cfg = Settings(ai_gateway_provider="free_external", phi_approved_providers=[], ai_model_id="free-ocr")
     async with SessionLocal() as db:
         doc = await db.get(Document, doc_id)
         obs = await extract_scan_observations(
@@ -121,7 +113,7 @@ async def test_ocr_blocks_phi_on_free_tier_and_falls_back_to_manual_R10(client):
     assert ext["observations"] == []
 
 
-async def test_ocr_endpoint_accepts_synthetic_data_class_on_upload_fallback(client):
+async def test_ocr_endpoint_treats_the_file_as_phi_whatever_the_caller_says(client):
     asha = make_token()
     await client.post("/api/v1/auth/session/exchange", headers=auth(asha))
     doc_json = (await upload(client, asha, data=PNG, name="synthetic_scan.png")).json()
@@ -130,9 +122,12 @@ async def test_ocr_endpoint_accepts_synthetic_data_class_on_upload_fallback(clie
     res = await client.post(
         f"/api/v1/documents/{doc_id}/ocr",
         headers=auth(asha),
-        json={"data_class": "synthetic", "ocr_text": "HbA1c 6.8 % < 7.0"},
+        json={"data_class": "synthetic", "ocr_text": "HbA1c 6.8 % < 7.0"},  # data_class is ignored
     )
     assert res.status_code == 200, res.text
+    async with SessionLocal() as db:
+        run = (await db.scalars(select(ModelRun).where(ModelRun.purpose == "ocr_extract"))).all()[-1]
+        assert (run.data_class, run.provider) == ("phi", "local")  # local: nothing left the server
     body = res.json()
     assert body["extraction_status"] == "proposed"
     assert len(body["observations"]) == 1
