@@ -95,6 +95,14 @@ class Chain:
         issuer, issued_at = self.contract.functions.issuerOf(c).call()
         return issuer, issued_at
 
+    def anchor_root(self, root: bytes) -> Registration:
+        receipt = self.send(self.contract.functions.anchorRoot(root))
+        block = self.w3.eth.get_block(receipt["blockNumber"])
+        return Registration(tx_hash=receipt["transactionHash"].to_0x_hex(), block=receipt["blockNumber"], block_time=block["timestamp"])
+
+    def root_timestamp(self, root: bytes) -> int:
+        return int(self.contract.functions.roots(root).call())
+
 
 def deploy(w3: Web3, owner: LocalAccount, network: str) -> Chain:
     """Deploy the registry and allow `owner` (the relayer) to register. Used by tests and scripts/deploy_contract.py."""

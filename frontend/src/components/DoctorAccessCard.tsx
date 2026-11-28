@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { DoctorAccess } from '../types';
 import type { ApiConsent, ApiDoctorProfile } from '../lib/api';
 import { formatDay, shortName } from '../lib/consent';
@@ -294,7 +295,43 @@ export function DoctorAccessCard({
           </div>
         )}
 
-        <h3 className="mk-caption font-medium text-muted">Access log</h3>
+        {access.anomalies && access.anomalies.length > 0 && (
+          <div className="mb-8 border-t border-rule-warm pt-6">
+            <h3 className="mk-caption flex items-center gap-1.5 font-medium text-vermilion">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              Unusual access patterns detected (indicators only)
+            </h3>
+            <ul className="mt-2 space-y-1.5 text-[0.9375rem] text-ink-950/85">
+              {access.anomalies.map((a, idx) => (
+                <li key={`${a.code}-${idx}`}>• {a.label}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {access.notifications && access.notifications.length > 0 && (
+          <div className="mb-8 border-t border-rule-warm pt-6">
+            <h3 className="mk-caption font-medium text-muted">Recent read receipts</h3>
+            <ul className="mt-2 space-y-1.5 text-[0.9375rem] text-ink">
+              {access.notifications.slice(0, 5).map((n) => (
+                <li key={n.id} className="flex items-baseline justify-between gap-4">
+                  <span>{n.message}</span>
+                  <span className="mk-caption mk-num font-code text-muted">{n.sentAt}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="mk-caption font-medium text-muted">Access log</h3>
+          {access.anchorIntact !== undefined && access.anchorIntact !== null && (
+            <span className={`mk-caption flex items-center gap-1 font-medium ${access.anchorIntact ? 'text-verdigris-deep' : 'text-vermilion'}`}>
+              {access.anchorIntact ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />}
+              {access.anchorIntact ? 'Merkle root verified on-chain' : 'Audit log mismatch against on-chain anchor'}
+            </span>
+          )}
+        </div>
         <ol className="mt-3 border-t border-rule-warm">
           {access.auditLog.map((log) => {
             const fresh = !seenIds.current.has(log.id);

@@ -79,6 +79,19 @@ export interface AuditEntry {
   actor: string;
 }
 
+export interface AccessAnomaly {
+  code: string;
+  label: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface AccessNotificationItem {
+  id: string;
+  channel: string;
+  message: string;
+  sentAt: string;
+}
+
 export interface DoctorAccess {
   doctorName: string;
   title: string;
@@ -89,4 +102,8 @@ export interface DoctorAccess {
   daysRemaining: number;
   active: boolean;
   auditLog: AuditEntry[];
+  chainIntact?: boolean;
+  anchorIntact?: boolean | null;
+  notifications?: AccessNotificationItem[];
+  anomalies?: AccessAnomaly[];
 }

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy
 from app.core.security import current_user, require_role
-from app.db.models import AccessEvent, Consent, ConsentDocument, DoctorProfile, Document, User
+from app.db.models import AccessEvent, AccessNotification, Consent, ConsentDocument, DoctorProfile, Document, User
 from app.db.session import get_session
 from app.modules import audit
 from app.modules.doctors import normalize_phone
@@ -169,6 +169,10 @@ class AccessEventOut(BaseModel):
 
 class AccessLogOut(BaseModel):
     chain_intact: bool
+    anchor_intact: bool | None = None
+    latest_anchor: dict | None = None
+    notifications: list[dict] = []
+    anomalies: list[dict] = []
     events: list[AccessEventOut]
 
 
@@ -207,7 +211,54 @@ async def access_log(
                 on_behalf_of=e.on_behalf_of,
             )
         )
-    return AccessLogOut(chain_intact=audit.chain_is_intact(events), events=out)
+    anchor_ok, latest_anchor = await audit.verify_anchors(db, target.id, events)
+    notifs = (
+        await db.scalars(
+            select(AccessNotification)
+            .where(AccessNotification.patient_id == target.id)
+            .order_by(AccessNotification.sent_at.desc())
+            .limit(20)
+        )
+    ).all()
+    return AccessLogOut(
+        chain_intact=audit.chain_is_intact(events),
+        anchor_intact=anchor_ok,
+        latest_anchor={
+            "merkle_root": "0x" + latest_anchor.merkle_root.hex(),
+            "event_count": latest_anchor.event_count,
+            "tx_hash": latest_anchor.tx_hash,
+            "block": latest_anchor.block,
+            "anchored_at": policy.aware(latest_anchor.anchored_at).isoformat(),
+        }
+        if latest_anchor
+        else None,
+        notifications=[
+            {"id": str(n.id), "channel": n.channel, "message": n.message, "sent_at": policy.aware(n.sent_at).isoformat()}
+            for n in notifs
+        ],
+        anomalies=audit.detect_anomalies(events),
+        events=out,
+    )
+
+
+@router.post("/access-log/anchor", status_code=201)
+async def anchor_access_log(
+    patient_id: uuid.UUID | None = None,
+    user: User = Depends(require_role("patient")),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    """Anchor the Merkle root of the patient's audit chain on DocumentRegistry."""
+    target, _ = await policy.resolve_patient_target(db, user, patient_id, require_manage=False)
+    anchor = await audit.anchor_patient_audit(db, target.id)
+    if anchor is None:
+        raise HTTPException(422, "Nothing to anchor or chain is not configured")
+    return {
+        "merkle_root": "0x" + anchor.merkle_root.hex(),
+        "event_count": anchor.event_count,
+        "tx_hash": anchor.tx_hash,
+        "block": anchor.block,
+        "on_chain_anchored": True,
+    }
 
 
 class PatientOut(BaseModel):

@@ -143,6 +143,37 @@ class AccessEvent(Base):
     event_hash: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class AuditAnchor(Base):
+    """On-chain Merkle root checkpoint of a patient's access_events hash chain (B6, W4)."""
+
+    __tablename__ = "audit_anchors"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    merkle_root: Mapped[bytes] = mapped_column(LargeBinary)
+    event_count: Mapped[int] = mapped_column(Integer)
+    last_event_id: Mapped[int] = mapped_column(Integer)
+    network: Mapped[str] = mapped_column(String(32))
+    contract: Mapped[str] = mapped_column(String(42))
+    tx_hash: Mapped[str | None] = mapped_column(String(66))
+    block: Mapped[int | None] = mapped_column(Integer)
+    anchored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AccessNotification(Base):
+    """Patient-facing access receipt notification (email first, SMS later) when records are opened."""
+
+    __tablename__ = "access_notifications"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    event_id: Mapped[int] = mapped_column(Integer)
+    recipient_email: Mapped[str | None] = mapped_column(String(320))
+    channel: Mapped[str] = mapped_column(String(16), default="email")
+    message: Mapped[str] = mapped_column(String(300))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CareRelationship(Base):
     """Family / caregiver proxy access (view or manage) and guardian-managed dependants."""
 

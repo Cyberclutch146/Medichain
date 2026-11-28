@@ -1,4 +1,4 @@
-import type { AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, ForensicSignal, LabReport, LabResultItem, ReviewItem, TrustState } from '../types';
+import type { AccessAnomaly, AccessNotificationItem, AuditEntry, BiomarkerPoint, CryptographicReceipt, DoctorAccess, ForensicSignal, LabReport, LabResultItem, ReviewItem, TrustState } from '../types';
 import { clearStoredToken, consumeMagicLinkHash, getStoredToken, setStoredToken, type AuthRole } from './auth';
 import { formatDay, formatStamp } from './consent';
 import { sha256Hex } from './sha256';
@@ -298,10 +298,28 @@ export function toAuditLog(events: ApiEvent[], titles: Map<string, string>, pati
     }));
 }
 
-export function toDoctorAccess(consents: ApiConsent[], events: ApiEvent[], titles: Map<string, string>, patientId: string, now: Date): DoctorAccess {
+export function toDoctorAccess(
+  consents: ApiConsent[],
+  events: ApiEvent[],
+  titles: Map<string, string>,
+  patientId: string,
+  now: Date,
+  extras?: {
+    chain_intact?: boolean;
+    anchor_intact?: boolean | null;
+    notifications?: { id: string; channel: string; message: string; sent_at: string }[];
+    anomalies?: AccessAnomaly[];
+  }
+): DoctorAccess {
   const active = consents.filter((c) => c.status === 'active');
   const shown = active[0] ?? consents[0];
   const expiresAt = active.length ? active.map((c) => c.expires_at).sort().at(-1)! : null;
+  const notifications: AccessNotificationItem[] | undefined = extras?.notifications?.map((n) => ({
+    id: n.id,
+    channel: n.channel,
+    message: n.message,
+    sentAt: formatStamp(new Date(n.sent_at)),
+  }));
   return {
     doctorName: shown?.grantee_name ?? DEMO_DOCTOR.name,
     title: 'Consulting doctor',
@@ -311,6 +329,10 @@ export function toDoctorAccess(consents: ApiConsent[], events: ApiEvent[], title
     daysRemaining: expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / DAY_MS)) : 0,
     active: active.length > 0,
     auditLog: toAuditLog(events, titles, patientId),
+    ...(extras?.chain_intact !== undefined ? { chainIntact: extras.chain_intact } : {}),
+    ...(extras?.anchor_intact !== undefined ? { anchorIntact: extras.anchor_intact } : {}),
+    ...(notifications ? { notifications } : {}),
+    ...(extras?.anomalies ? { anomalies: extras.anomalies } : {}),
   };
 }
 
@@ -505,7 +527,13 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
   const series = await call<ApiSeries>(`/analytics/series?analyte=hba1c${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`);
   const significance = series.points.length >= 2 ? await fetchSignificance('hba1c', patientId, 'patient') : null;
   const consents = await call<ApiConsent[]>('/consents');
-  const log = await call<{ events: ApiEvent[] }>(`/access-log?limit=50${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`); // last, so it includes the reads above
+  const log = await call<{
+    chain_intact: boolean;
+    anchor_intact: boolean | null;
+    notifications: { id: string; channel: string; message: string; sent_at: string }[];
+    anomalies: AccessAnomaly[];
+    events: ApiEvent[];
+  }>(`/access-log?limit=50${patientId ? `&patient_id=${encodeURIComponent(patientId)}` : ''}`); // last, so it includes the reads above
   return {
     patientId: profile.user_id,
     name: profile.full_name ?? me.full_name ?? '',
@@ -515,7 +543,7 @@ export async function loadRecord(now = new Date(), patientId?: string | null): P
     trajectory: toTrajectory(series, titles, labs),
     significance,
     consents,
-    access: toDoctorAccess(consents, log.events, titles, profile.user_id, now),
+    access: toDoctorAccess(consents, log.events, titles, profile.user_id, now, log),
   };
 }
 

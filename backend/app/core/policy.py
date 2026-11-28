@@ -114,6 +114,21 @@ async def readable_document(db: AsyncSession, actor: User, document_id: uuid.UUI
         raise HTTPException(404, NOT_FOUND)
     allowed, consent_id = await can_read(db, actor, document)
     if not allowed:
+        if await is_verified_doctor(db, actor):
+            prior = await db.scalar(
+                select(Consent.id).where(Consent.patient_id == document.patient_id, Consent.grantee_id == actor.id).limit(1)
+            )
+            if prior is not None:
+                from app.modules import audit
+
+                await audit.record(
+                    db,
+                    actor_id=actor.id,
+                    patient_id=document.patient_id,
+                    document_id=document.id,
+                    action="access_denied_expired",
+                )
+                await db.commit()
         raise HTTPException(404, NOT_FOUND)
     return document, consent_id
 
