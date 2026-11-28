@@ -30,7 +30,7 @@
 | [03-Tech-Spec.md](./foundation/03-Tech-Spec.md) | How does the system work technically? | v1.1 |
 | [04-Implementation-Plans.md](./foundation/04-Implementation-Plans.md) | In what order do we build it? | v1.1 |
 | [05-Core-Features-Plan.md](./foundation/05-Core-Features-Plan.md) | What turns the demo into a product: real user database, then the four differentiating features | Proposal (28 Nov 2026) |
-| [06-Blockchain-Implementation-Plan.md](./foundation/06-Blockchain-Implementation-Plan.md) | Contract v2 on a local Hardhat chain, an RPC-frugal chain client, Merkle-batched anchoring with a worker, session caching | Proposal (28 Nov 2026) |
+| [06-Blockchain-Implementation-Plan.md](./foundation/06-Blockchain-Implementation-Plan.md) | Contract v2 on a local Hardhat chain, an RPC-frugal chain client, Merkle-batched anchoring with a worker, session caching | Phases 1–2 built; the rest proposal (28 Nov 2026) |
 | [pros-and-cons.md](./foundation/pros-and-cons.md) | What is weak or missing in the plan? | Living critique |
 | [PRODUCT.md](../PRODUCT.md) | Product brief for design tooling (Impeccable schema) | Living |
 | [DESIGN.md](../DESIGN.md) | **Source of truth** for tokens, typography, gates | v1.4 |
@@ -86,6 +86,8 @@
 
 | Date | Change |
 |:---|:---|
+| 28 Nov 2026 | Plan 06 phase 2: budgeted chain client, local Hardhat chain in `med`, separate owner and relayer keys, CI workflow |
+| 28 Nov 2026 | Plan 06 phase 1: Hardhat 3 project in `contracts/`, DocumentRegistry v2; backend README, CONTEXT, Tech Spec §9.2, README and AGENTS.md updated |
 | 28 Nov 2026 | Added `foundation/06-Blockchain-Implementation-Plan.md`: Hardhat, contract v2, RPC budget, Merkle batching |
 | 28 Nov 2026 | Added `foundation/05-Core-Features-Plan.md`: user-database foundation and differentiating features |
 | 28 Nov 2026 | Added `CONTEXT.md`, a one-read project context snapshot |

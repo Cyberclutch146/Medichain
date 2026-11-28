@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "chain",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "contracts", "run", "node"],
+      "port": 8545
     }
   ]
 }

@@ -64,7 +64,8 @@ async def _out(db: AsyncSession, document: Document, *, read_chain: bool) -> Ver
     chain = chainlib.get_chain() if read_chain else None
     if chain is not None:
         try:
-            ok, registrar, ts = await run_in_threadpool(chain.verify, c)
+            # A page is waiting: with the RPC budget used up, skip the live read instead of queueing.
+            ok, registrar, ts = await run_in_threadpool(chain.verify, c, wait=False)
             on_chain = OnChain(registered=ok, registrar=registrar if ok else None, timestamp=ts if ok else None)
         except Exception:
             log.warning("chain read failed for document %s", document.id)

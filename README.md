@@ -23,7 +23,7 @@
 | AI/ML expansion plans (8 docs) | ✅ Proposed | [`docs/ai-ml/`](./docs/ai-ml/00-AI-ML-Strategy-and-Roadmap.md) |
 | Design research, system, motion & AI UX plans (6 docs) | ✅ Plans 05 and 06 implemented; 01–04 proposed | [`docs/design/`](./docs/design/01-UI-Design-Systems-Research.md) |
 | FastAPI backend: auth, users, encrypted documents, consent, hash-chained audit log, chain registration | ✅ Nine slices (incl. rule-based extraction of text PDFs, series, compare, RCV significance, the doctor summary and a rules-only assistant), 94 tests (SQLite in tests; Supabase Postgres in production); local demo with seed data; OCR, LLM features and workers still planned | [`backend/`](./backend/README.md) |
-| `DocumentRegistry.sol` + relayer | ✅ Contract, relayer and verification route, tested on an in-process EVM; not yet deployed to Amoy | [`contracts/`](./contracts/DocumentRegistry.sol) |
+| `DocumentRegistry.sol` + relayer | ✅ Contract (v2, Hardhat tests), relayer and verification route; batched anchoring not built; not yet deployed to Amoy | [`contracts/`](./contracts/src/DocumentRegistry.sol) |
 | AI coding agent rules | ✅ | [`AGENTS.md`](./AGENTS.md) |
 
 **New here?** Read the [documentation map](./docs/README.md) for the recommended reading order. **Want to see it running?**

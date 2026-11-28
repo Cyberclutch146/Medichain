@@ -1,0 +1,38 @@
+# Contract and backend tests, including the ones that need a real Hardhat node. Frontend not covered yet.
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts-and-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Contract tests, type check and artifact freshness
+        working-directory: contracts
+        run: npm ci && npm test
+
+      - name: Backend tests against a local Hardhat node
+        env:
+          REQUIRE_HARDHAT: "1" # a node that failed to start fails the run instead of skipping its tests
+        run: |
+          (cd contracts && npm run node > "$RUNNER_TEMP/hardhat-node.log" 2>&1 &)
+          for _ in $(seq 60); do
+            curl -sf -H 'content-type: application/json' --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' http://127.0.0.1:8545 && break
+            sleep 1
+          done
+          cd backend && uv run pytest

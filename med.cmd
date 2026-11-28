@@ -6,10 +6,12 @@
 This one file is both a Windows batch file and a Python script: cmd runs the line above, which
 hands this same file to Python with -x (skip the first line). Elsewhere run `python med.cmd`.
 
-Frees ports 3000/8000 (stopping whatever is left over there), checks the tools, writes a local-only
-backend/.env if there is none, installs what is missing, migrates the database, starts the API with
-its in-process blockchain, seeds the synthetic demo, starts the frontend, and streams every log into
-this terminal. Ctrl+C stops everything. Synthetic data only; not for a shared or deployed environment.
+Frees ports 3000/8000/8545 (stopping whatever is left over there), checks the tools, writes a
+local-only backend/.env if there is none, installs what is missing, starts a local Hardhat chain with
+the registry on it (or, on a Node too old for Hardhat, uses a chain inside the API), migrates the
+database, starts the API, seeds the synthetic demo, starts the frontend, and streams every log into
+this terminal. Chain settings of your own in backend/.env are left alone. Ctrl+C stops everything.
+Synthetic data only; not for a shared or deployed environment.
 """
 
 import base64
@@ -28,9 +30,12 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-BACKEND, FRONTEND = ROOT / "backend", ROOT / "frontend"
+BACKEND, FRONTEND, CONTRACTS = ROOT / "backend", ROOT / "frontend", ROOT / "contracts"
 NEXT_BIN = FRONTEND / "node_modules" / "next" / "dist" / "bin" / "next"
-API_PORT, WEB_PORT = 8000, 3000
+HARDHAT_BIN = CONTRACTS / "node_modules" / "hardhat" / "dist" / "src" / "cli.js"
+API_PORT, WEB_PORT, CHAIN_PORT = 8000, 3000, 8545
+CHAIN_URL = f"http://127.0.0.1:{CHAIN_PORT}"
+HARDHAT_MIN_NODE = (22, 13, 0)  # also in contracts/package.json "engines"
 API, WEB = f"http://localhost:{API_PORT}", f"http://localhost:{WEB_PORT}"
 WINDOWS = os.name == "nt"
 
@@ -90,7 +95,7 @@ def banner() -> None:
     for line in HELIX:
         print("  " + paint(line, "green"))
     print("  " + paint("Provably unaltered health records  -  local demo, synthetic data only", "dim"))
-    print("  " + paint("API + in-process blockchain + Next.js, in one terminal. Ctrl+C stops it all.", "dim"))
+    print("  " + paint("Local blockchain + API + Next.js, in one terminal. Ctrl+C stops it all.", "dim"))
 
 
 # ---- processes ---------------------------------------------------------------------------------
@@ -106,7 +111,7 @@ def exe(name: str) -> str:
 def _pump(proc: subprocess.Popen, tag: str, colour: str) -> None:
     for raw in iter(proc.stdout.readline, b""):
         line = raw.decode("utf-8", "replace").rstrip()
-        if line:
+        if line and "Mined empty block" not in line:  # piped, Hardhat prints one every 2 s
             say(tag, colour, line)
 
 
@@ -214,6 +219,17 @@ def free_port(port: int, what: str) -> None:
     say("ports", "blue", f"{port} free for the {what}")
 
 
+def wait_for_port(port: int, proc: subprocess.Popen, tag: str, seconds: int) -> None:
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            fail(f"{tag} exited before it was ready (exit {proc.returncode}). The lines above say why.")
+        if not port_free(port):
+            return
+        time.sleep(0.5)
+    fail(f"{tag} did not open port {port} within {seconds} s.")
+
+
 def api_json(path: str, body: dict | None = None, token: str | None = None):
     req = urllib.request.Request(API + "/api/v1" + path, data=json.dumps(body).encode() if body is not None else None, method="POST" if body is not None else "GET")
     req.add_header("Content-Type", "application/json")
@@ -225,8 +241,27 @@ def api_json(path: str, body: dict | None = None, token: str | None = None):
 
 # ---- setup -------------------------------------------------------------------------------------
 
-def dotenv_keys(path: Path) -> set[str]:
-    return {line.split("=", 1)[0].strip() for line in path.read_text(encoding="utf-8").splitlines() if "=" in line and not line.lstrip().startswith("#")}
+def dotenv_values(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
+    pairs = (line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines() if "=" in line and not line.lstrip().startswith("#"))
+    return {key.strip(): value.strip().strip("\"'") for key, value in pairs}
+
+
+def write_dotenv(path: Path, values: dict[str, str]) -> None:
+    """Set these keys and keep every other line. Replaced in one step: the file also holds MASTER_KEK,
+    and a half-written copy would lose the key to every stored report."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    missing = dict(values)
+    for i, line in enumerate(lines):
+        key = line.split("=", 1)[0].strip()
+        if "=" in line and key in values:
+            lines[i] = f"{key}={values[key]}"
+            missing.pop(key, None)
+    lines += [f"{key}={value}" for key, value in missing.items()]
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(temp, path)
 
 
 def backend_env() -> dict:
@@ -245,7 +280,7 @@ def backend_env() -> dict:
             encoding="utf-8",
         )
         say("env", "magenta", f"wrote {env_file.relative_to(ROOT)} with fresh local-only keys")
-    keys = dotenv_keys(env_file)
+    keys = set(dotenv_values(env_file))
     missing = [k for k in ("SUPABASE_JWT_SECRET", "MASTER_KEK") if k not in keys and k not in os.environ]
     if missing:
         fail(f"backend/.env has no {', '.join(missing)}. Add them (see backend/.env.example) or delete the file and run med again.")
@@ -257,6 +292,46 @@ def backend_env() -> dict:
     return env
 
 
+def node_version(node: str) -> tuple[int, ...]:
+    out = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip().lstrip("v")
+    return tuple(int(part) for part in out.split("-")[0].split("."))
+
+
+def start_local_chain(uv: str, node: str, npm: str, env: dict) -> None:
+    """Start a Hardhat node, put the registry on it and point the API at it. Your own chain settings
+    are left alone (CHAIN_RPC_URL=memory set in the shell keeps the in-process chain)."""
+    env_file = BACKEND / ".env"
+    saved = dotenv_values(env_file)
+    rpc = os.environ.get("CHAIN_RPC_URL") or saved.get("CHAIN_RPC_URL", "")
+    if os.environ.get("CHAIN_RPC_URL") == "memory" or rpc not in ("", "memory", CHAIN_URL):
+        say("chain", "green", "using the CHAIN_RPC_URL you set; not starting a local node")
+        return
+    if node_version(node) < HARDHAT_MIN_NODE:
+        env["CHAIN_RPC_URL"] = "memory"
+        needed = ".".join(map(str, HARDHAT_MIN_NODE))
+        say("chain", "yellow", f"Hardhat needs Node {needed} or later; using the chain inside the API instead")
+        return
+
+    free_port(CHAIN_PORT, "local blockchain")
+    if not HARDHAT_BIN.exists():
+        run("chain", "green", [npm, "ci"], CONTRACTS)
+    chain = start("chain", "green", [node, str(HARDHAT_BIN), "node", "--network", "localPolygon"], CONTRACTS, {**os.environ})
+    wait_for_port(CHAIN_PORT, chain, "The local blockchain", 90)
+
+    deployed = subprocess.run([uv, "run", "python", "scripts/deploy_contract.py", "--local"], cwd=BACKEND, capture_output=True, text=True)
+    if deployed.returncode != 0:
+        for line in deployed.stderr.splitlines():
+            say("chain", "red", line)
+        fail("Deploying the registry to the local node failed. The lines above say why.")
+    settings = dict(line.split("=", 1) for line in deployed.stdout.splitlines() if "=" in line)
+    env.update(settings)
+    if saved.get("RELAYER_PRIVATE_KEY") in (None, "", settings["RELAYER_PRIVATE_KEY"]):
+        write_dotenv(env_file, settings)
+    else:
+        say("chain", "yellow", "backend/.env has your own RELAYER_PRIVATE_KEY, so it is left unchanged")
+    say("chain", "green", f"registry     {settings['REGISTRY_ADDRESS']}  on {CHAIN_URL} (chain {settings['CHAIN_ID']})")
+
+
 def show_chain(token: str) -> None:
     """Proves the chain is live: a real receipt read back from the registry contract."""
     docs = api_json("/documents", token=token)
@@ -266,12 +341,14 @@ def show_chain(token: str) -> None:
         return
     v = api_json(f"/documents/{sealed[0]['id']}/verification", token=token)
     reg, on_chain = v["registration"], v["on_chain"] or {}
-    say("chain", "green", f"network      {reg['network']}  (an EVM inside the API process; reset on restart, then replayed)")
+    where = "an EVM inside the API process" if reg["network"] == "local-evm" else "the node started above"
+    say("chain", "green", f"network      {reg['network']}  ({where}; reset on restart, then restored)")
     say("chain", "green", f"registry     {reg['contract']}")
     say("chain", "green", f"report       {sealed[0]['title']}  ->  block {reg['block']}")
     say("chain", "green", f"commitment   {v['commitment'][:18]}...{v['commitment'][-8:]}")
     say("chain", "green", f"tx           {(reg['tx_hash'] or '-')[:18]}...")
-    say("chain", "green", f"on chain     {'registered' if on_chain.get('registered') else 'NOT FOUND'}  ({len(sealed)} of {len(docs)} reports sealed)")
+    state = "not read" if not on_chain else "registered" if on_chain["registered"] else "NOT FOUND"
+    say("chain", "green", f"on chain     {state}  ({len(sealed)} of {len(docs)} reports sealed)")
 
 
 def ready_box() -> None:
@@ -296,7 +373,7 @@ def ready_box() -> None:
 
 def main() -> None:
     banner()
-    total = 8
+    total = 9
     uv, node, npm = exe("uv"), exe("node"), exe("npm")
 
     step(1, total, "Checking tools")
@@ -318,19 +395,22 @@ def main() -> None:
     else:  # a missing or half-finished install
         run("web", "magenta", [npm, "install"], FRONTEND)
 
-    step(5, total, "Migrating the database")
+    step(5, total, "Starting the local blockchain")
+    start_local_chain(uv, node, npm, env)
+
+    step(6, total, "Migrating the database")
     run("db", "yellow", [uv, "run", "alembic", "upgrade", "head"], BACKEND, env)
 
-    step(6, total, "Starting the API and the local blockchain")
+    step(7, total, "Starting the API")
     api = start("api", "cyan", [uv, "run", "uvicorn", "app.main:app", "--port", str(API_PORT), "--use-colors"], BACKEND, env)
     wait_for(f"{API}/docs", api, "The API", 120)
     say("api", "cyan", paint(f"ready at {API}", "bold"))
 
-    step(7, total, "Seeding the demo and checking the chain")
+    step(8, total, "Seeding the demo and checking the chain")
     run("seed", "yellow", [uv, "run", "python", "scripts/seed_demo.py", API], BACKEND, env)
     show_chain(api_json("/dev/token", {"as": "patient"})["access_token"])
 
-    step(8, total, "Starting the frontend")
+    step(9, total, "Starting the frontend")
     web_env = {**os.environ, "NEXT_PUBLIC_API_URL": os.environ.get("NEXT_PUBLIC_API_URL", f"{API}/api/v1"), "FORCE_COLOR": "1"}
     # The repo's own Next, by path: `npm run dev` would fall back to any `next` in a parent folder.
     web = start("web", "magenta", [node, str(NEXT_BIN), "dev", "--port", str(WEB_PORT)], FRONTEND, web_env)
