@@ -81,7 +81,7 @@ flowchart LR
 
 | Area | Routes | Who |
 |:---|:---|:---|
-| Auth | `POST /auth/session/exchange`, `GET`/`PATCH /me` (name only), `POST /auth/phone/send`, `/auth/phone/verify`, `/auth/phone/link` | Any signed-in user; role, id and phone are never editable through `PATCH /me`. `link` attaches a phone to a signed-in account once its SMS code checks out (409 if another live account holds it) |
+| Auth | `POST /auth/session/exchange`, `GET`/`PATCH /me` (name only), `POST /auth/phone/send`, `/auth/phone/verify`, `/auth/phone/link` | Any signed-in user; role, id and phone are never editable through `PATCH /me`. `link` attaches a phone to a signed-in account once its SMS code checks out (409 if another live account holds it). At most 5 codes per number per hour and 5 guesses per code, each guess counted in one `UPDATE` before the compare; a code works once |
 | Documents | `POST`/`GET /documents`, `GET /documents/{id}`, `GET /documents/{id}/file` | Uploading and listing: the patient. Metadata and file: the owner, or a doctor with consent |
 | Extraction | `GET /documents/{id}/extraction`, `PATCH /observations/{id}` | Read: owner or consented doctor. Correct: owner, in the expected unit, with a plausible value |
 | Chain | `POST /documents/{id}/confirm`, `GET /documents/{id}/verification` | Confirm: owner. Verification (salt, commitment, transaction, live contract read): owner or consented doctor |

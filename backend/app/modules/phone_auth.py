@@ -14,7 +14,7 @@ import httpx
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import policy
@@ -30,6 +30,7 @@ _TWILIO_PHONE_NS = uuid.UUID("9c8a4b21-4e7d-48c2-9f12-2d8a6c4e1b09")
 _E164_RE = re.compile(r"^\+\d{8,15}$")
 OTP_TTL_SECONDS = 600
 MAX_ATTEMPTS = 5
+MAX_SENDS_PER_HOUR = 5  # each send is a paid SMS: caps toll fraud and code-guessing by re-sending
 SESSION_TTL_SECONDS = 7 * 24 * 3600
 
 
@@ -167,7 +168,19 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
     if not secret or not _twilio_auth_pairs(settings):
         raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
 
+    now = policy.now()
+    # A challenge row per send (expires_at = sent + TTL), so the last hour's sends can be counted.
+    recent = await db.scalar(
+        select(func.count())
+        .select_from(PhoneOtpChallenge)
+        .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.expires_at > now + timedelta(seconds=OTP_TTL_SECONDS - 3600))
+    )
+    if recent >= MAX_SENDS_PER_HOUR:
+        raise HTTPException(429, "Too many codes sent to this number. Try again in an hour.")
+
     if settings.twilio_verify_service_sid:
+        # Twilio Verify keeps the code; this row only counts the send.
+        db.add(PhoneOtpChallenge(phone=phone, otp_hash="twilio-verify", attempts=0, expires_at=now + timedelta(seconds=OTP_TTL_SECONDS), consumed_at=now))
         await _call_with_auth_fallback(
             settings,
             lambda *, auth_user, auth_secret: _post_twilio_verify_start(
@@ -177,13 +190,13 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
                 to_number=phone,
             ),
         )
+        await db.commit()
         return PhoneSendOut(sent=True, phone=phone, expires_in_seconds=OTP_TTL_SECONDS)
 
     if not (settings.twilio_account_sid and settings.twilio_from_number):
         raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
 
     otp = f"{secrets.randbelow(900000) + 100000}"
-    now = policy.now()
     await db.execute(
         update(PhoneOtpChallenge)
         .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.consumed_at.is_(None))
@@ -244,16 +257,23 @@ async def check_code(db: AsyncSession, phone: str, code: str) -> None:
     now = policy.now()
     if challenge is None or policy.aware(challenge.expires_at) <= now:
         raise HTTPException(401, "Incorrect or expired SMS verification code. Request a new code.")
-    if challenge.attempts >= MAX_ATTEMPTS:
+    # Count this guess in one statement before comparing: read-then-write let parallel guesses
+    # all see "0 attempts" and skip the limit.
+    live = (PhoneOtpChallenge.id == challenge.id, PhoneOtpChallenge.consumed_at.is_(None))
+    counted = await db.execute(
+        update(PhoneOtpChallenge).where(*live, PhoneOtpChallenge.attempts < MAX_ATTEMPTS).values(attempts=PhoneOtpChallenge.attempts + 1)
+    )
+    await db.commit()
+    if counted.rowcount != 1:
         raise HTTPException(429, "Too many incorrect OTP attempts. Please request a new SMS code.")
 
     expected_hash = _otp_hash(phone_otp_signing_secret(settings), phone, code)
     if not hmac.compare_digest(challenge.otp_hash, expected_hash):
-        challenge.attempts += 1
-        await db.commit()
         raise HTTPException(401, "Incorrect SMS verification code.")
 
-    challenge.consumed_at = now
+    used = await db.execute(update(PhoneOtpChallenge).where(*live).values(consumed_at=now))
+    if used.rowcount != 1:  # a parallel request used it first
+        raise HTTPException(401, "Incorrect or expired SMS verification code. Request a new code.")
 
 
 def _valid_input(raw_phone: str, raw_code: str) -> tuple[str, str]:

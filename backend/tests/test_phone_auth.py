@@ -153,3 +153,57 @@ async def test_twilio_verify_service_send_and_check_flow(client, monkeypatch):
         for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SERVICE_SID", "PHONE_OTP_SECRET"):
             monkeypatch.delenv(k, raising=False)
         get_settings.cache_clear()
+
+
+@pytest.fixture
+def twilio_messages(monkeypatch):
+    """Messages-API mode with a fake sender; yields the list of SMS bodies sent."""
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC_TEST_SID")
+    monkeypatch.setenv("TWILIO_API_KEY_SID", "SK_TEST_KEY")
+    monkeypatch.setenv("TWILIO_API_KEY_SECRET", "test_api_key_secret")
+    monkeypatch.setenv("TWILIO_FROM_NUMBER", "+17372212163")
+    monkeypatch.setenv("PHONE_OTP_SECRET", "test-phone-otp-hmac-and-jwt-secret-key-32")
+    get_settings.cache_clear()
+    sent: list[str] = []
+
+    async def fake_send(*, body: str, **_) -> None:
+        sent.append(body)
+
+    monkeypatch.setattr(phone_auth, "_post_twilio_message", fake_send)
+    yield sent
+    get_settings.cache_clear()
+
+
+def _code(body: str) -> str:
+    return re.search(r"\b(\d{6})\b", body).group(1)
+
+
+async def test_only_five_guesses_count(client, twilio_messages):
+    # The count is one UPDATE ... WHERE attempts < 5, so parallel guesses can't skip it. The test
+    # database is one shared in-memory connection, where parallel requests can't be isolated, so
+    # this checks the limit in sequence.
+    phone = "+919811177777"
+    await client.post("/api/v1/auth/phone/send", json={"phone": phone})
+    code = _code(twilio_messages[-1])
+    wrong = "000000" if code != "000000" else "111111"
+    replies = [await client.post("/api/v1/auth/phone/verify", json={"phone": phone, "code": wrong}) for _ in range(10)]
+    statuses = [r.status_code for r in replies]
+    assert statuses == [401] * 5 + [429] * 5
+    # The right code no longer helps once the guesses are used up.
+    assert (await client.post("/api/v1/auth/phone/verify", json={"phone": phone, "code": code})).status_code == 429
+
+
+async def test_a_code_works_once(client, twilio_messages):
+    phone = "+919811188888"
+    await client.post("/api/v1/auth/phone/send", json={"phone": phone})
+    code = _code(twilio_messages[-1])
+    assert (await client.post("/api/v1/auth/phone/verify", json={"phone": phone, "code": code})).status_code == 200
+    assert (await client.post("/api/v1/auth/phone/verify", json={"phone": phone, "code": code})).status_code == 401
+
+
+async def test_texts_to_one_number_are_capped_per_hour(client, twilio_messages):
+    phone = "+919811199999"
+    for _ in range(phone_auth.MAX_SENDS_PER_HOUR):
+        assert (await client.post("/api/v1/auth/phone/send", json={"phone": phone})).status_code == 200
+    assert (await client.post("/api/v1/auth/phone/send", json={"phone": phone})).status_code == 429
+    assert len(twilio_messages) == phone_auth.MAX_SENDS_PER_HOUR
