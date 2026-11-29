@@ -290,38 +290,27 @@ async def export_me(user: User = Depends(require_role("patient")), db: AsyncSess
     )
 
 
-@router.delete("/me", status_code=204)
-async def delete_me(user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> Response:
-    """Crypto-shred the user by destroying their per-patient KEK and wiping PII while keeping
-    ID-only audit chain rows intact."""
-    # A dependant (a profile with no login of its own) that only this user manages would be left
-    # with nobody able to open or delete it. Refuse, rather than silently delete a child's records.
-    managed = (
-        await db.scalars(
-            select(CareRelationship.patient_id).where(
-                CareRelationship.caregiver_id == user.id,
-                CareRelationship.scope == "manage",
-                CareRelationship.revoked_at.is_(None),
-                CareRelationship.accepted_at.is_not(None),
-            )
-        )
-    ).all()
+async def sole_managed_dependants(db: AsyncSession, manager_id: uuid.UUID) -> set[uuid.UUID]:
+    """No-login profiles that only `manager_id` manages. Losing that link would leave their records
+    stored with nobody able to open or delete them."""
+    live = (CareRelationship.scope == "manage", CareRelationship.revoked_at.is_(None), CareRelationship.accepted_at.is_not(None))
+    managed = (await db.scalars(select(CareRelationship.patient_id).where(CareRelationship.caregiver_id == manager_id, *live))).all()
+    sole: set[uuid.UUID] = set()
     for dep_id in managed:
         dep = await db.get(User, dep_id)
         if dep is None or dep.has_login or dep.deleted_at is not None:
             continue
         other = await db.scalar(
-            select(CareRelationship.id).where(
-                CareRelationship.patient_id == dep_id,
-                CareRelationship.caregiver_id != user.id,
-                CareRelationship.scope == "manage",
-                CareRelationship.revoked_at.is_(None),
-                CareRelationship.accepted_at.is_not(None),
-            )
+            select(CareRelationship.id).where(CareRelationship.patient_id == dep_id, CareRelationship.caregiver_id != manager_id, *live)
         )
         if other is None:
-            raise HTTPException(409, "Delete or hand over the profiles you manage for others before deleting your account")
+            sole.add(dep_id)
+    return sole
 
+
+async def shred_account(db: AsyncSession, user: User) -> list[str]:
+    """Crypto-shred a person: destroy their key, delete their rows and wipe PII, keeping the ID-only
+    audit chain. The caller logs, commits, and only then deletes the returned storage keys."""
     docs = (await db.scalars(select(Document).where(Document.patient_id == user.id))).all()
     doc_ids = [d.id for d in docs]
     storage_keys = [d.storage_key for d in docs]
@@ -364,6 +353,18 @@ async def delete_me(user: User = Depends(current_user), db: AsyncSession = Depen
     user.phone = None
     user.has_login = False
     user.deleted_at = datetime.now(UTC)
+    return storage_keys
+
+
+@router.delete("/me", status_code=204)
+async def delete_me(user: User = Depends(current_user), db: AsyncSession = Depends(get_session)) -> Response:
+    """Crypto-shred the user by destroying their per-patient KEK and wiping PII while keeping
+    ID-only audit chain rows intact."""
+    # Refuse, rather than silently delete a child's records along with the parent's.
+    if await sole_managed_dependants(db, user.id):
+        raise HTTPException(409, "Delete the profiles only you manage before deleting your account")
+
+    storage_keys = await shred_account(db, user)
     await audit.record(db, actor_id=user.id, patient_id=user.id, action="account_delete")
     await db.commit()
 

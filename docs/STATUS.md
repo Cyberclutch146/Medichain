@@ -1,6 +1,7 @@
 # MediChain: where the project stands
 
 > **As of 28 Nov 2026** (`master` at `a3a83e4`). Written in plain English for anyone, technical or not.
+> The AI parts were rechecked against the code on 29 Nov 2026; other rows may lag behind it.
 > The technical details are in [TECHNICAL.md](./TECHNICAL.md); the plans and the reasons behind them are in [ROADMAP.md](./ROADMAP.md).
 
 ---
@@ -9,7 +10,7 @@
 
 MediChain is a safe online folder for medical test reports. It reads the numbers out of each report, shows how they change over time, and lets a patient share chosen reports with a doctor for a set number of days, with a record of every time anyone looks. A small blockchain program acts as a public notary: it proves a report hasn't been changed since it was sealed, without putting any medical information online.
 
-**Where it is today:** the whole journey works end to end **as a demo on one computer**, with made-up ("synthetic") patients. It is **not ready for real patients**: there is no real sign-in, nothing is hosted online, and the AI features are planned but not built.
+**Where it is today:** the whole journey works end to end **as a demo on one computer**, with made-up ("synthetic") patients. It is **not ready for real patients**: there is no real sign-in, nothing is hosted online, and the AI features that exist are switched off by default and not yet safety-tested.
 
 ---
 
@@ -17,14 +18,14 @@ MediChain is a safe online folder for medical test reports. It reads the numbers
 
 | Part | Status | What it means in plain words |
 |:---|:---|:---|
-| **Website front page** | ✅ Built | Explains the product. Its "tamper test" really fingerprints a sample report in your browser, so you can see one changed character break the match. |
+| **Website front page** | ✅ Built | Explains the product: the folder-to-record story, how sealing works, the doctor's one-page brief, and what the ledger can and cannot see. |
 | **Patient dashboard** | ✅ Built | Upload a report, check the numbers, seal it, see the HbA1c (blood sugar) trend, share with a doctor, stop sharing, and read who looked. |
 | **Checking the numbers** | ✅ Built | The app reads values from the report. Anything odd (a wrong unit, an impossible number) is marked for the patient to fix. Fixes keep the old value on record. A report can't be sealed until everything marked is checked. |
 | **Doctor's view** | ✅ Built | A doctor sees only patients who shared with them, and only what was shared. A one-page summary shows each test's latest value, the one before, the change, and whether the lab flagged it. Every number opens the original report at the right page. |
 | **Locked storage** | ✅ Built | Each report is locked with its own key before it is stored. |
 | **Sharing** | ✅ Built | Share all reports or chosen ones, for up to 90 days. Stopping is immediate. |
 | **Visitor log** | ✅ Built | Every look at a record is written to a log that is chained together, so a deleted or edited entry would be noticed. The patient sees it in plain words. |
-| **"Ask about your results"** | ✅ Built (simple) | Patients can ask questions like "What was my last HbA1c?" or "What changed since March?". Answers come from their own checked numbers, with a link to the source. It refuses questions about diagnosis or medicine doses, and points to emergency care when a question sounds urgent. It uses fixed rules, **not AI**. |
+| **"Ask about your results"** | ✅ Built (simple) | Patients can ask questions like "What was my last HbA1c?" or "What changed since March?". Answers come from their own checked numbers, with a link to the source. It refuses questions about diagnosis or medicine doses, and points to emergency care when a question sounds urgent. By default it uses fixed rules, **not AI**. An optional AI answer mode exists (see "AI features" below). |
 | **"Is this change real?"** | ✅ Built in the server only | The server can say whether a change between two results is bigger than normal day-to-day variation. **No screen shows it yet**, and it uses sample numbers that still need checking. |
 | **Blockchain notary** | ✅ Built on a practice chain | Sealing a report records its scrambled fingerprint on a local practice blockchain. The program on the blockchain (the "contract") was upgraded to version 2 on 28 Nov 2026, so it can later seal many reports in one go. **It isn't on a public network yet.** |
 | **Saving on blockchain calls** | ✅ Built | Services that connect apps to a blockchain limit how many requests they accept. The server now counts its requests, stays under a limit and skips repeat lookups. |
@@ -72,9 +73,11 @@ MediChain is a safe online folder for medical test reports. It reads the numbers
 | **Proof receipts** | Each report's receipt shows its place in the batch, checkable offline |
 | **A public network** | Move from the practice chain to Polygon's free public test network (Amoy), then a real one |
 
-### AI features (planned, none built)
+### AI features
 
-The AI features come last, because each needs safety tests first:
+**Built but switched off by default:** reading scans through an outside service, an AI check that an upload is a medical document, and AI answers in "Ask about your results". By default none of them may receive patient files. Turning one on and approving its provider **sends patient files to that company**. None has the safety test set our rules require, so they are not ready for real patients.
+
+**The plan,** where each needs safety tests first (some basic versions may already exist in code):
 
 - reading scans and phone photos;
 - more test types, with standard medical codes;

@@ -20,6 +20,7 @@ from app.db.models import ChainRegistration, Document, Institution, InstitutionM
 from app.db.session import get_session
 from app.modules import audit, extraction
 from app.core.security import normalize_phone
+from app.modules.doctors import phone_variants
 from app.modules.documents import DocumentOut, _sniff, doc_out
 
 router = APIRouter(prefix="/issuer", tags=["issuer"])
@@ -62,7 +63,7 @@ async def issue_signed_document(
     patient: User | None = None
     if patient_phone:
         norm = normalize_phone(patient_phone)
-        patient = await db.scalar(select(User).where(User.phone == norm, User.deleted_at.is_(None)))
+        patient = await db.scalar(select(User).where(User.phone.in_(phone_variants(norm)), User.deleted_at.is_(None)))
     elif abha_number:
         # Patients type their own ABHA number and nothing checks it yet, so anyone could claim
         # someone else's and receive their reports. Off until ABHA verification is built.

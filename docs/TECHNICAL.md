@@ -80,19 +80,21 @@ flowchart LR
 
 | Area | Routes | Who |
 |:---|:---|:---|
-| Auth | `POST /auth/session/exchange`, `GET`/`PATCH /me` (name only), `POST /auth/phone/send`, `/auth/phone/verify`, `/auth/phone/link` | Any signed-in user; role, id and phone are never editable through `PATCH /me`. `link` attaches a phone to a signed-in account once its SMS code checks out (409 if another live account holds it). At most 5 codes per number per hour and 5 guesses per code, each guess counted in one `UPDATE` before the compare; a code works once |
-| Account | `GET /me/export`, `DELETE /me` | The user. Export streams a zip of decrypted files and confirmed values. Delete destroys the user's key, documents, values, consents, profiles, memberships and access receipts (they hold the email and report titles), keeping only id-only audit rows; it is refused (409) while the user is the only manager of a dependant |
+| Auth | `POST /auth/session/exchange`, `GET`/`PATCH /me` (name only), `POST /auth/phone/send`, `/auth/phone/verify`, `/auth/phone/link` | Any signed-in user; role, id and phone are never editable through `PATCH /me`. `link` attaches a phone to a signed-in account once its SMS code checks out (409 if another live account holds it). At most 5 codes per number per hour, 200 across all numbers (it caps the SMS bill; both are counted before Twilio is called, so parallel requests can't pass them) and 5 guesses per code, each guess counted in one `UPDATE` before the compare; a code works once. Phone sign-in needs `PHONE_OTP_SECRET` |
+| Account | `GET /me/export`, `DELETE /me` | The user. Export streams a zip of decrypted files and confirmed values. Delete destroys the user's key, documents, values, consents, profiles, memberships and access receipts (they hold the email and report titles), keeping only id-only audit rows; it is refused (409) while the user is the only manager of a dependant (a profile with no login) |
+| Dependants | `DELETE /care/dependants/{patient_id}` | A managing caregiver. Erases the profile the same way `DELETE /me` does. Removing the only manage link with `DELETE /care/relationships/{id}` is refused (409), so no record is left that nobody can open |
+| Labs | `GET /institutions` | Any signed-in user. Verified institutions only: unverified rows hold names patients typed |
 | Documents | `POST`/`GET /documents`, `GET /documents/{id}`, `GET /documents/{id}/file` | Uploading and listing: the patient. Metadata and file: the owner, or a doctor with consent |
 | Extraction | `GET /documents/{id}/extraction`, `PATCH /observations/{id}` | Read: owner or consented doctor. Correct: owner, in the expected unit, with a plausible value |
 | Chain | `POST /documents/{id}/confirm`, `GET /documents/{id}/verification` | Confirm: owner. Verification (salt, commitment, transaction, live contract read): owner or consented doctor |
 | Consent | `POST`/`GET /consents`, `DELETE /consents/{id}`, `GET /access-log` | Patient; doctors can list grants they received |
 | Doctor | `GET /doctor/patients`, `/doctor/patients/{id}/documents`, `/doctor/patients/{id}/summary` | Doctor with an active consent |
 | Analytics | `GET /analytics/series`, `/analytics/compare`, `/analytics/significance` | Owner, or doctor with consent (`patient_id` required for doctors) |
-| Assistant | `POST /assistant/query`; `POST /assistant/kairo` (KAIRO chat widget) | `query`: patient. `kairo`: signed-in users, at most 30 model calls each per hour (fixed refusals don't count; per-process count). A patient's records are added only when `openrouter` is approved for patient data and the model isn't `:free`; then a sentence is shown only if it cites a valid result or report id or states no number (R1, R2), and the reply lists its `sources`. A reply that isn't the JSON asked for is dropped, and off-topic refusals are fixed wording. Provider errors show as one generic 503 |
+| Assistant | `POST /assistant/query` | Patient |
 | Doctor notes | `POST`/`GET /doctor/patients/{id}/instructions`, `GET /instructions`, `GET /instructions/{id}/audio` | Write and list own notes: verified doctor with an active consent. Read: the patient, their caregivers, or the writing doctor while consent lasts. Voice notes are encrypted under the patient's key; account deletion removes the notes |
 | Demo | `POST /dev/token` | Only when `DEV_LOGIN=true`. `AUTO_VERIFY_DOCTORS=true` approves every doctor application at once; like `DEV_LOGIN`, startup refuses it unless the database is SQLite |
 
-**AI gate (`core/gateway.py`):** every model call names its real destination (`openrouter`, `gemini_api`, or `AI_GATEWAY_PROVIDER` for `AI_ENDPOINT_URL`) and model. Patient data goes out only to providers in `PHI_APPROVED_PROVIDERS` (empty by default), never to `:free` models; `local` (no network call) always may. `model_runs` records that provider and the model that answered. OCR always treats a patient's file as PHI. When the upload classifier is not approved it is skipped and the upload kept.
+**AI gate (`core/gateway.py`):** every model call names its real destination (`openrouter`, `gemini_api`, or `AI_GATEWAY_PROVIDER` for `AI_ENDPOINT_URL`) and model. Patient data goes out only to providers in `PHI_APPROVED_PROVIDERS` (empty by default), never to `:free` models; `local` (no network call) always may. `model_runs` records that provider and the model that answered. OCR always treats a patient's file as PHI; a malformed reading in its reply is skipped, and a confidence outside 0–1 counts as 0, so the value needs review. The classifier uses only `GEMINI_API_KEY`. When the upload classifier is not approved it is skipped and the upload kept.
 
 **Conventions:** errors are `{"error": {"code", "message", "request_id"}}`, and every response carries `X-Request-ID`. Every read writes an audit row.
 
@@ -130,7 +132,7 @@ flowchart LR
 2. **Refusals:** dosing, medicine changes, diagnosis and other people's records get fixed wording.
 3. **Answers:** canned answers built by code from confirmed values, each sentence citing its observations: latest value, change with RCV, and "what changed since ‹month›".
 4. **Anything else:** example questions.
-5. **Optional model (OpenRouter):** with `OPENROUTER_API_KEY` set and `openrouter` approved for patient data (see the AI gate above), the model reads confirmed values and up to 4 recent files. Only sentences that cite a valid observation or document id are shown (R2); when none remain, or the model is blocked or fails, the rules answer is given instead (R10), and the reason stays in the server log. The decrypted read is audited either way.
+5. **Optional model (OpenRouter):** with `OPENROUTER_API_KEY` set and `openrouter` approved for patient data (see the AI gate above), the model reads confirmed values and up to 4 recent files; the gate is asked before any file is decrypted. A sentence is shown only if it cites a valid observation or document id (R2) and every number in it is written in a source it cites (R1). An image has no checkable text, so numbers read from one are never shown. The check does not catch a number taken from the wrong field of a cited source, or a wrong "higher" or "lower". when none remain, or the model is blocked or fails, the rules answer is given instead (R10), and the reason stays in the server log. The decrypted read is audited either way.
 
 ---
 
@@ -206,7 +208,7 @@ Already implemented in `verifyInclusion` and in the test vectors `contracts/test
 
 | Path | What |
 |:---|:---|
-| `app/(marketing)/` | Landing page `/`: editorial design, a real in-browser SHA-256 tamper test, the privacy helix |
+| `app/(marketing)/` | Landing page `/`: editorial design, the privacy helix |
 | `app/dashboard/` | Patient app. Tabs: **Overview** (masthead with latest HbA1c, trend chart, upload, sharing strip, "Ask about your results"), **Reports**, **Doctor access**. Report sheet with range bars, review-and-seal, receipt drawer, original file, plain-language access log |
 | `app/doctor/` | Doctor view: patient list, access banner, a **Summary** tab (`doctor/TrendSheet.tsx`; every value opens its source PDF at the cited page via `SourceDialog.tsx`) and a **Reports** tab |
 | `components/` | `Header`, `HeroTrajectory`, `ReportList`, `ReportDropzone`, `ReportDetailModal`, `ReviewValues`, `ReceiptDrawer`, `DoctorAccessCard`, `PatientAssistantCard`, `Toast`, `CopyButton`; `marketing/` for the landing page |
@@ -231,6 +233,7 @@ Already implemented in `verifyInclusion` and in the test vectors `contracts/test
 | `DATABASE_URL` | `sqlite+aiosqlite:///./medichain-dev.db` locally, or `postgresql+asyncpg://…` |
 | `SUPABASE_JWT_SECRET` or `SUPABASE_URL` | Token verification: an HS256 secret, or the JWKS source |
 | `MASTER_KEK` | 32 random bytes in base64; wraps every patient key. Rotate with `scripts/rotate_master_kek.py` |
+| `PHONE_OTP_SECRET` | Required for Twilio phone sign-in: signs its session tokens. A random value of its own, never `MASTER_KEK` |
 | `SUPABASE_SERVICE_KEY`, `STORAGE_BUCKET` | Optional; without them, ciphertext goes to `./storage` |
 | `CHAIN_RPC_URL`, `RELAYER_PRIVATE_KEY`, `REGISTRY_ADDRESS`, `CHAIN_NETWORK` | Without the first three, confirmed reports stay `registration_pending`. `memory` means the in-process EVM |
 | `CHAIN_ID` (80002), `CHAIN_BLOCK_TIME_S` (2), `RPC_MAX_PER_MINUTE` (60), `ANCHOR_GAS_LIMIT` (63000), `MAX_FEE_GWEI` (200), `CHAIN_CONFIRMATIONS` (0; for the future worker) | The RPC budget and safety checks; defaults in brackets |
@@ -284,7 +287,7 @@ Running it again changes nothing; delete `medichain-dev.db` and `backend/storage
 | Files | Line endings are CRLF (`core.autocrlf=true`); scripted replacements must normalise `\r\n`. `.sol` files are pinned to LF, because the bytecode embeds a hash of the source. Long bash heredocs break the agent shell tool; write files with the Write tool |
 | Commands | Run `npm` from `frontend/` or `contracts/`, never the root, which has no `package.json` |
 | Commits | Gate them on the `uv run pytest` exit code, never on piped output |
-| Frontend packages | There are two lockfiles: `pnpm-lock.yaml` (tracked) and a local `package-lock.json`. To add a dependency: `pnpm add --lockfile-only <pkg>`, then `npm install` |
+| Frontend packages | npm only; `package-lock.json` is the one lockfile, and CI installs from it with `npm ci`. To add a dependency: `npm install <pkg>` |
 | Frontend tests | Vitest 5 uses oxc (`vitest.config.mts`); there is no jest-dom, so assert on `.textContent`. jsdom's `<dialog>` is stubbed in `src/test/setup.ts`, so Escape stacking can only be checked in a real browser |
 | Browser pane | When the in-app browser pane is hidden, `requestAnimationFrame` doesn't run and Motion animations freeze |
 | Styling | `text-xs` is 13 px; `hover:` applies only on devices that can hover. Toasts sit under modal dialogs, so messages for actions inside a dialog render in the dialog |

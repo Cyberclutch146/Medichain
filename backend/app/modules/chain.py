@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -139,15 +140,20 @@ async def confirm_document(document_id: uuid.UUID, user: User = Depends(require_
                 block_time=datetime.fromtimestamp(registration.block_time, UTC),
             )
         )
-    await audit.record(
-        db,
-        actor_id=user.id,
-        patient_id=document.patient_id,
-        document_id=document.id,
-        action="confirm",
-        on_behalf_of=document.patient_id if on_behalf else None,
-    )
-    await db.commit()
+    try:
+        await audit.record(
+            db,
+            actor_id=user.id,
+            patient_id=document.patient_id,
+            document_id=document.id,
+            action="confirm",
+            on_behalf_of=document.patient_id if on_behalf else None,
+        )
+        await db.commit()
+    except IntegrityError:
+        # A second confirm (a double click) saved its registration first: answer with that one.
+        await db.rollback()
+        document = await db.get(Document, document_id, populate_existing=True)
     return await _out(db, document, read_chain=False)
 
 

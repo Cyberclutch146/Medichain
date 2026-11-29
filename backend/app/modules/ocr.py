@@ -8,6 +8,7 @@ review/enter values without disruption (AI rule R10).
 from __future__ import annotations
 
 import base64
+import math
 import uuid
 from datetime import UTC, datetime
 
@@ -42,7 +43,8 @@ def _parse_ocr_payload(
     seen_codes: set[str] = set()
 
     # 1. Structured observations returned by an OCR/vision extractor
-    for item in output.get("observations") or []:
+    items = output.get("observations")
+    for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
             continue
         code = str(item.get("analyte_code") or "").strip().lower()
@@ -51,15 +53,21 @@ def _parse_ocr_payload(
             continue
         try:
             value_num = float(item["value"])
-        except (KeyError, TypeError, ValueError):
+            conf = float(item.get("confidence", 0.75))
+            page = min(max(1, int(item.get("page") or 1)), 10_000)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue  # a malformed reading is skipped, never a failed upload (R10)
+        if not math.isfinite(value_num):
             continue
+        if not 0 <= conf <= 1:
+            conf = 0.0  # NaN or a percentage: unknown confidence, so a person checks it
         raw_unit = str(item.get("unit") or "").strip()
-        unit = extraction.UNIT_SPELLINGS.get(raw_unit.lower(), raw_unit)
+        unit = extraction.UNIT_SPELLINGS.get(raw_unit.lower(), raw_unit)[:24]  # column width
         ref_text = str(item.get("ref_text") or "").strip()
         low, high = extraction.parse_range(ref_text)
-        conf = float(item.get("confidence", 0.75))
-        page = max(1, int(item.get("page") or 1))
         bbox = item.get("bbox")
+        if not (isinstance(bbox, list) and len(bbox) == 4 and all(isinstance(n, (int, float)) and abs(n) < 1e6 for n in bbox)):
+            bbox = None
         reason = extraction.review(analyte, value_num, unit)
         if reason is None and conf < LOW_CONFIDENCE_THRESHOLD:
             reason = "Read from scanned image (low OCR confidence); please confirm value"
@@ -72,7 +80,7 @@ def _parse_ocr_payload(
                 value_num=value_num,
                 value_text=str(item.get("value_text") or item["value"])[:16],
                 unit=unit,
-                ref_text=ref_text if (low is not None or high is not None) else None,
+                ref_text=ref_text[:40] if (low is not None or high is not None) else None,
                 ref_low=low,
                 ref_high=high,
                 flag=extraction.flag_for(value_num, low, high),
@@ -80,7 +88,7 @@ def _parse_ocr_payload(
                 method=OCR_METHOD,
                 confidence=round(conf, 3),
                 source_page=page,
-                bbox=bbox if isinstance(bbox, list) else None,
+                bbox=bbox,
                 needs_review=reason is not None,
                 review_reason=reason,
                 model_run_id=run_id,
@@ -106,7 +114,7 @@ def _parse_ocr_payload(
                 value_num=val,
                 value_text=value_text[:16],
                 unit=unit,
-                ref_text=ref if (low is not None or high is not None) else None,
+                ref_text=ref[:40] if (low is not None or high is not None) else None,
                 ref_low=low,
                 ref_high=high,
                 flag=extraction.flag_for(val, low, high),

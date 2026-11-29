@@ -29,7 +29,10 @@ router = APIRouter(prefix="/auth/phone", tags=["auth"])
 _E164_RE = re.compile(r"^\+\d{8,15}$")
 OTP_TTL_SECONDS = 600
 MAX_ATTEMPTS = 5
-MAX_SENDS_PER_HOUR = 5  # each send is a paid SMS: caps toll fraud and code-guessing by re-sending
+MAX_SENDS_PER_HOUR = 5  # per number: each send is a paid SMS, and re-sending must not allow endless code-guessing
+# shortcut: one cap across all numbers bounds the SMS bill, but a flood that fills it also blocks
+# real sign-ins for an hour. Upgrade: a per-IP limit or CAPTCHA at the proxy before public launch.
+MAX_SENDS_PER_HOUR_ALL = 200
 SESSION_TTL_SECONDS = 7 * 24 * 3600
 
 
@@ -167,62 +170,65 @@ async def send_phone_otp(body: PhoneSendIn, db: AsyncSession = Depends(get_sessi
     if not secret or not _twilio_auth_pairs(settings):
         raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
 
-    now = policy.now()
-    # A challenge row per send (expires_at = sent + TTL), so the last hour's sends can be counted.
-    recent = await db.scalar(
-        select(func.count())
-        .select_from(PhoneOtpChallenge)
-        .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.expires_at > now + timedelta(seconds=OTP_TTL_SECONDS - 3600))
-    )
-    if recent >= MAX_SENDS_PER_HOUR:
-        raise HTTPException(429, "Too many codes sent to this number. Try again in an hour.")
+    verify_sid = settings.twilio_verify_service_sid
+    if not verify_sid and not (settings.twilio_account_sid and settings.twilio_from_number):
+        raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
 
-    if settings.twilio_verify_service_sid:
-        # Twilio Verify keeps the code; this row only counts the send.
-        db.add(PhoneOtpChallenge(phone=phone, otp_hash="twilio-verify", attempts=0, expires_at=now + timedelta(seconds=OTP_TTL_SECONDS), consumed_at=now))
+    # One row per send, saved before the limits are counted and before Twilio is called, so
+    # parallel requests see each other (counting first let a burst pass the limit). It starts
+    # consumed; our own code goes live only once the SMS has gone out.
+    now = policy.now()
+    otp = f"{secrets.randbelow(900000) + 100000}"
+    challenge = PhoneOtpChallenge(
+        phone=phone,
+        # Twilio Verify keeps its own code; its row only counts the send.
+        otp_hash="twilio-verify" if verify_sid else _otp_hash(secret, phone, otp),
+        attempts=0,
+        expires_at=now + timedelta(seconds=OTP_TTL_SECONDS),
+        consumed_at=now,
+    )
+    db.add(challenge)
+    await db.commit()
+
+    # expires_at = sent + TTL, so this selects the rows sent in the last hour.
+    last_hour = PhoneOtpChallenge.expires_at > now + timedelta(seconds=OTP_TTL_SECONDS - 3600)
+    to_number_count = await db.scalar(select(func.count()).select_from(PhoneOtpChallenge).where(PhoneOtpChallenge.phone == phone, last_hour))
+    total_count = await db.scalar(select(func.count()).select_from(PhoneOtpChallenge).where(last_hour))
+    if to_number_count > MAX_SENDS_PER_HOUR or total_count > MAX_SENDS_PER_HOUR_ALL:
+        await db.delete(challenge)  # a refused request sent nothing, so it must not extend the wait
+        await db.commit()
+        reason = "Too many codes sent to this number." if to_number_count > MAX_SENDS_PER_HOUR else "Too many sign-in codes are being sent right now."
+        raise HTTPException(429, f"{reason} Try again in an hour.")
+
+    if verify_sid:
         await _call_with_auth_fallback(
             settings,
             lambda *, auth_user, auth_secret: _post_twilio_verify_start(
-                verify_service_sid=settings.twilio_verify_service_sid,
+                verify_service_sid=verify_sid,
                 auth_user=auth_user,
                 auth_secret=auth_secret,
                 to_number=phone,
             ),
         )
+    else:
+        sms_text = f"This is your MediChain verification OTP: {otp}. Don't share with anyone."
+        await _call_with_auth_fallback(
+            settings,
+            lambda *, auth_user, auth_secret: _post_twilio_message(
+                account_sid=settings.twilio_account_sid,
+                auth_user=auth_user,
+                auth_secret=auth_secret,
+                from_number=settings.twilio_from_number,
+                to_number=phone,
+                body=sms_text,
+            ),
+        )
+        # Only now retire the earlier code: a failed send leaves it usable.
+        await db.execute(
+            update(PhoneOtpChallenge).where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.consumed_at.is_(None)).values(consumed_at=now)
+        )
+        challenge.consumed_at = None
         await db.commit()
-        return PhoneSendOut(sent=True, phone=phone, expires_in_seconds=OTP_TTL_SECONDS)
-
-    if not (settings.twilio_account_sid and settings.twilio_from_number):
-        raise HTTPException(503, "Twilio SMS OTP is not configured on this server.")
-
-    otp = f"{secrets.randbelow(900000) + 100000}"
-    await db.execute(
-        update(PhoneOtpChallenge)
-        .where(PhoneOtpChallenge.phone == phone, PhoneOtpChallenge.consumed_at.is_(None))
-        .values(consumed_at=now)
-    )
-    challenge = PhoneOtpChallenge(
-        phone=phone,
-        otp_hash=_otp_hash(secret, phone, otp),
-        attempts=0,
-        expires_at=now + timedelta(seconds=OTP_TTL_SECONDS),
-    )
-    db.add(challenge)
-    await db.flush()
-
-    sms_text = f"This is your MediChain verification OTP: {otp}. Don't share with anyone."
-    await _call_with_auth_fallback(
-        settings,
-        lambda *, auth_user, auth_secret: _post_twilio_message(
-            account_sid=settings.twilio_account_sid,
-            auth_user=auth_user,
-            auth_secret=auth_secret,
-            from_number=settings.twilio_from_number,
-            to_number=phone,
-            body=sms_text,
-        ),
-    )
-    await db.commit()
     return PhoneSendOut(sent=True, phone=phone, expires_in_seconds=OTP_TTL_SECONDS)
 
 
