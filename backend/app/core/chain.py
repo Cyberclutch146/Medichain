@@ -50,7 +50,12 @@ DEFAULT_MAX_FEE_WEI = 200 * 10**9
 MIN_TIP_WEI = {AMOY_CHAIN_ID: 30 * 10**9}  # [VERIFY] Amoy's minimum; Polygon documents 25 gwei for mainnet only
 DEFAULT_MIN_TIP_WEI = 10**9
 
-ARTIFACT = json.loads((Path(__file__).resolve().parents[3] / "contracts" / "DocumentRegistry.json").read_text(encoding="utf-8"))
+_HERE = Path(__file__).resolve()
+# The Docker image keeps contracts/ beside app/ (/app/contracts); the repository keeps it one level up.
+_ARTIFACT_CANDIDATES = [parent / "contracts" / "DocumentRegistry.json" for parent in (_HERE.parents[2], _HERE.parents[3])]
+ARTIFACT_PATH = next((path for path in _ARTIFACT_CANDIDATES if path.is_file()), _ARTIFACT_CANDIDATES[0])
+
+ARTIFACT = json.loads(ARTIFACT_PATH.read_text(encoding="utf-8"))
 
 
 class ChainConfigError(RuntimeError):

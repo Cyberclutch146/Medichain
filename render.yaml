@@ -2,8 +2,12 @@ services:
   - type: web
     name: medichain-api
     runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    buildFilter:
+      paths:
+        - backend/**
+        - contracts/DocumentRegistry.json
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
