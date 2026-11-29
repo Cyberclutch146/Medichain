@@ -33,7 +33,7 @@ export function TrustBadge({
     return (
       <span className={`flex items-center gap-1.5 text-[0.8125rem] font-medium ${verifiedAuthentic ? 'text-verdigris-deep' : 'text-muted'}`}>
         {verifiedAuthentic ? <SealMark size={22} animate={false} /> : <PendingMark />}
-        <span className={compact ? 'hidden sm:inline' : ''}>{verifiedAuthentic ? 'Sealed' : 'Not yet verified'}</span>
+        <span className={compact ? 'hidden row-wide:inline' : ''}>{verifiedAuthentic ? 'Sealed' : 'Not yet verified'}</span>
       </span>
     );
   }
@@ -42,7 +42,7 @@ export function TrustBadge({
     return (
       <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium text-verdigris-deep">
         <ShieldCheck className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
-        <span className={compact ? 'hidden sm:inline' : ''}>Issued by lab (signature verified)</span>
+        <span className={compact ? 'hidden row-wide:inline' : ''}>Issued by lab (signature verified)</span>
       </span>
     );
   }
@@ -51,7 +51,7 @@ export function TrustBadge({
     return (
       <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium text-verdigris-deep">
         <SealMark size={22} animate={false} />
-        <span className={compact ? 'hidden sm:inline' : ''}>Unchanged since you added it</span>
+        <span className={compact ? 'hidden row-wide:inline' : ''}>Unchanged since you added it</span>
       </span>
     );
   }
@@ -60,7 +60,7 @@ export function TrustBadge({
     return (
       <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium text-vermilion">
         <AlertTriangle className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
-        <span className={compact ? 'hidden sm:inline' : ''}>Signs of editing found</span>
+        <span className={compact ? 'hidden row-wide:inline' : ''}>Signs of editing found</span>
       </span>
     );
   }
@@ -68,7 +68,7 @@ export function TrustBadge({
   return (
     <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium text-muted">
       <PendingMark />
-      <span className={compact ? 'hidden sm:inline' : ''}>Not yet verified</span>
+      <span className={compact ? 'hidden row-wide:inline' : ''}>Not yet verified</span>
     </span>
   );
 }

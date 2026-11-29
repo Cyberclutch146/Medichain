@@ -5,7 +5,6 @@ import { MarketingNav } from '@/components/marketing/MarketingNav';
 import { Hero } from '@/components/marketing/Hero';
 import { FolderToRecord } from '@/components/marketing/FolderToRecord';
 import { HowItWorks } from '@/components/marketing/HowItWorks';
-import { TamperTest } from '@/components/marketing/TamperTest';
 import { ClinicianBrief } from '@/components/marketing/ClinicianBrief';
 import { PrivacyLedger } from '@/components/marketing/PrivacyLedger';
 import { Principles } from '@/components/marketing/Principles';
@@ -45,10 +44,9 @@ export default function LandingPage() {
       </a>
       <MarketingNav />
       <main id="main">
-        <Hero fingerprint={SEALED_FINGERPRINT} />
+        <Hero />
         <FolderToRecord />
         <HowItWorks fingerprint={SEALED_FINGERPRINT} />
-        <TamperTest sealed={SEALED_FINGERPRINT} />
         <ClinicianBrief />
         <PrivacyLedger fingerprint={SEALED_FINGERPRINT} />
         <Principles />

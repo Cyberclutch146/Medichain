@@ -49,7 +49,7 @@ def _parse_json_candidate(text: str) -> dict[str, Any]:
 
 
 def _default_gemini_transport(settings: Settings) -> TransportFn | None:
-    api_key = settings.gemini_api_key or settings.ai_api_key
+    api_key = settings.gemini_api_key  # never AI_API_KEY: that belongs to a different provider
     if not api_key:
         return None
 

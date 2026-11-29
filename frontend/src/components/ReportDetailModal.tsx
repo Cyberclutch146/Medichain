@@ -81,9 +81,9 @@ export function OriginalFile({
   return (
     <div className="relative mt-6">
       {file.type.startsWith('image/') ? (
-        <img src={file.url} alt={`Original of ${title}`} className="mc-swap w-full rounded-[3px] bg-white" />
+        <img src={file.url} alt={`Original of ${title}`} className="mc-swap w-full rounded-[3px] bg-surface" />
       ) : (
-        <iframe src={page ? `${file.url}#page=${page}` : file.url} title={`Original of ${title}`} className="mc-swap h-[60vh] w-full rounded-[3px] bg-white" />
+        <iframe src={page ? `${file.url}#page=${page}` : file.url} title={`Original of ${title}`} className="mc-swap h-[60vh] w-full rounded-[3px] bg-surface" />
       )}
       {overlayStyle && (
         <div
@@ -212,7 +212,7 @@ export function ReportDetailModal({
             <button
               type="button"
               onClick={() => ref.current?.close()}
-              className="-mr-2 -mt-1 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[3px] text-muted transition hover:bg-ink-950/5 hover:text-ink active:scale-[0.97]"
+              className="-mr-2 -mt-1 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[3px] text-muted transition duration-quick ease-standard hover:bg-ink-950/5 hover:text-ink active:scale-[0.97]"
               aria-label="Close report"
             >
               <X className="h-5 w-5" aria-hidden="true" />
@@ -222,7 +222,7 @@ export function ReportDetailModal({
           {showOriginal && loadOriginal ? (
             <OriginalFile documentId={shown.id} title={shown.title} load={loadOriginal} />
           ) : showOriginal ? (
-            <div className="mc-swap mt-6 rounded-[3px] bg-white p-5 tabular-nums">
+            <div className="mc-swap mt-6 rounded-[3px] bg-surface p-5 tabular-nums">
               <p className="mk-caption text-muted">Original document</p>
               <p className="mk-display mt-2 text-[1.125rem]">{shown.labName}</p>
               <p className="mt-1 text-[0.9375rem] text-ink-950/80">Patient: Asha Sharma (synthetic), 44, female</p>
@@ -303,7 +303,7 @@ export function ReportDetailModal({
               <p className="mk-caption font-medium text-vermilion">Structural indicators (not a verdict)</p>
               <ul className="mt-1.5 space-y-1 text-[0.875rem] text-ink-950/80">
                 {shown.forensicSignals.map((sig) => (
-                  <li key={sig.code}>• {sig.label}</li>
+                  <li key={sig.code}>{sig.label}</li>
                 ))}
               </ul>
             </div>

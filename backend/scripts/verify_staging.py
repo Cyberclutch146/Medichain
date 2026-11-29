@@ -28,6 +28,8 @@ def validate_staging_settings(s: Settings) -> list[str]:
                 errors.append("MASTER_KEK must decode to exactly 32 bytes.")
         except Exception:
             errors.append("MASTER_KEK is not valid base64.")
+    if s.twilio_account_sid and not s.phone_otp_secret:
+        errors.append("PHONE_OTP_SECRET must be set for Twilio phone sign-in (random, and not MASTER_KEK).")
     if not s.supabase_service_key:
         errors.append("SUPABASE_SERVICE_KEY must be set for encrypted storage & admin role updates.")
     if s.chain_rpc_url == "memory":

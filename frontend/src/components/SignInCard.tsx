@@ -185,7 +185,7 @@ export function SignInCard({
   return (
     <section
       aria-labelledby="signin-title"
-      className="mx-auto max-w-[34rem] rounded-[3px] border border-rule-warm bg-paper p-6 shadow-[0_40px_80px_-50px_rgb(var(--color-ink-950-rgb)/0.45)] sm:p-10"
+      className="mx-auto max-w-[34rem] rounded-[3px] border border-rule-warm bg-paper p-6 shadow-sheet sm:p-10"
     >
       <h2 id="signin-title" className="mk-display text-[1.75rem] font-[400] leading-tight tracking-[-0.015em] text-ink">
         {role === 'doctor' ? 'Doctor sign-in' : 'Sign in to your record'}

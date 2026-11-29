@@ -47,6 +47,19 @@ describe('TrendSheet', () => {
     expect(onOpenSource).toHaveBeenCalledWith({ documentId: 'd1', title: 'Diabetes panel, March', page: 2 });
   });
 
+  it('marks new values only when some are not new, so the mark means something', () => {
+    const { rerender } = render(<TrendSheet rows={[{ ...rows[0], sinceLastVisit: true }, rows[1]]} onOpenSource={vi.fn()} />);
+    expect(screen.getAllByText('New since last visit')).toHaveLength(1);
+    rerender(<TrendSheet rows={rows.map((r) => ({ ...r, sinceLastVisit: true }))} onOpenSource={vi.fn()} />);
+    expect(screen.queryByText('New since last visit')).toBeNull();
+  });
+
+  it('cites the report and page without the lab crowding the link', () => {
+    const withLab = [{ ...rows[1], latest: { ...rows[1].latest, source: { ...rows[1].latest.source, labName: 'City Diagnostics' } } }];
+    render(<TrendSheet rows={withLab} onOpenSource={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'HDL cholesterol 44 mg/dL, City Diagnostics: open Diabetes panel, September, page 1' })).toBeTruthy();
+  });
+
   it('says so when nothing is confirmed yet', () => {
     render(<TrendSheet rows={[]} onOpenSource={vi.fn()} />);
     expect(screen.getByText(/No confirmed values/)).toBeTruthy();

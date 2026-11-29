@@ -71,7 +71,7 @@ export function ReceiptDrawer({ receipt, isOpen, onClose }: ReceiptDrawerProps) 
               <button
                 type="button"
                 onClick={() => ref.current?.close()}
-                className="-mr-2 flex h-11 w-11 items-center justify-center rounded-[3px] text-mist transition hover:bg-paper/10 hover:text-paper active:scale-[0.97]"
+                className="-mr-2 flex h-11 w-11 items-center justify-center rounded-[3px] text-mist transition duration-quick ease-standard hover:bg-paper/10 hover:text-paper active:scale-[0.97]"
                 aria-label="Close receipt"
               >
                 <X className="h-5 w-5" aria-hidden="true" />

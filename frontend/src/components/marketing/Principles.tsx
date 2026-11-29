@@ -17,7 +17,7 @@ export function Principles() {
   return (
     <section aria-labelledby="principles-title" className="mk-paper-grain relative bg-paper text-ink">
       <div className="mk-container mk-section">
-        <h2 id="principles-title" className="mk-caption font-medium text-muted">
+        <h2 id="principles-title" className="mk-caption font-normal text-muted">
           What MediChain is not
         </h2>
         <ul className="mt-8 border-t border-ink">

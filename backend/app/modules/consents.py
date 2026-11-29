@@ -212,6 +212,9 @@ async def access_log(
     """The newest accesses to the patient's records, with a check over the whole history that it
     was not edited."""
     target, _ = await policy.resolve_patient_target(db, user, patient_id, require_manage=False)
+    # shortcut: loads and re-hashes the whole history on each view, fine to a few thousand events.
+    # Don't just start at the latest anchor: it checks stored hashes, so older edits would pass.
+    # Upgrade: a worker verifies the full chain on a schedule and this page shows its result.
     events = await audit.events_for_patient(db, target.id)
     newest = list(reversed(events))[:limit]
     actors = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({e.actor_id for e in newest})))} if newest else {}

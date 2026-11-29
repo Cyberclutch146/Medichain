@@ -30,7 +30,8 @@ function Avatar({ name, active, size = 'md' }: { name: string; active: boolean; 
 
 /** Days of access left, as a bar that drains on revoke and fills on grant (a real state change). */
 function AccessBar({ access }: { access: DoctorAccess }) {
-  const share = access.active ? Math.min(access.daysRemaining / GRANT_DAYS, 1) : 0;
+  const total = access.grantDays ?? Math.max(GRANT_DAYS, access.daysRemaining);
+  const share = access.active ? Math.min(access.daysRemaining / total, 1) : 0;
   return (
     <div aria-hidden="true" className="h-[3px] w-full overflow-hidden rounded-full bg-rule-warm">
       <div className="h-full origin-left bg-verdigris transition-transform duration-deliberate ease-enter" style={{ transform: `scaleX(${share})` }} />
@@ -171,7 +172,7 @@ export function DoctorAccessCard({
   return (
     <section
       aria-labelledby="doctor-title"
-      className="rounded-[3px] border border-rule-warm bg-white p-6 shadow-[0_40px_80px_-50px_rgb(var(--color-ink-950-rgb)/0.45)] sm:p-10"
+      className="rounded-[3px] border border-rule-warm bg-surface p-6 shadow-sheet sm:p-10"
     >
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div className="flex items-center gap-4">
@@ -266,7 +267,7 @@ export function DoctorAccessCard({
                   className="mt-1.5 min-h-[48px] w-full rounded-[3px] border border-rule-strong/50 bg-surface px-4 text-[0.9375rem] text-ink focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
                 />
               </div>
-              <button type="submit" disabled={busy} className="mk-btn mk-btn--dark min-h-[48px]">
+              <button type="submit" disabled={busy} className="mk-btn mk-btn--ghost-light min-h-[48px]">
                 {busy ? 'Working…' : mode === 'code' ? 'Find doctor' : 'Send invite'}
                 <Arrow size={16} />
               </button>
@@ -327,12 +328,12 @@ export function DoctorAccessCard({
                         ))}
                       </div>
                       {scopePreset === 'pick' && reports.length > 0 && (
-                        <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto rounded-[3px] border border-rule-warm bg-paper p-2.5">
+                        <ul className="mt-3 max-h-48 overflow-y-auto border-y border-rule-warm py-1">
                           {reports.map((rep) => {
                             const checked = pickedIds.includes(rep.id);
                             return (
                               <li key={rep.id}>
-                                <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-[0.875rem] text-ink">
+                                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-[0.875rem] text-ink">
                                   <input
                                     type="checkbox"
                                     checked={checked}
@@ -446,11 +447,11 @@ export function DoctorAccessCard({
           <div className="mb-8 border-t border-rule-warm pt-6">
             <h3 className="mk-caption flex items-center gap-1.5 font-medium text-vermilion">
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              Unusual access patterns detected (indicators only)
+              Unusual access worth a look
             </h3>
             <ul className="mt-2 space-y-1.5 text-[0.9375rem] text-ink-950/85">
               {access.anomalies.map((a, idx) => (
-                <li key={`${a.code}-${idx}`}>• {a.label}</li>
+                <li key={`${a.code}-${idx}`}>{a.label}</li>
               ))}
             </ul>
           </div>
@@ -475,7 +476,7 @@ export function DoctorAccessCard({
           {access.anchorIntact !== undefined && access.anchorIntact !== null && (
             <span className={`mk-caption flex items-center gap-1 font-medium ${access.anchorIntact ? 'text-verdigris-deep' : 'text-vermilion'}`}>
               {access.anchorIntact ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />}
-              {access.anchorIntact ? 'Merkle root verified on-chain' : 'Audit log mismatch against on-chain anchor'}
+              {access.anchorIntact ? 'Log matches its public checkpoint' : 'Log doesn’t match its public checkpoint'}
             </span>
           )}
         </div>

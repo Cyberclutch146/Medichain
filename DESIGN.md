@@ -126,7 +126,8 @@ Typography prioritizes clarity, calm authority, and rapid scanning:
 ## Elevation & Depth
 
 - **Shadows:** Natural, soft ambient light from above. Zero hard offset neobrutalist shadows (`4px 4px 0`) and zero decorative colored halos.
-- **Layering:** Default sheet shadow is `0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03)`.
+- **Layering:** Default sheet shadow is `0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03)`, in code `shadow-sheet` (29 Nov 2026; replaces the large `0 40px 80px` floats). Only dialogs and the drawer lift further.
+- **Sections:** in the patient app and doctor workspace every section is a ruled ledger block (`border-t border-ink`, serif heading, no icon). Only forms that stand alone (sign-in, onboarding, doctor access, family) sit on a sheet. Report rows switch layout by the list's own width (`row-wide`, a container query in `tailwind.config.ts`), not the window's.
 - **Slide-over Drawer:** Elevated at `z-50` with a smooth backdrop scrim (`rgba(17, 24, 39, 0.3)`) to separate technical cryptography details from the primary patient view.
 
 ## Shapes
@@ -194,7 +195,7 @@ The public landing page (`frontend/src/app/(marketing)`) introduced this editori
 - **Paper bands:** `paper` and `paper-2` `#EFEBE2` alternate for rhythm; small accent text on `paper-2` uses `verdigris-deep` `#186358` (5.95:1) because standard verdigris drops to 4.34:1 there. Mismatch red on paper is `#B91C1C`.
 - **Photography:** one art-directed still life (laboratory glassware), toned in-house as a warm silver-print duotone. No stock people, no generic doctors. Credits in `frontend/src/assets/marketing/CREDITS.md`.
 - **Buttons:** near-square (3px radius) with a fill sweep on hover; never pills. One light primary and one underlined text link per moment.
-- **Motion:** the landing page may use Motion (LazyMotion) for its explanatory moments (hero line rise, the specimen Seal, folder-to-record, the tamper test, the helix), each with a reduced-motion still state; no marquee, gradients, typing headlines, particles, tilt cards or confetti; parallax on photography only.
+- **Motion:** the landing page may use Motion (LazyMotion) for its explanatory moments (hero line rise, the helix), each with a reduced-motion still state; no marquee, gradients, typing headlines, particles, tilt cards or confetti; parallax on photography only.
 - **Helix motif (Privacy section only):** a canvas double helix in the gutter between "On the public ledger" and "Only in your encrypted vault", from the `md` breakpoint up. It is not a generic DNA decoration: the grey strand is the ledger, the verdigris strand the vault, and it carries no label or invented data. Colours come from the tokens at runtime.
 
 ## Do's and Don'ts

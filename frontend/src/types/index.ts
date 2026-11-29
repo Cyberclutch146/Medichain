@@ -137,6 +137,8 @@ export interface DoctorAccess {
   /** ISO timestamp; null when the expiry is only known relatively (seed data). */
   expiresAt: string | null;
   daysRemaining: number;
+  /** Length in days of the grant that ends last; undefined when the API gave no start. */
+  grantDays?: number;
   active: boolean;
   auditLog: AuditEntry[];
   chainIntact?: boolean;

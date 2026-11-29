@@ -4,8 +4,7 @@
 
 The current key comes from MASTER_KEK (environment or backend/.env) as usual. Stop the API first,
 run this once, then put the new key in MASTER_KEK. It is one transaction: a wrong current key
-changes nothing. It prints only a count, never a key. If PHONE_OTP_SECRET is unset, phone sign-in
-tokens are signed with MASTER_KEK, so rotating it also signs everyone out of phone sessions.
+changes nothing. It prints only a count, never a key.
 """
 
 import asyncio

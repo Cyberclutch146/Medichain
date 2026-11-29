@@ -6,7 +6,6 @@ Never logs API keys, prompts, or PHI payloads.
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import httpx
@@ -24,7 +23,7 @@ class OpenRouterError(RuntimeError):
 
 def resolve_api_key(cfg: Settings) -> str:
     """Return the configured OpenRouter API key or raise a clear configuration error."""
-    key = (cfg.openrouter_api_key or os.getenv("OPENROUTER_API_KEY") or "").strip()
+    key = (cfg.openrouter_api_key or "").strip()
     if not key:
         raise OpenRouterError(
             "OPENROUTER_API_KEY is not set. Create an API key at https://openrouter.ai/keys.",

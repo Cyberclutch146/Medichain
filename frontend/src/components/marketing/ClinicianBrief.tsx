@@ -130,7 +130,7 @@ export function ClinicianBrief() {
 
             <figcaption className="mt-7 flex items-center gap-3 text-verdigris-deep">
               <SealMark size={22} animate={false} />
-              <span className="mk-caption font-medium">Written from 6 sealed reports. Every line links to its source page.</span>
+              <span className="mk-caption font-normal">Written from 6 sealed reports. Every line links to its source page.</span>
             </figcaption>
           </figure>
         </Reveal>
@@ -141,7 +141,7 @@ export function ClinicianBrief() {
 
 function Cite({ n }: { n: number }) {
   return (
-    <sup className="mx-0.5 inline-grid h-[1.15rem] min-w-[1.15rem] -translate-y-0.5 place-items-center rounded-[2px] border border-verdigris-deep/45 px-1 font-text text-[0.6875rem] font-medium not-italic text-verdigris-deep">
+    <sup className="mx-0.5 inline-grid h-[1.15rem] min-w-[1.15rem] -translate-y-0.5 place-items-center rounded-[2px] border border-verdigris-deep/45 px-1 font-text text-[0.8125rem] font-normal not-italic text-verdigris-deep">
       <span className="sr-only">source </span>
       {n}
     </sup>

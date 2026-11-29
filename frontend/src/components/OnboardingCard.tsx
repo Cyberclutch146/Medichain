@@ -58,7 +58,7 @@ export function OnboardingCard({ initialName = '', initialLanguage = 'en', onSub
   return (
     <section
       aria-labelledby="onboarding-title"
-      className="rounded-[3px] border border-rule-warm bg-paper p-6 shadow-[0_40px_80px_-50px_rgb(var(--color-ink-950-rgb)/0.45)] sm:p-10"
+      className="rounded-[3px] border border-rule-warm bg-paper p-6 shadow-sheet sm:p-10"
     >
       <h2 id="onboarding-title" className="mk-display text-[1.75rem] font-[400] leading-tight tracking-[-0.015em] text-ink">
         Complete your health profile
@@ -138,7 +138,7 @@ export function OnboardingCard({ initialName = '', initialLanguage = 'en', onSub
         )}
 
         <div>
-          <button type="submit" disabled={saving} className="mk-btn mk-btn--dark min-h-[48px]">
+          <button type="submit" disabled={saving} className="mk-btn mk-btn--ghost-light min-h-[48px]">
             {saving ? 'Saving…' : 'Save and continue'}
             <Arrow size={16} />
           </button>

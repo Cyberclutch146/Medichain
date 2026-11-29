@@ -36,6 +36,8 @@ The seed creates Asha Sharma (patient) and Dr. Meera Rao (doctor), both syntheti
 - **Guarded:** the API refuses to start with `DEV_LOGIN`, `CHAIN_RPC_URL=memory` or a Hardhat chain (`CHAIN_ID=31337`) against anything but SQLite, so a deployed database can't mint its own tokens or point at a throwaway chain. It also refuses a Hardhat default key on any other chain id. `/dev/token` doesn't exist unless `DEV_LOGIN=true`.
 - **Local chains forget everything when they stop** (in-memory or Hardhat). At startup the API redeploys the registry if it's gone and registers the locally registered reports again, one transaction each, so verification still matches the database; records from other networks are never rewritten. Transaction hashes change. If you restart the Hardhat node while the API runs, restart the API too.
 
+Phone sign-in through Twilio also needs `PHONE_OTP_SECRET`, a random value of its own (never `MASTER_KEK`): `python -c "import secrets;print(secrets.token_hex(32))"`. Changing it signs phone users out.
+
 ## Test
 
 ```bash

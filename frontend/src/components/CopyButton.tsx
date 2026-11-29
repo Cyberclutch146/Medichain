@@ -24,7 +24,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
             .catch(() => {})
         }
         aria-label={`Copy ${label}`}
-        className="-mt-3 flex h-11 w-11 items-center justify-center rounded-[3px] text-mist transition hover:bg-paper/10 hover:text-paper active:scale-[0.97]"
+        className="-mt-3 flex h-11 w-11 items-center justify-center rounded-[3px] text-mist transition duration-quick ease-standard hover:bg-paper/10 hover:text-paper active:scale-[0.97]"
       >
         {copied ? (
           <Check key="done" className="mc-swap h-4 w-4 text-verdigris-bright" aria-hidden="true" />

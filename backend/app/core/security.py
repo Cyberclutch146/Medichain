@@ -26,7 +26,9 @@ def normalize_phone(phone: str) -> str:
 
 
 def phone_otp_signing_secret(settings) -> str | None:
-    return settings.phone_otp_secret or settings.master_kek
+    """Its own secret, never MASTER_KEK: a leaked token key must not open records, and rotating
+    the encryption key must not sign everyone out."""
+    return settings.phone_otp_secret
 
 
 @lru_cache

@@ -12,7 +12,6 @@ import { CaregiverCard } from '../../components/CaregiverCard';
 import { OnboardingCard, type OnboardingValues } from '../../components/OnboardingCard';
 import { PatientAssistantCard } from '../../components/PatientAssistantCard';
 import { DoctorInstructionsCard } from '../../components/DoctorInstructionsCard';
-import { KairoChatWidget } from '../../components/KairoChatWidget';
 import { ReportCompareCard } from '../../components/ReportCompareCard';
 import { SignInCard } from '../../components/SignInCard';
 import { Toast, type ToastMessage } from '../../components/Toast';
@@ -74,7 +73,7 @@ export default function DashboardPage() {
   const refresh = useCallback(async (targetPatientId: string | null = activePatientId) => {
     const [record, care, labs] = await Promise.all([
       api.loadRecord(new Date(), targetPatientId),
-      api.loadCareSummary(),
+      api.loadCareSummary().catch(() => ({ as_patient: [], as_caregiver: [], incoming_invites: [] }) as api.ApiCareSummary),
       api.loadInstitutions('lab').catch(() => [] as api.ApiInstitution[]),
     ]);
     setReports(record.reports);
@@ -160,6 +159,7 @@ export default function DashboardPage() {
     await refresh();
     setFreshId(doc.id);
     showToast(sealed ? `Added and verified “${doc.title}”.` : `Added “${doc.title}”.`);
+    return sealed;
   };
 
   const handleDeleteReport = (report: LabReport) => {
@@ -310,7 +310,7 @@ export default function DashboardPage() {
           {ready && currentTab === 'overview' && latest && trend && (
             <figure
               aria-label={`Latest HbA1c ${latest.value} percent from ${latest.lab}, ${trend.delta < 0 ? 'down' : 'up'} ${Math.abs(trend.delta)} points since ${first.displayDate}`}
-              className={`col-span-12 w-full max-w-[21rem] justify-self-start rounded-[3px] bg-paper px-6 pb-5 pt-5 text-ink shadow-[0_44px_80px_-36px_rgb(0_0_0/0.85)] sm:justify-self-end lg:col-span-5 ${enter ? 'mk-fade-up' : ''}`}
+              className={`col-span-12 w-full max-w-[21rem] justify-self-start rounded-[3px] bg-paper px-6 pb-5 pt-5 text-ink shadow-sheet sm:justify-self-end lg:col-span-5 ${enter ? 'mk-fade-up' : ''}`}
               style={delay(560)}
             >
               <div className="flex items-baseline justify-between gap-4">
@@ -327,9 +327,7 @@ export default function DashboardPage() {
                   ? `Same as ${first.displayDate}.`
                   : `${Math.abs(trend.delta).toFixed(1)} points ${trend.delta < 0 ? 'lower' : 'higher'} than ${first.displayDate}.`}
               </p>
-              {significance && (
-                <p className="mk-caption mt-1 text-verdigris-deep">{significance.text}</p>
-              )}
+              {/* Whether the change is real is said once, beside the chart that shows it. */}
               {latestSealed && (
                 <figcaption className="mt-4 flex items-center gap-2.5 border-t border-dashed border-ink-950/25 pt-4 text-verdigris-deep">
                   <SealMark size={26} delay={enter ? 1250 : 0} animate={enter} />
@@ -349,17 +347,6 @@ export default function DashboardPage() {
             </div>
           </div>
         )}
-        {ready && profile && !profile.onboarding_complete && (
-          <div className="mk-paper-grain bg-paper-2">
-            <div className="mk-container py-10">
-              <OnboardingCard
-                initialName={profile.full_name ?? ''}
-                initialLanguage={profile.preferred_language}
-                onSubmit={handleSaveOnboarding}
-              />
-            </div>
-          </div>
-        )}
         {ready && currentTab === 'overview' && (
           <>
             <div className="mk-paper-grain bg-paper">
@@ -367,22 +354,37 @@ export default function DashboardPage() {
                 <HeroTrajectory points={trajectory} significance={significance} />
               </div>
             </div>
+            {/* Below the trajectory, so the record leads and the form waits its turn. */}
+            {profile && !profile.onboarding_complete && (
+              <div className="mk-paper-grain bg-paper">
+                <div className="mk-container pb-14 lg:pb-20">
+                  <OnboardingCard
+                    initialName={profile.full_name ?? ''}
+                    initialLanguage={profile.preferred_language}
+                    onSubmit={handleSaveOnboarding}
+                  />
+                </div>
+              </div>
+            )}
             <div className="mk-paper-grain bg-paper-2">
-              <div className="mk-container grid grid-cols-12 items-start gap-x-6 gap-y-12 py-14 lg:py-20">
-                <div className="col-span-12 space-y-12 lg:col-span-7">
+              {/* The upload, the screen's one primary action, leads on a phone; on desktop it tops the side column. */}
+              <div className="mk-container grid grid-cols-12 items-start gap-x-6 gap-y-14 py-14 lg:grid-rows-[auto_1fr] lg:gap-y-12 lg:py-20">
+                <div className="col-span-12 lg:col-span-4 lg:col-start-9 lg:row-start-1">
+                  <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
+                </div>
+                <div className="col-span-12 space-y-12 lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1">
                   <ReportList reports={reports} freshId={freshId} onSelectReport={openReport} onDeleteReport={handleDeleteReport} />
                   <DoctorInstructionsCard
                     instructions={instructions}
                     loadAudio={(id) => api.fetchInstructionAudio(id, 'patient')}
                   />
+                </div>
+                <div className="col-span-12 space-y-12 lg:col-span-4 lg:col-start-9 lg:row-start-2">
+                  <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
                   <PatientAssistantCard
                     language={profile?.preferred_language ?? 'en'}
                     onAsk={api.askAssistant}
                   />
-                </div>
-                <div className="col-span-12 space-y-10 lg:col-span-4 lg:col-start-9">
-                  <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
-                  <SharingStrip access={doctorAccess} onManage={() => selectTab('doctor')} />
                 </div>
               </div>
             </div>
@@ -410,7 +412,7 @@ export default function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[3px] text-muted transition hover:text-ink active:scale-[0.97]"
+                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[3px] text-muted transition duration-quick ease-standard hover:text-ink active:scale-[0.97]"
                       aria-label="Clear search"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
@@ -431,7 +433,7 @@ export default function DashboardPage() {
                   onCompare={(aId, bId) => api.compareReports(aId, bId, 'patient')}
                 />
               </div>
-              <div className="col-span-12 lg:col-span-4 lg:col-start-9">
+              <div className="order-first col-span-12 lg:order-none lg:col-span-4 lg:col-start-9">
                 <ReportDropzone onAddFile={handleAddFile} institutions={institutions} />
               </div>
             </div>
@@ -532,19 +534,17 @@ export default function DashboardPage() {
 
       <Toast message={toast} onDismiss={() => setToast(null)} />
 
-      {ready && <KairoChatWidget />}
-
       <footer className="mk-on-dark bg-ink-950 text-mist">
         <div className="mk-container mk-caption flex flex-col gap-2 py-8 sm:flex-row sm:items-center sm:justify-between">
           <p>
             MediChain prototype with synthetic patient data on a test blockchain network.{' '}
-            <a href="/doctor" className="underline decoration-mist/50 underline-offset-4 hover:text-paper">
+            <a href="/doctor" className="inline-flex min-h-[44px] items-center underline decoration-mist/50 underline-offset-4 hover:text-paper">
               Doctor workspace
             </a>
           </p>
           <p>
             Photograph via{' '}
-            <a href="https://unsplash.com/license" className="underline decoration-mist/50 underline-offset-4 hover:text-paper" rel="noopener noreferrer" target="_blank">
+            <a href="https://unsplash.com/license" className="inline-flex min-h-[44px] items-center underline decoration-mist/50 underline-offset-4 hover:text-paper" rel="noopener noreferrer" target="_blank">
               Unsplash
             </a>
           </p>

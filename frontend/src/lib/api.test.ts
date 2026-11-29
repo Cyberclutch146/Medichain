@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setStoredToken } from './auth';
 import {
   DEMO_DOCTOR,
+  errorMessage,
+  lookupDoctor,
   isShared,
   toSheet,
   type ApiSummary,
@@ -133,6 +136,13 @@ describe('toDoctorAccess', () => {
     expect(access).toMatchObject({ doctorName: 'Dr. Meera Rao (demo)', active: true, daysRemaining: 7, expiresAt: '2026-11-27T12:00:00Z' });
   });
 
+  it('keeps the length of the grant that ends last, so the access bar can drain against it', () => {
+    const month = consent({ id: 'c2', starts_at: '2026-11-15T12:00:00Z', expires_at: '2026-12-15T12:00:00Z' });
+    const week = consent({ starts_at: '2026-11-20T12:00:00Z' });
+    expect(toDoctorAccess([week, month], [], new Map(), 'pat-1', now)).toMatchObject({ daysRemaining: 25, grantDays: 30 });
+    expect(toDoctorAccess([consent()], [], new Map(), 'pat-1', now).grantDays).toBeUndefined();
+  });
+
   it('falls back to the last doctor, or the demo doctor, when nothing is active', () => {
     expect(toDoctorAccess([consent({ status: 'revoked' })], [], new Map(), 'pat-1', now)).toMatchObject({ doctorName: 'Dr. Meera Rao (demo)', active: false });
     expect(toDoctorAccess([], [], new Map(), 'pat-1', now)).toMatchObject({ doctorName: DEMO_DOCTOR.name, active: false });
@@ -202,5 +212,30 @@ describe('isShared', () => {
     expect(isShared([c({ document_ids: ['d1'] })], 'd1')).toBe(true);
     expect(isShared([c({ document_ids: ['d2'] })], 'd1')).toBe(false);
     expect(isShared([c({ all_documents: true, status: 'revoked' }), c({ document_ids: ['d1'], status: 'expired' })], 'd1')).toBe(false);
+  });
+});
+
+describe('errorMessage', () => {
+  it('turns every browser network failure into one plain sentence', () => {
+    for (const raw of ['Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed']) {
+      expect(errorMessage(new Error(raw))).toMatch(/^Couldn’t reach the MediChain API/);
+    }
+    expect(errorMessage(new Error('That share code has expired.'))).toBe('That share code has expired.');
+  });
+});
+
+describe('API calls', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('explains a missing route instead of showing "Not Found"', async () => {
+    setStoredToken('patient', 't');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Not Found' } }), { status: 404 })));
+    await expect(lookupDoctor('DR-1')).rejects.toThrow(/older version/);
+  });
+
+  it('keeps a specific 404 message from the API', async () => {
+    setStoredToken('patient', 't');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'No doctor has that share code.' } }), { status: 404 })));
+    await expect(lookupDoctor('DR-1')).rejects.toThrow('No doctor has that share code.');
   });
 });

@@ -9,12 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import policy
+from app.core import policy, storage
 from app.core.security import current_user, require_role
 from app.db.models import CareRelationship, PatientProfile, User
 from app.db.session import get_session
 from app.modules import audit
 from app.core.security import normalize_phone
+from app.modules.auth import shred_account, sole_managed_dependants
+from app.modules.doctors import phone_variants
 
 router = APIRouter(prefix="/care", tags=["caregivers"])
 
@@ -88,7 +90,7 @@ async def invite_caregiver(
     phone = normalize_phone(body.caregiver_phone)
     if len(phone) < 7:
         raise HTTPException(422, "Enter a valid phone number")
-    existing_cg = await db.scalar(select(User).where(User.phone == phone, User.deleted_at.is_(None)))
+    existing_cg = await db.scalar(select(User).where(User.phone.in_(phone_variants(phone)), User.deleted_at.is_(None)))
     if existing_cg and existing_cg.id == user.id:
         raise HTTPException(400, "Cannot invite yourself as a caregiver")
     rel = CareRelationship(
@@ -116,9 +118,8 @@ async def accept_invite(
     rel = await db.get(CareRelationship, relationship_id)
     if rel is None or rel.revoked_at is not None:
         raise HTTPException(404, "Care invite not found")
-    user_phone = normalize_phone(user.phone) if user.phone else None
     matches_id = rel.caregiver_id == user.id
-    matches_phone = rel.caregiver_id is None and rel.caregiver_phone is not None and user_phone == rel.caregiver_phone
+    matches_phone = rel.caregiver_id is None and bool(user.phone) and rel.caregiver_phone in phone_variants(user.phone)
     if not (matches_id or matches_phone):
         raise HTTPException(403, "This invite is not addressed to you")
     rel.caregiver_id = user.id
@@ -176,6 +177,26 @@ async def create_dependant(
     return await _out(db, rel)
 
 
+@router.delete("/dependants/{patient_id}", status_code=204)
+async def delete_dependant(
+    patient_id: uuid.UUID,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_session),
+) -> Response:
+    """A managing caregiver erases a profile that has no login of its own, with all its records."""
+    dep = await db.get(User, patient_id)
+    if dep is None or dep.has_login or dep.deleted_at is not None or (
+        await policy.active_care_relationship(db, patient_id, user.id, scopes=("manage",)) is None
+    ):
+        raise HTTPException(404, "Dependant not found")
+    storage_keys = await shred_account(db, dep)
+    await audit.record(db, actor_id=user.id, patient_id=patient_id, action="delete_dependant", on_behalf_of=patient_id)
+    await db.commit()
+    for key in storage_keys:
+        await storage.delete(key)
+    return Response(status_code=204)
+
+
 @router.get("/relationships", response_model=CareSummaryOut)
 async def list_relationships(
     user: User = Depends(current_user),
@@ -188,10 +209,9 @@ async def list_relationships(
             .order_by(CareRelationship.created_at.desc())
         )
     ).all()
-    user_phone = normalize_phone(user.phone) if user.phone else None
     cg_cond = [CareRelationship.caregiver_id == user.id]
-    if user_phone:
-        cg_cond.append(CareRelationship.caregiver_phone == user_phone)
+    if user.phone:
+        cg_cond.append(CareRelationship.caregiver_phone.in_(phone_variants(user.phone)))
     cg_rows = (
         await db.scalars(
             select(CareRelationship)
@@ -218,6 +238,8 @@ async def revoke_relationship(
     if rel is None or user.id not in (rel.patient_id, rel.caregiver_id):
         raise HTTPException(404, "Care relationship not found")
     if rel.revoked_at is None:
+        if rel.scope == "manage" and rel.caregiver_id and rel.patient_id in await sole_managed_dependants(db, rel.caregiver_id):
+            raise HTTPException(409, "This is the only person who manages this profile. Delete the profile instead.")
         rel.revoked_at = policy.now()
         await audit.record(
             db,

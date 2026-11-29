@@ -7,6 +7,20 @@ import { INITIAL_DOCTOR_ACCESS } from '../data/mockData';
 import { axeViolations } from '../test/axe';
 
 describe('DoctorAccessCard', () => {
+  it('drains the access bar against the grant length, not a fixed week', () => {
+    const bar = (days: number, grantDays?: number) => {
+      const { container, unmount } = render(
+        <DoctorAccessCard access={{ ...INITIAL_DOCTOR_ACCESS, active: true, daysRemaining: days, grantDays }} onRevokeAccess={vi.fn()} onGrantAccess={vi.fn()} />
+      );
+      const scale = (container.querySelector('[style*="scaleX"]') as HTMLElement).style.transform;
+      unmount();
+      return scale;
+    };
+    expect(bar(15, 30)).toBe('scaleX(0.5)');
+    expect(bar(30, 30)).toBe('scaleX(1)');
+    expect(bar(15)).toBe('scaleX(1)'); // grant length unknown: never shows more used than is known
+  });
+
   it('finds a verified doctor by share code and supports invite by phone without UUIDs', async () => {
     const user = userEvent.setup();
     const onLookupDoctor = vi.fn().mockResolvedValue({

@@ -57,13 +57,14 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
   const visuals: ReactNode[] = [<AddVisual key="add" />, <SealVisual key="seal" fingerprint={fingerprint} />, <ShareVisual key="share" />];
 
   return (
-    <section id="how-it-works" aria-labelledby="how-title" className="mk-paper-grain relative bg-paper-2 text-ink">
+    <section id="how-it-works" aria-labelledby="how-title" className="mk-on-dark relative isolate bg-ink-950 text-paper">
+      <div aria-hidden="true" className="mk-grain absolute inset-0 -z-10 opacity-60" />
       <div className="mk-container mk-section">
         <div className="grid grid-cols-12 gap-x-6 gap-y-6 lg:items-end">
           <Reveal as="h2" id="how-title" className="mk-h2 col-span-12 lg:col-span-7">
             From upload to proof, in three steps.
           </Reveal>
-          <div className="mk-body col-span-12 max-w-[30rem] text-ink-950/75 lg:col-span-4 lg:col-start-9">
+          <div className="mk-body col-span-12 max-w-[30rem] text-mist lg:col-span-4 lg:col-start-9">
             <p>The technology stays out of sight. What you see is a report you can trust, and a record of who looked at it.</p>
           </div>
         </div>
@@ -71,7 +72,7 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
         <div className="mt-16 grid grid-cols-12 gap-x-6 lg:mt-24">
           {/* Pinned visual (desktop) */}
           <div className="hidden lg:sticky lg:top-[16vh] lg:col-span-6 lg:block lg:h-fit lg:self-start">
-            <div className="relative min-h-[30rem] rounded-[3px] border border-rule-warm bg-white p-9 shadow-[0_30px_60px_-40px_rgb(var(--color-ink-950-rgb)/0.35)]">
+            <div className="relative min-h-[30rem] rounded-[3px] bg-white p-9 text-ink">
               <StepRail active={active} />
               {/* Both states share one grid cell and crossfade together; blur hides the overlap (Plan 06 §2.2). */}
               <div className="mt-8 grid">
@@ -102,23 +103,23 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
                   stepRefs.current[i] = el;
                 }}
                 data-step={i}
-                className="border-t border-ink-950/15 py-12 first:border-t-0 first:pt-0 lg:min-h-[60vh] lg:border-t-0 lg:pb-[14vh] lg:pt-2 lg:first:pt-2"
+                className="border-t border-paper/15 py-12 first:border-t-0 first:pt-0 lg:min-h-[60vh] lg:border-t-0 lg:pb-[14vh] lg:pt-2 lg:first:pt-2"
               >
                 <div>
                   <p
                     aria-hidden="true"
                     className={`mk-display mk-num text-[clamp(3.5rem,6vw,5.5rem)] font-[300] leading-none tracking-[-0.04em] transition-colors duration-500 ${
-                      active === i ? 'text-verdigris-deep' : 'text-ink-950/50'
+                      active === i ? 'text-verdigris-bright' : 'text-paper/40'
                     }`}
                   >
                     0{i + 1}
                   </p>
                   <h3 className="mk-h3 mt-5">{step.title}</h3>
-                  <p className="mk-body mt-4 max-w-[30rem] text-ink-950/75">{step.body}</p>
+                  <p className="mk-body mt-4 max-w-[30rem] text-mist">{step.body}</p>
                   <ul className="mt-6 space-y-1.5">
                     {step.details.map((d) => (
-                      <li key={d} className="mk-caption flex items-center gap-2.5 font-normal text-ink-950/70">
-                        <span aria-hidden="true" className="h-px w-4 bg-ink-950/35" />
+                      <li key={d} className="mk-caption flex items-center gap-2.5 font-normal text-mist">
+                        <span aria-hidden="true" className="h-px w-4 bg-paper/35" />
                         {d}
                       </li>
                     ))}
@@ -126,7 +127,7 @@ export function HowItWorks({ fingerprint }: { fingerprint: string }) {
                 </div>
 
                 {/* Inline visual (mobile & tablet) */}
-                <div role="img" aria-label={step.visualLabel} className="mt-10 rounded-[3px] border border-rule-warm bg-white p-6 sm:p-8 lg:hidden">
+                <div role="img" aria-label={step.visualLabel} className="mt-10 rounded-[3px] bg-white p-6 text-ink sm:p-8 lg:hidden">
                   {i === 0 ? <AddVisual /> : i === 1 ? <SealVisual fingerprint={fingerprint} /> : <ShareVisual />}
                 </div>
               </li>

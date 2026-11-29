@@ -64,7 +64,8 @@ async def list_institutions(
     _: User = Depends(current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[Institution]:
-    stmt = select(Institution).order_by(Institution.name)
+    # Verified only: an unverified row holds whatever one patient typed as their lab's name.
+    stmt = select(Institution).where(Institution.verified_at.is_not(None)).order_by(Institution.name)
     if kind is not None:
         stmt = stmt.where(Institution.kind == kind)
     if q and q.strip():
