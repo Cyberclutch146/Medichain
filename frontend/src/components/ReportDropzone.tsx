@@ -2,14 +2,13 @@
 
 import React, { useId, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
-import { LabReport } from '../types';
 import { Arrow } from './marketing/marks';
 
 import type { ApiInstitution } from '../lib/api';
 
 interface ReportDropzoneProps {
-  /** Called with a checked file and optional confirmed lab; a rejected promise shows its message on the panel. */
-  onAddFile: (file: File, issuer?: { issuerInstId?: string; issuerName?: string }) => void | Promise<void>;
+  /** Called with a checked file and optional confirmed lab; resolves true once sealed. A rejected promise shows its message on the panel. */
+  onAddFile: (file: File, issuer?: { issuerInstId?: string; issuerName?: string }) => void | boolean | Promise<void | boolean>;
   institutions?: ApiInstitution[];
 }
 
@@ -25,29 +24,12 @@ export function checkReportFile(file: File): string | null {
   return null;
 }
 
-/**
- * Mock data only: the report is added to the vault immediately and marked unverified. With the
- * API, the file is uploaded and the dashboard reloads the record instead.
- */
-export function toUnverifiedReport(file: File): LabReport {
-  return {
-    id: `rep-${Date.now()}`,
-    title: file.name.replace(/\.[^/.]+$/, '') || 'Lab report',
-    date: new Date().toISOString().split('T')[0],
-    displayDate: 'Today',
-    labName: 'Lab not identified yet',
-    summary: 'Values have not been read yet, and the report is not sealed.',
-    verifiedAuthentic: false,
-    keyBiomarkers: [],
-  };
-}
-
 /** A dashed slip: the screen's one primary action. Drop anywhere on it, or choose a file. */
 export function ReportDropzone({ onAddFile, institutions = [] }: ReportDropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [labInput, setLabInput] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const [lastAdded, setLastAdded] = useState<{ name: string; sealed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
@@ -63,8 +45,8 @@ export function ReportDropzone({ onAddFile, institutions = [] }: ReportDropzoneP
       const cleanLab = labInput.trim();
       const matched = institutions.find((i) => i.name.toLowerCase() === cleanLab.toLowerCase());
       const issuer = matched ? { issuerInstId: matched.id } : cleanLab ? { issuerName: cleanLab } : undefined;
-      await onAddFile(file, issuer);
-      setLastAdded(file.name);
+      const sealed = (await onAddFile(file, issuer)) === true;
+      setLastAdded({ name: file.name, sealed });
       setLabInput('');
     } catch (e) {
       setError(e instanceof Error ? e.message : `“${file.name}” could not be added.`);
@@ -95,7 +77,7 @@ export function ReportDropzone({ onAddFile, institutions = [] }: ReportDropzoneP
         Add a report
       </h2>
       <p id={hintId} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-950/75 [text-wrap:pretty]">
-        Lab reports, prescriptions, or medicine receipts (PDF, PNG or JPEG up to 15 MB). Verified automatically on upload.
+        Lab reports, prescriptions, or medicine receipts (PDF, PNG or JPEG up to 15 MB). Sealed on upload, unless a value needs your check first.
       </p>
 
       <div className="mt-4">
@@ -154,8 +136,9 @@ export function ReportDropzone({ onAddFile, institutions = [] }: ReportDropzoneP
         </p>
       )}
       {!error && lastAdded && (
-        <p key={lastAdded} className="mc-swap mt-5 text-[0.9375rem] text-ink">
-          <strong className="font-medium">{lastAdded}</strong> is verified and saved in your vault.
+        <p key={lastAdded.name} className="mc-swap mt-5 text-[0.9375rem] text-ink">
+          <strong className="font-medium">{lastAdded.name}</strong>
+          {lastAdded.sealed ? ' is sealed and saved in your vault.' : ' is saved. Check its values to seal it.'}
         </p>
       )}
     </section>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Stethoscope, Volume2 } from 'lucide-react';
+import { Volume2 } from 'lucide-react';
 import type { ApiDoctorInstruction } from '../lib/api';
 import { formatStamp } from '../lib/consent';
 
@@ -10,7 +10,8 @@ interface DoctorInstructionsCardProps {
   loadAudio: (instructionId: string) => Promise<{ url: string; type: string }>;
 }
 
-function PatientVoicePlayer({
+/** A doctor's voice note: fetched on first press (each fetch is a logged read), then a native player. */
+export function VoiceNote({
   instructionId,
   durationSec,
   loadAudio,
@@ -44,15 +45,15 @@ function PatientVoicePlayer({
   };
 
   return (
-    <div className="mt-3">
+    <div className="mt-2">
       {src ? (
-        <audio controls src={src} className="h-10 w-full" preload="auto" />
+        <audio controls src={src} className="h-10 w-full max-w-sm" preload="auto" />
       ) : (
         <button
           type="button"
           onClick={listen}
           disabled={loading}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-[3px] border border-rule-warm bg-paper px-3.5 text-[0.875rem] font-medium text-verdigris-deep transition hover:border-verdigris disabled:opacity-60"
+          className="mk-link min-h-[44px] text-[0.9375rem] text-ink disabled:opacity-60"
         >
           <Volume2 className="h-4 w-4" aria-hidden="true" />
           {loading ? 'Opening voice note…' : `Listen to voice note${durationSec ? ` (${durationSec}s)` : ''}`}
@@ -67,50 +68,35 @@ function PatientVoicePlayer({
   );
 }
 
-/** Displays doctor review notes and playable voice instructions on the patient dashboard. */
+/** Notes and voice messages a doctor sent about the shared reports, newest last. */
 export function DoctorInstructionsCard({ instructions, loadAudio }: DoctorInstructionsCardProps) {
   return (
     <section aria-labelledby="patient-doctor-instructions" className="border-t border-ink pt-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Stethoscope className="h-4 w-4 text-verdigris-deep" aria-hidden="true" />
-          <h2 id="patient-doctor-instructions" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
-            Doctor review &amp; instructions
-          </h2>
-        </div>
-        <span className="mk-caption mk-num text-muted">
-          {instructions.length} {instructions.length === 1 ? 'note' : 'notes'}
-        </span>
+        <h2 id="patient-doctor-instructions" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+          Notes from your doctor
+        </h2>
+        {instructions.length > 0 && (
+          <span className="mk-caption mk-num text-muted">
+            {instructions.length} {instructions.length === 1 ? 'note' : 'notes'}
+          </span>
+        )}
       </div>
 
       {instructions.length === 0 ? (
         <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-950/75">
-          When a doctor reviews your shared reports and sends written notes or a voice message, it appears here.
+          When a doctor sends a note or voice message about your reports, it appears here.
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
+        <ul className="mt-3">
           {instructions.map((inst) => (
-            <li key={inst.id} className="rounded-[3px] border border-rule-warm bg-surface p-4">
+            <li key={inst.id} className="border-b border-rule-warm py-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-[0.875rem] font-medium text-verdigris-deep">
-                  {inst.doctor_name ?? 'Consulting doctor'}
-                </span>
-                <span className="mk-caption mk-num font-code text-muted">
-                  {formatStamp(new Date(inst.created_at))}
-                </span>
+                <span className="text-[0.9375rem] font-medium text-ink">{inst.doctor_name ?? 'Consulting doctor'}</span>
+                <span className="mk-caption mk-num font-code text-muted">{formatStamp(new Date(inst.created_at))}</span>
               </div>
-              {inst.message && (
-                <p className="mt-2 whitespace-pre-line text-[0.9375rem] leading-relaxed text-ink">
-                  {inst.message}
-                </p>
-              )}
-              {inst.has_audio && (
-                <PatientVoicePlayer
-                  instructionId={inst.id}
-                  durationSec={inst.audio_duration_sec}
-                  loadAudio={loadAudio}
-                />
-              )}
+              {inst.message && <p className="mt-1.5 whitespace-pre-line text-[0.9375rem] leading-relaxed text-ink">{inst.message}</p>}
+              {inst.has_audio && <VoiceNote instructionId={inst.id} durationSec={inst.audio_duration_sec} loadAudio={loadAudio} />}
             </li>
           ))}
         </ul>

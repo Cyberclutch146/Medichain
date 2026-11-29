@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, QrCode } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import type { ApiDoctorProfile } from '../../lib/api';
 import { encodeQrMatrix } from '../../lib/qr';
 
@@ -37,21 +37,15 @@ export function ClinicQrCard({ profile }: ClinicQrCardProps) {
   };
 
   return (
-    <aside
-      aria-labelledby="clinic-qr-title"
-      className="rounded-[3px] border border-rule-warm bg-white p-5 print:hidden"
-    >
-      <div className="flex items-center gap-2 text-ink">
-        <QrCode className="h-4 w-4 text-verdigris-deep" aria-hidden="true" />
-        <h2 id="clinic-qr-title" className="mk-caption font-medium">
-          Clinic desk QR
-        </h2>
-      </div>
-      <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted">
-        Ask patients to scan this code or enter <span className="font-code font-medium text-ink">{profile.share_code}</span> to share reports in two taps.
+    <aside aria-labelledby="clinic-qr-title" className="print:hidden">
+      <h2 id="clinic-qr-title" className="mk-caption font-medium text-muted">
+        Clinic desk QR
+      </h2>
+      <p className="mt-2 border-t border-rule-warm pt-3 text-[0.875rem] leading-relaxed text-ink-950/80">
+        Patients scan this, or enter <span className="font-code font-medium text-ink">{profile.share_code}</span>, to share their reports with you.
       </p>
 
-      <div className="mt-4 flex justify-center rounded-[3px] border border-rule-warm bg-paper p-3">
+      <div className="mt-3 flex justify-start">
         <svg
           role="img"
           aria-label={`Clinic desk QR code for ${profile.share_code}`}

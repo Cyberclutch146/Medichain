@@ -65,7 +65,7 @@ export function Toast({ message, onDismiss }: { message: ToastMessage | null; on
             type="button"
             onClick={leave}
             aria-label="Dismiss message"
-            className="-my-2 w-11 h-11 flex-shrink-0 rounded-lg text-mist hover:text-surface transition active:scale-[0.97] flex items-center justify-center"
+            className="-my-2 w-11 h-11 flex-shrink-0 rounded-lg text-mist hover:text-surface transition duration-quick ease-standard active:scale-[0.97] flex items-center justify-center"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>

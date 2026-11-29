@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { GitCompareArrows, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import type { ApiCompare } from '../lib/api';
 
 export interface CompareCandidate {
@@ -72,21 +72,12 @@ export function ReportCompareCard({ reports, onCompare }: ReportCompareCardProps
   };
 
   return (
-    <section
-      aria-labelledby="compare-title"
-      className="mt-10 rounded-[3px] border border-rule-warm bg-white p-6"
-    >
-      <div className="flex items-center gap-2">
-        <GitCompareArrows className="h-4 w-4 text-verdigris-deep" aria-hidden="true" />
-        <h2 id="compare-title" className="mk-display text-[1.375rem] font-[400] leading-tight text-ink">
-          Compare two reports
-        </h2>
-      </div>
-      <p className="mk-caption mt-1 text-muted">
-        See how confirmed test values changed side by side.
-      </p>
+    <section aria-labelledby="compare-title" className="mt-14 border-t border-ink pt-5">
+      <h2 id="compare-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+        Compare two reports
+      </h2>
 
-      <form onSubmit={runCompare} className="mt-4 grid gap-3 sm:grid-cols-3 sm:items-end">
+      <form onSubmit={runCompare} className="mt-5 grid gap-3 sm:grid-cols-3 sm:items-end">
         <div>
           <label htmlFor="compare-a" className="mk-caption block font-medium text-muted">
             Earlier report
@@ -95,7 +86,7 @@ export function ReportCompareCard({ reports, onCompare }: ReportCompareCardProps
             id="compare-a"
             value={aId}
             onChange={(e) => setAId(e.target.value)}
-            className="mt-1 min-h-[44px] w-full rounded-[3px] border border-rule-strong/50 bg-paper px-3 text-[0.875rem] text-ink focus:border-verdigris focus:outline-none"
+            className="mt-1 min-h-[44px] w-full rounded-[3px] border border-rule-strong/50 bg-paper px-3 text-[0.875rem] text-ink focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
           >
             {reports.map((r) => (
               <option key={r.id} value={r.id}>
@@ -113,7 +104,7 @@ export function ReportCompareCard({ reports, onCompare }: ReportCompareCardProps
             id="compare-b"
             value={bId}
             onChange={(e) => setBId(e.target.value)}
-            className="mt-1 min-h-[44px] w-full rounded-[3px] border border-rule-strong/50 bg-paper px-3 text-[0.875rem] text-ink focus:border-verdigris focus:outline-none"
+            className="mt-1 min-h-[44px] w-full rounded-[3px] border border-rule-strong/50 bg-paper px-3 text-[0.875rem] text-ink focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
           >
             {reports.map((r) => (
               <option key={r.id} value={r.id}>
@@ -123,7 +114,7 @@ export function ReportCompareCard({ reports, onCompare }: ReportCompareCardProps
           </select>
         </div>
 
-        <button type="submit" disabled={busy} className="mk-btn mk-btn--dark min-h-[44px]">
+        <button type="submit" disabled={busy} className="mk-btn mk-btn--ghost-light min-h-[44px]">
           {busy ? 'Comparing…' : 'Compare reports'}
         </button>
       </form>
@@ -168,7 +159,7 @@ export function ReportCompareCard({ reports, onCompare }: ReportCompareCardProps
                       <td className="mk-num py-2.5 pr-3">
                         {row.b_value} {row.unit}
                       </td>
-                      <td className="mk-num py-2.5 font-medium text-verdigris-deep">
+                      <td className="mk-num py-2.5 font-medium">
                         {row.delta > 0 ? `+${row.delta}` : row.delta === 0 ? 'Unchanged' : row.delta}
                       </td>
                     </tr>

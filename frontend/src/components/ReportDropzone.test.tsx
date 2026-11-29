@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ReportDropzone, checkReportFile, toUnverifiedReport } from './ReportDropzone';
+import { ReportDropzone, checkReportFile } from './ReportDropzone';
 import { axeViolations } from '../test/axe';
 
 const file = (name: string, type: string, size = 1024) => new File([new Uint8Array(size)], name, { type });
@@ -19,25 +19,26 @@ describe('ReportDropzone', () => {
     expect(onAddFile).not.toHaveBeenCalled();
   });
 
-  it('hands a dropped PDF over and confirms it once added', async () => {
-    const onAddFile = vi.fn();
+  it('hands a dropped PDF over and says it is sealed only when it was', async () => {
+    const onAddFile = vi.fn().mockResolvedValue(true);
     render(<ReportDropzone onAddFile={onAddFile} />);
     dropOn([file('panel.pdf', 'application/pdf')]);
     expect(onAddFile).toHaveBeenCalledTimes(1);
     expect(onAddFile.mock.calls[0][0].name).toBe('panel.pdf');
-    expect(await screen.findByText(/verified and saved/i)).toBeTruthy();
+    expect(await screen.findByText(/is sealed and saved/i)).toBeTruthy();
+  });
+
+  it('does not call an unsealed upload verified', async () => {
+    render(<ReportDropzone onAddFile={vi.fn().mockResolvedValue(false)} />);
+    dropOn([file('panel.pdf', 'application/pdf')]);
+    expect(await screen.findByText(/is saved\. Check its values/i)).toBeTruthy();
+    expect(screen.queryByText(/verified/i)).toBeNull();
   });
 
   it('shows why an upload failed', async () => {
     render(<ReportDropzone onAddFile={() => Promise.reject(new Error('The file is larger than the upload limit'))} />);
     dropOn([file('panel.pdf', 'application/pdf')]);
     expect((await screen.findByRole('alert')).textContent).toContain('upload limit');
-  });
-
-  it('builds an unverified mock report with no receipt and no values', () => {
-    const report = toUnverifiedReport(file('panel.pdf', 'application/pdf'));
-    expect(report).toMatchObject({ title: 'panel', verifiedAuthentic: false, keyBiomarkers: [] });
-    expect(report.receipt).toBeUndefined();
   });
 
   it('checks size and falls back to the extension when the browser gives no type', () => {

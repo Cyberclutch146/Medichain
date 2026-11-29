@@ -28,7 +28,7 @@ export function Wordmark({ className = '' }: { className?: string }) {
         <circle cx="12" cy="12" r="10.25" stroke="currentColor" strokeWidth="1.5" opacity="0.9" />
         <path d="M7.6 12.3l3 3 5.8-6.3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className="mk-display text-[1.3125rem] font-[500] tracking-[-0.02em] leading-none">MediChain</span>
+      <span className="mk-wordmark mk-display text-[1.3125rem] font-[500] tracking-[-0.02em] leading-none">MediChain</span>
     </span>
   );
 }

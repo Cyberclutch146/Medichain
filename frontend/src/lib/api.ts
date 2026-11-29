@@ -101,6 +101,7 @@ export interface ApiConsent {
   grantee_name: string | null;
   all_documents: boolean;
   document_ids: string[];
+  starts_at?: string;
   expires_at: string;
   status: string;
 }
@@ -162,7 +163,8 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' :
 
 /** A failed API call as one sentence for the screen. */
 export const errorMessage = (e: unknown) =>
-  e instanceof TypeError
+  // Chrome, Firefox and Safari word a network failure differently, and not always as a TypeError.
+  e instanceof TypeError || (e instanceof Error && /^(Failed to fetch|NetworkError|Load failed)/.test(e.message))
     ? `Couldn’t reach the MediChain API at ${API_URL}. Start the backend, then reload this page.`
     : e instanceof Error
       ? e.message
@@ -320,7 +322,11 @@ export function toDoctorAccess(
 ): DoctorAccess {
   const active = consents.filter((c) => c.status === 'active');
   const shown = active[0] ?? consents[0];
-  const expiresAt = active.length ? active.map((c) => c.expires_at).sort().at(-1)! : null;
+  const last = [...active].sort((a, b) => a.expires_at.localeCompare(b.expires_at)).at(-1);
+  const expiresAt = last?.expires_at ?? null;
+  const grantDays = last?.starts_at
+    ? Math.max(1, Math.round((new Date(last.expires_at).getTime() - new Date(last.starts_at).getTime()) / DAY_MS))
+    : undefined;
   const notifications: AccessNotificationItem[] | undefined = extras?.notifications?.map((n) => ({
     id: n.id,
     channel: n.channel,
@@ -334,6 +340,7 @@ export function toDoctorAccess(
     specialty: '',
     expiresAt,
     daysRemaining: expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / DAY_MS)) : 0,
+    ...(grantDays ? { grantDays } : {}),
     active: active.length > 0,
     auditLog: toAuditLog(events, titles, patientId),
     ...(extras?.chain_intact !== undefined ? { chainIntact: extras.chain_intact } : {}),
@@ -478,7 +485,11 @@ async function call<T>(path: string, init: RequestInit = {}, as: Role = 'patient
     clearStoredToken(as);
     throw new AuthRequiredError();
   }
-  if (!r.ok) throw new Error(await errorText(r));
+  if (!r.ok) {
+    const text = await errorText(r);
+    // FastAPI's bare "Not Found" means the route is missing, not the record.
+    throw new Error(r.status === 404 && text === 'Not Found' ? 'This page needs a feature the MediChain API doesn’t have. It may be running an older version; restart the backend.' : text);
+  }
   return (r.status === 204 ? undefined : await r.json()) as T;
 }
 
@@ -858,30 +869,5 @@ export function askAssistant(question: string, lang?: 'en' | 'hi'): Promise<ApiA
   return call<ApiAssistantAnswer>('/assistant/query', {
     method: 'POST',
     ...json({ question: question.trim(), ...(lang ? { lang } : {}) }),
-  });
-}
-
-export interface KairoTurn {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
-export interface ApiKairoReply {
-  name: string;
-  reply: string;
-  in_scope: boolean;
-  follow_ups: string[];
-  refusal: { kind: string; text: string } | null;
-  urgency: { kind: string; text: string; numbers: string[] } | null;
-  scope_note: string;
-  /** Readable labels for the results and reports the reply cites ("HbA1c, 4 Sep 2026"). */
-  sources?: string[];
-}
-
-/** KAIRO, for signed-in users only: every answer is a paid model call (the API also rate-limits it). */
-export function askKairo(message: string, history: KairoTurn[] = [], lang?: 'en' | 'hi'): Promise<ApiKairoReply> {
-  return call<ApiKairoReply>('/assistant/kairo', {
-    method: 'POST',
-    ...json({ message: message.trim(), history: history.slice(-10), ...(lang ? { lang } : {}) }),
   });
 }

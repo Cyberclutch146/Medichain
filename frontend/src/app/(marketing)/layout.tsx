@@ -9,7 +9,7 @@ const JS_FLAG = "document.documentElement.classList.add('js')";
 
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={`mk ${editorialFonts}`}>
+    <div className={`mk mk-landing ${editorialFonts}`}>
       <script dangerouslySetInnerHTML={{ __html: JS_FLAG }} />
       <MotionProvider>{children}</MotionProvider>
     </div>

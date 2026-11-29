@@ -40,7 +40,7 @@ export function SourceDialog({ source, load, onClose }: { source: SheetSource | 
               type="button"
               onClick={() => ref.current?.close()}
               aria-label="Close the report"
-              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-[3px] text-muted transition hover:text-ink active:scale-[0.97]"
+              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-[3px] text-muted transition duration-quick ease-standard hover:text-ink active:scale-[0.97]"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>

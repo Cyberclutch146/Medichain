@@ -54,11 +54,13 @@ export function mountHelix(canvas: HTMLCanvasElement): () => void {
   if (!ctx) return () => {};
 
   // Colours come from the design tokens, so the helix follows any theme change on reload.
+  // On an ink band it takes the on-dark tokens.
   const css = getComputedStyle(canvas);
   const channel = (name: string) => css.getPropertyValue(`--color-${name}-rgb`).trim().split(/\s+/).map(Number) as Rgb;
-  const ledger = channel('muted'); // left strand: what the public ledger holds
-  const vault = channel('verdigris'); // right strand: what stays in the vault
-  const rungInk = `rgb(${channel('ink-950').join(' ')})`;
+  const dark = canvas.closest('.mk-on-dark') !== null;
+  const ledger = channel(dark ? 'mist' : 'muted'); // left strand: what the public ledger holds
+  const vault = channel(dark ? 'verdigris-bright' : 'verdigris'); // right strand: what stays in the vault
+  const rungInk = `rgb(${channel(dark ? 'paper' : 'ink-950').join(' ')})`;
   const ledgerCss = `rgb(${ledger.join(' ')})`;
   const vaultCss = `rgb(${vault.join(' ')})`;
 

@@ -84,7 +84,7 @@ export function CaregiverCard({
   return (
     <section
       aria-labelledby="family-title"
-      className="space-y-10 rounded-[3px] border border-rule-warm bg-white p-6 shadow-[0_40px_80px_-50px_rgb(var(--color-ink-950-rgb)/0.45)] sm:p-10"
+      className="space-y-10 rounded-[3px] border border-rule-warm bg-surface p-6 shadow-sheet sm:p-10"
     >
       <div>
         <h2 id="family-title" className="mk-display text-[1.625rem] leading-tight tracking-[-0.015em] text-ink">

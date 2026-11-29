@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertTriangle, FileText, PhoneCall } from 'lucide-react';
+import { AlertTriangle, PhoneCall } from 'lucide-react';
 import type { ApiAssistantAnswer } from '../lib/api';
 import { Arrow } from './marketing/marks';
 
@@ -54,12 +54,9 @@ export function PatientAssistantCard({ language = 'en', onAsk }: PatientAssistan
 
   return (
     <section aria-labelledby="assistant-title" className="border-t border-ink pt-5">
-      <div className="flex items-center gap-2">
-        <FileText className="h-4 w-4 text-verdigris-deep" aria-hidden="true" />
-        <h2 id="assistant-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
-          {language === 'hi' ? 'रिपोर्ट समझें' : 'Ask your record'}
-        </h2>
-      </div>
+      <h2 id="assistant-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+        {language === 'hi' ? 'रिपोर्ट समझें' : 'Ask your record'}
+      </h2>
       <p className="mk-caption mt-2 text-muted">
         {result?.scope_note ??
           (language === 'hi'
@@ -84,32 +81,40 @@ export function PatientAssistantCard({ language = 'en', onAsk }: PatientAssistan
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={language === 'hi' ? 'जैसे: मेरी रिपोर्ट या HbA1c के बारे में पूछें…' : 'Ask about your reports, lab values, or changes…'}
+            placeholder={language === 'hi' ? 'रिपोर्ट के बारे में पूछें' : 'Ask about your reports'}
             className="min-h-[44px] min-w-0 flex-1 rounded-[3px] border border-rule-strong/50 bg-surface px-3.5 text-[0.9375rem] text-ink placeholder:text-muted focus:border-verdigris focus:outline-none focus:ring-1 focus:ring-verdigris"
           />
-          <button type="submit" disabled={busy} className="mk-btn mk-btn--dark min-h-[44px] shrink-0">
-            {busy ? '…' : language === 'hi' ? 'पूछें' : 'Ask'}
+          <button type="submit" disabled={busy} aria-busy={busy} className="mk-btn mk-btn--ghost-light min-h-[44px] shrink-0">
+            {language === 'hi' ? 'पूछें' : 'Ask'}
             <Arrow size={16} />
           </button>
         </div>
       </form>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {suggestions.map((q) => (
-          <button
-            key={q}
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setQuestion(q);
-              submitQuestion(q);
-            }}
-            className="min-h-[36px] rounded-[3px] border border-rule-warm bg-paper px-2.5 py-1 text-left text-[0.8125rem] text-ink-950/85 transition hover:border-ink"
-          >
-            {q}
-          </button>
-        ))}
-      </div>
+      {busy && (
+        <p role="status" className="mk-caption mt-3 text-muted">
+          {language === 'hi' ? 'आपकी रिपोर्ट देख रहे हैं…' : 'Looking through your reports…'}
+        </p>
+      )}
+
+      {!result && !busy && (
+        <ul className="mt-3" aria-label={language === 'hi' ? 'उदाहरण सवाल' : 'Example questions'}>
+          {suggestions.map((q) => (
+            <li key={q}>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuestion(q);
+                  submitQuestion(q);
+                }}
+                className="mk-link min-h-[44px] text-left text-[0.9375rem] font-normal text-ink-950/85"
+              >
+                {q}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {error && (
         <p role="alert" className="mt-3 text-[0.875rem] text-vermilion">
@@ -132,33 +137,34 @@ export function PatientAssistantCard({ language = 'en', onAsk }: PatientAssistan
       )}
 
       {result?.refusal && (
-        <div className="mt-4 rounded-[3px] border border-rule-warm bg-white p-3.5">
+        <div className="mt-4 rounded-[3px] border border-rule-warm bg-surface p-3.5">
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             <p className="text-[0.9375rem] text-ink">{result.refusal.text}</p>
           </div>
           {result.follow_ups.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <ul className="mt-1.5 pl-6">
               {result.follow_ups.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => {
-                    setQuestion(f);
-                    submitQuestion(f);
-                  }}
-                  className="min-h-[36px] rounded-[3px] border border-rule-warm px-2.5 text-[0.8125rem] text-verdigris-deep hover:border-verdigris"
-                >
-                  {f}
-                </button>
+                <li key={f}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuestion(f);
+                      submitQuestion(f);
+                    }}
+                    className="mk-link min-h-[44px] text-left text-[0.9375rem] font-normal text-ink-950/85"
+                  >
+                    {f}
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
       )}
 
       {result && result.answer.length > 0 && (
-        <ul className="mt-4 space-y-2 rounded-[3px] border border-rule-warm bg-white p-4">
+        <ul className="mt-4 space-y-2 rounded-[3px] border border-rule-warm bg-surface p-4">
           {result.answer.map((s, idx) => (
             <li key={idx} className="text-[0.9375rem] leading-relaxed text-ink">
               <p className="whitespace-pre-line">{s.text}</p>

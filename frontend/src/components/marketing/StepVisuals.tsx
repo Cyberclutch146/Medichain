@@ -36,7 +36,7 @@ export function AddVisual() {
                   {v.value} <span className="text-[0.8125rem] text-muted">{v.unit}</span>
                 </span>
                 {review ? (
-                  <span className="mk-caption col-span-2 font-medium text-amber">
+                  <span className="mk-caption col-span-2 font-normal text-amber">
                     Please check. We read this two ways: 1.3 or 13?
                   </span>
                 ) : (
@@ -80,7 +80,7 @@ export function SealVisual({ fingerprint }: { fingerprint: string }) {
           <SealState state="match" size={44} />
         </span>
         <span>
-          <span className="block text-[0.9375rem] font-medium">Written to the public ledger</span>
+          <span className="block text-[0.9375rem] font-normal">Written to the public ledger</span>
           <span className="mk-caption mk-num block font-normal text-muted">
             Block {SPECIMEN.sealedBlock.toLocaleString('en-IN')}, {SPECIMEN.sealedAt}
           </span>
@@ -108,11 +108,11 @@ export function ShareVisual() {
             AR
           </span>
           <span>
-            <span className="block text-[1rem] font-medium">Dr. Arvind Rao</span>
+            <span className="block text-[1rem] font-normal">Dr. Arvind Rao</span>
             <span className="mk-caption block font-normal text-muted">Endocrinologist, Fortis</span>
           </span>
         </div>
-        <span className="mk-caption mk-num whitespace-nowrap pt-1 font-medium text-verdigris-deep">6 days left</span>
+        <span className="mk-caption mk-num whitespace-nowrap pt-1 font-normal text-verdigris-deep">6 days left</span>
       </m.div>
 
       <m.div {...rise(1)} className="mt-5">
@@ -138,7 +138,7 @@ export function ShareVisual() {
 
       <m.div {...rise(6)} className="mt-6 flex items-center justify-between gap-4">
         <span className="mk-caption font-normal text-muted">Every view is logged for Asha.</span>
-        <span className="inline-flex min-h-[2.5rem] items-center rounded-[3px] px-4 text-[0.875rem] font-medium text-vermilion-deep shadow-[inset_0_0_0_1px_rgba(185,28,28,0.45)]">
+        <span className="inline-flex min-h-[2.5rem] items-center rounded-[3px] px-4 text-[0.875rem] font-normal text-vermilion-deep shadow-[inset_0_0_0_1px_rgba(185,28,28,0.45)]">
           Stop sharing
         </span>
       </m.div>

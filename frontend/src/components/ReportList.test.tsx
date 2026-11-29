@@ -35,11 +35,21 @@ describe('ReportList', () => {
     expect(screen.queryByText(/0 reports stored/)).toBeNull();
   });
 
-  it('calls onDeleteReport when the cross button is clicked without opening the report', () => {
+  it('asks before removing a report, and removes it only on confirm', () => {
     const onSelect = vi.fn();
     const onDelete = vi.fn();
     render(<ReportList reports={[MOCK_REPORTS[0]]} onSelectReport={onSelect} onDeleteReport={onDelete} />);
     fireEvent.click(screen.getByRole('button', { name: `Remove ${MOCK_REPORTS[0].title}` }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByText(/can’t be undone/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.queryByText(/can’t be undone/)).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: `Remove ${MOCK_REPORTS[0].title}` })); // keyboard users keep their place
+
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${MOCK_REPORTS[0].title}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove report' }));
     expect(onDelete).toHaveBeenCalledWith(MOCK_REPORTS[0]);
     expect(onSelect).not.toHaveBeenCalled();
   });

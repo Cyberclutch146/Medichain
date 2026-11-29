@@ -222,7 +222,7 @@ export default function DoctorPage() {
                             sinceLastOnly ? 'border-ink bg-ink text-paper' : 'border-rule-warm bg-surface text-ink hover:border-ink'
                           }`}
                         >
-                          {sinceLastOnly ? `Showing new since ${formatDay(file.lastVisitAt)}` : `Filter: since ${formatDay(file.lastVisitAt)} (${file.newSinceLastVisit})`}
+                          {`Only new since ${formatDay(file.lastVisitAt)} (${file.newSinceLastVisit})`}
                         </button>
                       )}
                       <button
@@ -230,12 +230,12 @@ export default function DoctorPage() {
                         onClick={() => window.print()}
                         className="mk-btn mk-btn--ghost-light min-h-[44px]"
                       >
-                        Print / Save PDF
+                        Print brief
                       </button>
                     </div>
                   </div>
                   <p className="mb-6 mt-2 max-w-[36rem] text-[0.9375rem] leading-relaxed text-ink-950/75">
-                    The latest confirmed value of each test, with the lab’s flag, RCV significance, and the change since the one before. Each value links to its source page and box.
+                    Latest confirmed value of each test and its change since the one before, each linked to the page it was read from.
                   </p>
                   <TrendSheet
                     rows={sinceLastOnly ? file.rows.filter((r) => r.sinceLastVisit) : file.rows}
@@ -245,14 +245,9 @@ export default function DoctorPage() {
               ) : (
                 <>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink pb-4">
-                    <div>
-                      <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
-                        Shared reports
-                      </h2>
-                      <p className="mk-caption mt-1 text-muted">
-                        Select any report to inspect the original file.
-                      </p>
-                    </div>
+                    <h2 id="workspace-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+                      Shared reports
+                    </h2>
                     <span className="mk-caption mk-num text-muted">
                       {plural(file.reports.length, 'report')} shared
                     </span>
@@ -324,7 +319,7 @@ export default function DoctorPage() {
         <div className="mk-container mk-caption py-8">
           <p>
             MediChain prototype with synthetic patient data.{' '}
-            <a href="/dashboard" className="underline decoration-mist/50 underline-offset-4 hover:text-paper">
+            <a href="/dashboard" className="inline-flex min-h-[44px] items-center underline decoration-mist/50 underline-offset-4 hover:text-paper">
               See the patient’s view (demo)
             </a>
           </p>

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 /** Shared token → alpha-capable colour (channels live in globals.css). Enables `bg-ink/30` etc. */
 const channel = (name: string) => `rgb(var(--color-${name}-rgb) / <alpha-value>)`;
@@ -56,6 +57,10 @@ const config: Config = {
         // DESIGN.md text floor: nothing below 13px.
         xs: ["0.8125rem", { lineHeight: "1.125rem" }],
       },
+      boxShadow: {
+        // DESIGN.md § Elevation: the one sheet shadow. Dialogs keep their own lift.
+        sheet: "0 1px 3px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.03)",
+      },
       fontFamily: {
         sans: ["var(--font-sans)"],
         display: ["var(--font-display)", "Georgia", "Times New Roman", "serif"],
@@ -76,6 +81,9 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // Report rows lay out by the list's own width (it is a 7-column side panel on desktop), not the window's.
+    plugin(({ addVariant }) => addVariant("row-wide", "@container report-list (min-width: 42rem)")),
+  ],
 };
 export default config;

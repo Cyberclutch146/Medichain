@@ -15,11 +15,12 @@ interface TrendSheetProps {
 function SourceLink({ row, value, onOpen }: { row: SheetRow; value: SheetValue; onOpen: TrendSheetProps['onOpenSource'] }) {
   const { title, page, labName } = value.source;
   return (
-    <button type="button" onClick={() => onOpen(value.source)} className="mk-link min-h-[44px] text-[0.875rem] text-ink">
+    <button type="button" onClick={() => onOpen(value.source)} className="mk-link min-h-[44px] text-[0.875rem] font-normal text-ink-950/80">
       <span className="sr-only">
-        {row.name} {value.value} {row.unit}: open
+        {row.name} {value.value} {row.unit}
+        {labName ? `, ${labName}` : ''}: open
       </span>{' '}
-      {title}{labName ? ` (${labName})` : ''}, page {page}
+      {title}, page {page}
       <Arrow size={14} />
     </button>
   );
@@ -43,6 +44,7 @@ export function TrendSheet({ rows, onOpenSource }: TrendSheetProps) {
   if (rows.length === 0) {
     return <p className="text-[0.9375rem] text-ink-950/80">No confirmed values yet. They appear here once the patient confirms a shared report.</p>;
   }
+  const markNew = rows.some((r) => r.sinceLastVisit) && !rows.every((r) => r.sinceLastVisit); // all new says nothing
   return (
     <ul className="border-t border-rule-warm">
       {rows.map((row) => {
@@ -54,7 +56,7 @@ export function TrendSheet({ rows, onOpenSource }: TrendSheetProps) {
               <p className="mk-caption mk-num text-muted">
                 {row.latest.referenceRange ? `Lab range ${row.latest.referenceRange} ${row.unit}` : 'No range printed'}
               </p>
-              {row.sinceLastVisit && (
+              {markNew && row.sinceLastVisit && (
                 <p className="mk-caption mt-1 font-medium text-verdigris-deep">New since last visit</p>
               )}
             </div>

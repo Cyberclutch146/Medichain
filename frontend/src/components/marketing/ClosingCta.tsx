@@ -45,17 +45,13 @@ export function ClosingCta() {
               Your history, in order. And sealed.
             </Reveal>
             <div className="mk-lede mt-8 max-w-[30rem] text-mist">
-              <p>Open the prototype vault with Asha’s synthetic records, or check a report yourself.</p>
+              <p>Open the prototype vault with Asha’s synthetic records.</p>
             </div>
             <div className="mt-10 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
               <Link href="/dashboard" className="mk-btn mk-btn--light">
                 Open the patient vault
                 <Arrow />
               </Link>
-              <a href="#tamper-test" className="mk-link text-paper">
-                Run the tamper test
-                <Arrow size={16} />
-              </a>
             </div>
           </div>
         </div>

@@ -125,7 +125,7 @@ export function MarketingNav() {
               aria-expanded={open}
               aria-controls="mk-menu"
               onClick={() => setOpen(true)}
-              className="mk-navlink min-h-[44px] px-1 text-[0.9375rem] font-medium lg:hidden"
+              className="mk-navlink min-h-[44px] px-1 text-[0.9375rem] font-normal lg:hidden"
             >
               Menu
             </button>
@@ -157,7 +157,7 @@ export function MarketingNav() {
           >
             <div className="mk-container flex h-[76px] items-center justify-between">
               <Wordmark />
-              <button type="button" onClick={closeMenu} className="mk-navlink min-h-[44px] px-1 text-[0.9375rem] font-medium">
+              <button type="button" onClick={closeMenu} className="mk-navlink min-h-[44px] px-1 text-[0.9375rem] font-normal">
                 Close
               </button>
             </div>

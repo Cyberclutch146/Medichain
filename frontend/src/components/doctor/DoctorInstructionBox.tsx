@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Send, Square, Trash2, Volume2 } from 'lucide-react';
+import { Mic, Send, Square, Trash2 } from 'lucide-react';
 import type { ApiDoctorInstruction } from '../../lib/api';
 import { formatStamp } from '../../lib/consent';
+import { VoiceNote } from '../DoctorInstructionsCard';
 
 interface DoctorInstructionBoxProps {
   patientName: string;
@@ -12,60 +13,7 @@ interface DoctorInstructionBoxProps {
   loadAudio: (instructionId: string) => Promise<{ url: string; type: string }>;
 }
 
-function VoicePlayer({
-  instructionId,
-  durationSec,
-  loadAudio,
-}: {
-  instructionId: string;
-  durationSec: number | null;
-  loadAudio: (id: string) => Promise<{ url: string; type: string }>;
-}) {
-  const [src, setSrc] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (src) URL.revokeObjectURL(src);
-    };
-  }, [src]);
-
-  const load = async () => {
-    if (src || loading) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await loadAudio(instructionId);
-      setSrc(res.url);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load voice note.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="mt-2">
-      {src ? (
-        <audio controls src={src} className="h-9 w-full max-w-xs" preload="auto" />
-      ) : (
-        <button
-          type="button"
-          onClick={load}
-          disabled={loading}
-          className="inline-flex min-h-[36px] items-center gap-2 rounded-[3px] border border-rule-warm bg-paper px-3 text-[0.8125rem] font-medium text-ink transition hover:border-verdigris disabled:opacity-60"
-        >
-          <Volume2 className="h-3.5 w-3.5 text-verdigris-deep" aria-hidden="true" />
-          {loading ? 'Loading voice…' : `Play voice note${durationSec ? ` (${durationSec}s)` : ''}`}
-        </button>
-      )}
-      {error && <p className="mk-caption mt-1 text-vermilion">{error}</p>}
-    </div>
-  );
-}
-
-/** Chat-style composer for doctors to send written instructions and voice notes to a patient. */
+/** Where a doctor writes notes or records voice messages that appear on the patient's dashboard. */
 export function DoctorInstructionBox({ patientName, instructions, onSend, loadAudio }: DoctorInstructionBoxProps) {
   const [text, setText] = useState('');
   const [recording, setRecording] = useState(false);
@@ -172,27 +120,22 @@ export function DoctorInstructionBox({ patientName, instructions, onSend, loadAu
   };
 
   return (
-    <section aria-labelledby="doc-instructions-title" className="mt-10 rounded-[3px] border border-rule-warm bg-white p-6 print:hidden">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule-warm pb-4">
-        <div>
-          <h2 id="doc-instructions-title" className="mk-display text-[1.375rem] font-[400] leading-tight text-ink">
-            Doctor review &amp; instructions
-          </h2>
-          <p className="mk-caption mt-1 text-muted">
-            Send written notes or a voice note directly to {patientName}’s dashboard.
-          </p>
-        </div>
+    <section aria-labelledby="doc-instructions-title" className="mt-14 border-t border-ink pt-5 print:hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="doc-instructions-title" className="mk-display text-[1.625rem] font-[400] leading-tight tracking-[-0.015em]">
+          Notes to {patientName}
+        </h2>
         <span className="mk-caption mk-num text-muted">{instructions.length} sent</span>
       </div>
 
-      <div className="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1">
+      <div className="mt-3 max-h-72 overflow-y-auto pr-1">
         {instructions.length === 0 ? (
-          <p className="rounded-[3px] border border-dashed border-rule-warm bg-paper/60 px-4 py-4 text-[0.875rem] text-muted">
-            No instructions sent yet. Write a review note or record a voice message below.
+          <p className="text-[0.9375rem] text-ink-950/75">
+            Nothing sent yet. Notes and voice messages appear on {patientName}’s dashboard.
           </p>
         ) : (
           instructions.map((inst) => (
-            <div key={inst.id} className="rounded-[3px] border border-rule-warm bg-paper px-4 py-3">
+            <div key={inst.id} className="border-b border-rule-warm py-3">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="mk-caption font-medium text-verdigris-deep">{inst.doctor_name ?? 'You'}</span>
                 <span className="mk-caption mk-num font-code text-muted">{formatStamp(new Date(inst.created_at))}</span>
@@ -201,7 +144,7 @@ export function DoctorInstructionBox({ patientName, instructions, onSend, loadAu
                 <p className="mt-1.5 whitespace-pre-line text-[0.9375rem] leading-relaxed text-ink">{inst.message}</p>
               )}
               {inst.has_audio && (
-                <VoicePlayer instructionId={inst.id} durationSec={inst.audio_duration_sec} loadAudio={loadAudio} />
+                <VoiceNote instructionId={inst.id} durationSec={inst.audio_duration_sec} loadAudio={loadAudio} />
               )}
             </div>
           ))
@@ -229,7 +172,7 @@ export function DoctorInstructionBox({ patientName, instructions, onSend, loadAu
               type="button"
               onClick={clearRecording}
               aria-label="Discard recorded voice note"
-              className="flex h-9 w-9 items-center justify-center rounded-[3px] text-muted transition hover:text-vermilion"
+              className="flex h-11 w-11 items-center justify-center rounded-[3px] text-muted transition-colors hover:text-vermilion"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -247,7 +190,7 @@ export function DoctorInstructionBox({ patientName, instructions, onSend, loadAu
             <button
               type="button"
               onClick={stopRecording}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[3px] border border-vermilion bg-vermilion/10 px-4 text-[0.875rem] font-medium text-vermilion transition hover:bg-vermilion/15"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[3px] border border-vermilion bg-vermilion/10 px-4 text-[0.875rem] font-medium text-vermilion transition duration-quick ease-standard hover:bg-vermilion/15"
             >
               <Square className="h-4 w-4 fill-current" aria-hidden="true" />
               Stop recording ({seconds}s)
@@ -257,7 +200,7 @@ export function DoctorInstructionBox({ patientName, instructions, onSend, loadAu
               type="button"
               onClick={startRecording}
               disabled={busy}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[3px] border border-rule-strong/50 bg-paper px-4 text-[0.875rem] font-medium text-ink transition hover:border-verdigris disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[3px] border border-rule-strong/50 bg-paper px-4 text-[0.875rem] font-medium text-ink transition duration-quick ease-standard hover:border-verdigris disabled:opacity-60"
             >
               <Mic className="h-4 w-4 text-verdigris-deep" aria-hidden="true" />
               {recordedBlob ? 'Re-record voice note' : 'Record voice note'}

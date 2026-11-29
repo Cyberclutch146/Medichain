@@ -15,7 +15,7 @@ export function MarketingFooter() {
           </div>
 
           <nav aria-label="Footer" className="col-span-6 sm:col-span-4 lg:col-span-2 lg:col-start-6">
-            <h2 className="mk-caption font-medium text-mist">On this page</h2>
+            <h2 className="mk-caption font-normal text-mist">On this page</h2>
             <ul className="mt-4 space-y-2.5">
               {NAV_LINKS.map((l) => (
                 <li key={l.id}>
@@ -28,7 +28,7 @@ export function MarketingFooter() {
           </nav>
 
           <div className="col-span-6 sm:col-span-4 lg:col-span-2">
-            <h2 className="mk-caption font-medium text-mist">Prototype</h2>
+            <h2 className="mk-caption font-normal text-mist">Prototype</h2>
             <ul className="mt-4 space-y-2.5">
               <li>
                 <Link href="/dashboard" className="mk-navlink text-[0.9375rem] text-paper/85 hover:text-paper">
@@ -44,7 +44,7 @@ export function MarketingFooter() {
           </div>
 
           <div className="col-span-12 sm:col-span-4 lg:col-span-3 lg:col-start-10">
-            <h2 className="mk-caption font-medium text-mist">Please note</h2>
+            <h2 className="mk-caption font-normal text-mist">Please note</h2>
             <p className="mt-4 text-[0.875rem] leading-relaxed text-paper/75">
               A working prototype using synthetic patient data and the Polygon Amoy test network. MediChain does not
               give medical advice.

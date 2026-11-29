@@ -50,7 +50,7 @@ export function DoctorApplicationCard({ existing = null, onSubmit }: DoctorAppli
     return (
       <section
         aria-labelledby="doc-app-status"
-        className="mx-auto max-w-[36rem] rounded-[3px] border border-rule-warm bg-paper p-6 shadow-[0_40px_80px_-50px_rgb(var(--color-ink-950-rgb)/0.45)] sm:p-10"
+        className="mx-auto max-w-[36rem] rounded-[3px] border border-rule-warm bg-paper p-6 shadow-sheet sm:p-10"
       >
         <h2 id="doc-app-status" className="mk-display text-[1.625rem] leading-tight tracking-[-0.015em] text-ink">
           Verification pending
@@ -65,7 +65,7 @@ export function DoctorApplicationCard({ existing = null, onSubmit }: DoctorAppli
   return (
     <section
       aria-labelledby="doc-apply-title"
-      className="mx-auto max-w-[36rem] rounded-[3px] border border-rule-warm bg-paper p-6 shadow-[0_40px_80px_-50px_rgb(var(--color-ink-950-rgb)/0.45)] sm:p-10"
+      className="mx-auto max-w-[36rem] rounded-[3px] border border-rule-warm bg-paper p-6 shadow-sheet sm:p-10"
     >
       <h2 id="doc-apply-title" className="mk-display text-[1.75rem] leading-tight tracking-[-0.015em] text-ink">
         Apply as a verified doctor

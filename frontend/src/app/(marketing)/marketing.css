@@ -231,23 +231,6 @@ html:has(.mk) body {
   }
 }
 
-/* Specimen label enters after the headline, then the seal is drawn. */
-.mk-specimen {
-  animation: mk-specimen 1.2s var(--ease-enter) both;
-  animation-delay: 850ms;
-}
-
-@keyframes mk-specimen {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 36px, 0) rotate(var(--tilt-from, -6deg));
-  }
-  to {
-    opacity: 1;
-    transform: rotate(var(--tilt, -2.5deg));
-  }
-}
-
 .mk-seal-ring,
 .mk-seal-check {
   stroke-dasharray: 1;
@@ -308,6 +291,11 @@ html:has(.mk) body {
 }
 
 /* ---------- Buttons & links ---------- */
+
+/* The landing page sets no text in bold; the app pages that share this file keep their weights. */
+.mk-landing :is(.mk-btn, .mk-link, .mk-skip, .mk-h3, .mk-wordmark) {
+  font-weight: 400;
+}
 
 .mk-btn {
   position: relative;
@@ -451,18 +439,6 @@ html:has(.mk) body {
   }
 }
 
-/* Changed fingerprint characters in the tamper test flip in at once (no per-position delay). */
-.mk-flip {
-  animation: mk-flip 140ms var(--ease-enter) both;
-}
-
-@keyframes mk-flip {
-  from {
-    opacity: 0;
-    transform: translate3d(0, -2px, 0);
-  }
-}
-
 /* ---------- Scroll reveal (progressive enhancement) ----------
    Content is visible by default. Only once the inline script has marked the page `.js`
    are reveal targets hidden; a failsafe shows them if hydration never arms them. */
@@ -531,21 +507,15 @@ html:not(.js) .mk-spark path {
   .mk-settle,
   .mk-curtain,
   .mk-ambient,
-  .mk-specimen,
   .mk-seal-ring,
   .mk-seal-check,
   .mk-seal-ink,
-  .mk-seal-label,
-  .mk-flip {
+  .mk-seal-label {
     animation: none !important;
   }
 
   .mk-curtain {
     opacity: 0;
-  }
-
-  .mk-specimen {
-    transform: rotate(var(--tilt, -2.5deg));
   }
 
   .mk-seal-ring,
